@@ -51,7 +51,7 @@ server: {
 | 启动检查 | `GET /health` | `{ status: "ok" }`。 |
 | 登录状态 | `GET /auth/session` | `{ authenticated: boolean }`，启动时调用。 |
 | 登录与退出 | `POST /auth/login`、`POST /auth/logout` | 登录发 `{ password }`，服务器写入 `HttpOnly` Cookie。退出返回 `204`。 |
-| 收藏搜索和筛选 | `GET /places`、`GET /places/filters` | 地点摘要与筛选候选。`q` 匹配名称、地址、标签及两类备注。`status`、`category`、`tag`、`accessStatus` 可重复传，同组取并集，各组取交集。 |
+| 收藏搜索和筛选 | `GET /places`、`GET /places/filters` | 地点摘要与筛选候选。`q` 匹配名称、地址、标签及两类备注。`status`、`category`、`tag`、`accessStatus`、`city`、`district` 可重复传，还支持 `collectionId`、`updatedWithinDays` 和距离筛选。 |
 | 保存和编辑 | `POST /places`、`GET/PATCH /places/{place_id}` | 返回 `PlaceDetail`。新建返回 `201`。PATCH 省略未改字段，`null` 清空可空字段，`[]` 清空数组。 |
 | 删除和撤销 | `DELETE /places/{place_id}`、`POST /places/{place_id}/restore` | 软删除返回 `204`，撤销返回详情。二次确认及短时撤销入口由前端呈现。 |
 | 附近和重复提醒 | `GET /places/{place_id}/nearby`、`GET /places/duplicates` | 返回按直线距离排序的 `items` 和 `radiusMeters`。重复提醒传 `lng`、`lat`、`coordinateSystem`。两接口支持 `radiusMeters`、`limit`。 |
@@ -60,6 +60,9 @@ server: {
 | 路线清单 | `GET /basket`、`PUT/DELETE /basket/{place_id}` | `{ count, items }`，按首次加入顺序。可将清单作为新路线的初始顺序。 |
 | 算路 | `POST /routes/plan`、`POST /routes/plan/leg` | 全量规划传有序 `stopIds`，返回 `legs` 和已跳过的 `omittedStopIds`。单段重试传该段的 `origin`、`destination` 和 `waypoints`。 |
 | 保存路线与进度 | `GET/POST /routes`、`GET/PUT/DELETE /routes/{route_id}`、`PATCH /routes/{route_id}/stops/{place_id}` | 保存 `{ name, draft }`，详情附带最新坐标及 `completedStopIds`。进度请求为 `{ completed: boolean }`。坐标为空的收藏地点已经删除。 |
+| 地点合集 | `GET/POST /collections`、`PUT/DELETE /collections/{collection_id}` | 创建和修改发送 `{ name, placeIds }`。列表返回 `PlaceCollection[]`。 |
+| 常用出发点 | `GET/POST /departure-points`、`PUT/DELETE /departure-points/{point_id}` | 创建和修改发送 `{ name, coordinate }`。列表返回 `DeparturePoint[]`，其中坐标统一为 WGS84。 |
+| GeoJSON | `GET/POST /geojson` | GET 下载 WGS84 Point FeatureCollection。POST 接受 Point Feature 或 FeatureCollection，返回 `{ created, skipped }`。请求大小上限 16 MiB。 |
 | 地图配置 | `GET /map/config` | `mode`、`baseMap`、`satelliteLayers`、`sdk` 和服务可用性。Mock 的 `mode` 为 `mock` 且 `sdk` 为空。 |
 | 高德搜索和地址 | `GET /map/poi`、`GET /map/reverse-geocode` | POI 传 `q`，可带 `region`、`page`、`pageSize`。逆地理传 `lng`、`lat`、`coordinateSystem`。空地址正常返回 `null` 字段。 |
 | 完整备份 | `GET /backups/export` | ZIP 下载，包含软删除记录。 |
@@ -74,6 +77,8 @@ server: {
 
 `accessInfoDate` 接受 `YYYY-MM` 或 `YYYY-MM-DD`。可进入状态为 `unknown` 时服务端清空该值。由 `want_to_go` 等状态改为 `visited` 且已有有效进入情报时，前端可轻量询问是否更新。
 
+距离筛选同时传 `centerLng`、`centerLat`、`centerCoordinateSystem` 和 `radiusMeters`。`/places/filters` 的 `areas` 提供城市与行政区组合。`category` 是主类型，`additionalCategories` 是补充分类数组，两者均参与类别筛选。ZIP 备份使用版本 3，校验结果含 `collections` 和 `departurePoints` 两个计数。
+
 ## 页面接入约束
 
 1. **先完成地点保存。** `POST /places` 的最小请求只含 `name` 和 `coordinate`。地址、行政区、分享文案及图片可分别提交，失败时在对应控件提供反馈。重复提醒可用 `GET /places/duplicates`，用户选择继续后直接创建。
@@ -82,3 +87,5 @@ server: {
 4. **按界面场景使用接口。** 首页搜索走收藏接口，“新增地点”走高德 POI。Marker 聚合与移动端 Bottom Sheet 由前端根据筛选后的地点摘要渲染。Mock 使用虚构点位测试交互。真实图层、定位与聚合用浏览器验收。 [高德点聚合](https://lbs.amap.com/api/javascript-api-v2/guide/amap-massmarker/marker-cluster) · [高德定位](https://lbs.amap.com/api/javascript-api-v2/guide/services/geolocation)
 5. **在各自目录提交。** Antigravity 改 `frontend/`，Codex 改 `backend/`、`contracts/`、数据库迁移及服务配置。接口、坐标、密码会话、图片访问或数据迁移需要变更时，先定新契约再动共享部分。现有路线清单使用 `/basket`，正式路线与进度使用 `/routes`。
 6. **使用服务端返回的计划结构。** 起终点支持收藏引用或带名称和坐标的地图点。计算时以用户排序为准，`estimate` 为空的路段展示错误与单独重试。去高德导航时使用当前定位、手动选择的起点或上一站。
+7. **沿用设备定位精度判定。** `frontend/src/utils/location.ts` 接受精度 100 米以内的位置。设备定位失败时保留手动选点入口。地图、路线出行和距离筛选复用该实现。
+8. **按用户操作分享和安装。** 分享在客户端生成名称与高德点位链接，适配系统分享、剪贴板和文本下载。PWA 在构建产物的安全上下文注册，Service Worker 的缓存只保存公共离线页。
