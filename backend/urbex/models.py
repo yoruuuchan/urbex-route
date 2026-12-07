@@ -107,6 +107,7 @@ class AddressFields(Model):
 
 class PlaceFields(AddressFields):
     category: Label | None = None
+    additional_categories: list[Label] = Field(default_factory=list, max_length=16)
     tags: list[Label] = Field(default_factory=list, max_length=50)
     status: PlaceStatus = PlaceStatus.WANT_TO_GO
     access_status: AccessStatus = AccessStatus.UNKNOWN
@@ -154,6 +155,7 @@ class PlaceSummary(Model):
     amap_coordinate: Gcj02
     address: str | None
     category: str | None
+    additional_categories: list[str]
     tags: list[str]
     status: PlaceStatus
     access_status: AccessStatus
@@ -178,9 +180,15 @@ class PlaceList(Model):
     items: list[PlaceSummary]
 
 
+class PlaceArea(Model):
+    city: str | None
+    district: str | None
+
+
 class PlaceFilters(Model):
     categories: list[str]
     tags: list[str]
+    areas: list[PlaceArea]
 
 
 class NearbyPlace(PlaceSummary):
@@ -262,10 +270,12 @@ class ReverseGeocode(Model):
 
 
 class BackupSummary(Model):
-    format_version: Literal[1, 2]
+    format_version: Literal[1, 2, 3]
     created_at: AwareDatetime
     sha256: Sha256
     places: int
     images: int
     basket_items: int
     saved_routes: int
+    collections: int
+    departure_points: int

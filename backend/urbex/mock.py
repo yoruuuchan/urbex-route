@@ -12,7 +12,7 @@ from uuid import UUID, uuid5
 import uvicorn
 from PIL import Image
 
-from . import images
+from . import images, library
 from .app import create_app
 from .config import Settings
 from .coordinates import distance_meters, to_wgs84
@@ -113,6 +113,10 @@ def seed(store: Store, fixture: dict) -> None:
             [(place_id,) for place_id in fixture["basket"]],
         )
         put_route(connection, SavedRoute.model_validate(fixture["savedRoute"]))
+        for collection in fixture["collections"]:
+            library.store_collection(connection, library.PlaceCollection.model_validate(collection))
+        for point in fixture["departurePoints"]:
+            library.store_departure(connection, library.DeparturePoint.model_validate(point))
 
 
 @contextmanager

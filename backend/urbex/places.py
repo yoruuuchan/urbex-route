@@ -1,6 +1,7 @@
 import json
 import re
 import sqlite3
+from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
 from pydantic import ValidationError
@@ -14,6 +15,7 @@ from .models import (
     LinkExtractResult,
     NearbyPlace,
     NearbyPlaces,
+    PlaceArea,
     PlaceCreate,
     PlaceDetail,
     PlaceFields,
@@ -39,7 +41,11 @@ DEFAULT_CATEGORIES = (
     "摄影点",
     "其他",
 )
-SCALARS = tuple(name for name in PlaceFields.model_fields if name not in {"tags", "links"})
+SCALARS = tuple(
+    name
+    for name in PlaceFields.model_fields
+    if name not in {"tags", "links", "additional_categories"}
+)
 SELECT_SUMMARY = """
     SELECT p.*,
         (SELECT id FROM images WHERE place_id = p.id ORDER BY position LIMIT 1) AS cover_id,
@@ -96,6 +102,7 @@ def summary(row: sqlite3.Row) -> PlaceSummary:
         amap_coordinate=to_amap(coordinate),
         address=row["address"],
         category=row["category"],
+        additional_categories=json.loads(row["additional_categories"]),
         tags=json.loads(row["tags_json"]),
         status=row["status"],
         access_status=row["access_status"],
@@ -155,6 +162,10 @@ def set_links(connection: sqlite3.Connection, place_id: str, links: list[Link]) 
     )
 
 
+def category_json(categories: list[str], primary: str | None) -> str:
+    return json.dumps([name for name in dict.fromkeys(categories) if name != primary])
+
+
 def insert_place(
     connection: sqlite3.Connection,
     place: PlaceCreate,
@@ -164,7 +175,17 @@ def insert_place(
     deleted_at: str | None = None,
 ) -> None:
     coordinate = to_wgs84(place.coordinate)
-    columns = ("id", "name", "lng", "lat", "created_at", "updated_at", "deleted_at", *SCALARS)
+    columns = (
+        "id",
+        "name",
+        "lng",
+        "lat",
+        "created_at",
+        "updated_at",
+        "deleted_at",
+        "additional_categories",
+        *SCALARS,
+    )
     values = [getattr(place, field) for field in SCALARS]
     if place.access_status == AccessStatus.UNKNOWN:
         values[SCALARS.index("access_info_date")] = None
@@ -178,6 +199,7 @@ def insert_place(
             created_at,
             updated_at,
             deleted_at,
+            category_json(place.additional_categories, place.category),
             *values,
         ),
     )
@@ -203,6 +225,15 @@ def update(connection: sqlite3.Connection, place_id: UUID, patch: PlacePatch) ->
         changes.update(lng=coordinate.lng, lat=coordinate.lat)
     if changes.get("access_status", current["access_status"]) == AccessStatus.UNKNOWN:
         changes["access_info_date"] = None
+    if "category" in fields or "additional_categories" in fields:
+        categories = (
+            patch.additional_categories
+            if "additional_categories" in fields
+            else json.loads(current["additional_categories"])
+        )
+        changes["additional_categories"] = category_json(
+            categories, changes.get("category", current["category"])
+        )
     changes["updated_at"] = now()
     connection.execute(
         f"UPDATE places SET {', '.join(f'{field} = ?' for field in changes)} WHERE id = ?",
@@ -232,17 +263,41 @@ def list_places(
     categories: list[str] | None,
     tags: list[str] | None,
     access: list[AccessStatus] | None,
+    *,
+    cities: list[str] | None = None,
+    districts: list[str] | None = None,
+    collection_id: UUID | None = None,
+    updated_within_days: int | None = None,
+    center: Wgs84 | None = None,
+    radius_meters: int | None = None,
 ) -> list[PlaceSummary]:
     where = ["p.deleted_at IS NULL"]
     args = []
     for column, values in (
         ("status", statuses),
-        ("category", categories),
         ("access_status", access),
+        ("city", cities),
+        ("district", districts),
     ):
         if values:
             where.append(f"p.{column} IN ({', '.join('?' for _ in values)})")
             args.extend(values)
+    if categories:
+        placeholders = ", ".join("?" for _ in categories)
+        where.append(f"""(p.category IN ({placeholders}) OR EXISTS (
+            SELECT 1 FROM json_each(p.additional_categories) WHERE value IN ({placeholders})
+        ))""")
+        args.extend(categories * 2)
+    if collection_id is not None:
+        where.append("""EXISTS (
+            SELECT 1 FROM place_collections c, json_each(c.place_ids) member
+            WHERE c.id = ? AND member.value = p.id
+        )""")
+        args.append(str(collection_id))
+    if updated_within_days is not None:
+        where.append("p.updated_at >= ?")
+        cutoff = datetime.now(UTC) - timedelta(days=updated_within_days)
+        args.append(cutoff.isoformat(timespec="microseconds"))
     if tags:
         where.append(f"""EXISTS (SELECT 1 FROM place_tags t WHERE t.place_id = p.id
             AND t.tag IN ({", ".join("?" for _ in tags)}))""")
@@ -260,20 +315,35 @@ def list_places(
     rows = connection.execute(
         f"{SELECT_SUMMARY} WHERE {' AND '.join(where)} ORDER BY p.updated_at DESC, p.id", args
     )
-    return [summary(row) for row in rows]
+    return [
+        summary(row)
+        for row in rows
+        if center is None
+        or radius_meters is None
+        or distance_meters(center, row_coordinate(row)) <= radius_meters
+    ]
 
 
 def filters(connection: sqlite3.Connection) -> PlaceFilters:
-    categories = connection.execute(
-        "SELECT DISTINCT category FROM places WHERE deleted_at IS NULL AND category IS NOT NULL"
-    )
+    categories = connection.execute("""
+        SELECT category FROM places WHERE deleted_at IS NULL AND category IS NOT NULL
+        UNION
+        SELECT value FROM places p, json_each(p.additional_categories) WHERE p.deleted_at IS NULL
+    """)
     tags = connection.execute("""
         SELECT DISTINCT t.tag FROM place_tags t JOIN places p ON p.id = t.place_id
         WHERE p.deleted_at IS NULL
     """)
     custom = {row[0] for row in categories}.difference(DEFAULT_CATEGORIES)
+    areas = connection.execute("""
+        SELECT DISTINCT city, district FROM places WHERE deleted_at IS NULL
+          AND (city IS NOT NULL OR district IS NOT NULL)
+        ORDER BY city, district
+    """)
     return PlaceFilters(
-        categories=[*DEFAULT_CATEGORIES, *sorted(custom)], tags=sorted(row[0] for row in tags)
+        categories=[*DEFAULT_CATEGORIES, *sorted(custom)],
+        tags=sorted(row[0] for row in tags),
+        areas=[PlaceArea(**area) for area in areas],
     )
 
 

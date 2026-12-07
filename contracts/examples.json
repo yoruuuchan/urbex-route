@@ -29,6 +29,7 @@
         },
         "address": "虚构的南岸西段",
         "category": "工业遗址",
+        "additionalCategories": [],
         "tags": [
           "日落",
           "摄影"
@@ -53,6 +54,7 @@
         },
         "address": null,
         "category": "摄影点",
+        "additionalCategories": [],
         "tags": [
           "日落",
           "步行"
@@ -77,6 +79,7 @@
         },
         "address": "虚构的江边步道北侧",
         "category": "公园",
+        "additionalCategories": [],
         "tags": [
           "步行"
         ],
@@ -100,6 +103,7 @@
         },
         "address": null,
         "category": "自定义展间",
+        "additionalCategories": [],
         "tags": [
           "室内",
           "摄影"
@@ -124,6 +128,7 @@
         },
         "address": null,
         "category": null,
+        "additionalCategories": [],
         "tags": [],
         "status": "want_to_go",
         "accessStatus": "unknown",
@@ -145,6 +150,7 @@
         },
         "address": null,
         "category": "自然景观",
+        "additionalCategories": [],
         "tags": [
           "夜景"
         ],
@@ -170,6 +176,7 @@
     },
     "address": "虚构的南岸西段",
     "category": "工业遗址",
+    "additionalCategories": [],
     "tags": [
       "日落",
       "摄影"
@@ -265,6 +272,12 @@
       "摄影",
       "日落",
       "步行"
+    ],
+    "areas": [
+      {
+        "city": "重庆市",
+        "district": "南岸区"
+      }
     ]
   },
   "getNearbyPlacesResponse": {
@@ -284,6 +297,7 @@
         },
         "address": null,
         "category": "摄影点",
+        "additionalCategories": [],
         "tags": [
           "日落",
           "步行"
@@ -309,6 +323,7 @@
         },
         "address": "虚构的江边步道北侧",
         "category": "公园",
+        "additionalCategories": [],
         "tags": [
           "步行"
         ],
@@ -333,6 +348,7 @@
         },
         "address": null,
         "category": null,
+        "additionalCategories": [],
         "tags": [],
         "status": "want_to_go",
         "accessStatus": "unknown",
@@ -355,6 +371,7 @@
         },
         "address": null,
         "category": "自定义展间",
+        "additionalCategories": [],
         "tags": [
           "室内",
           "摄影"
@@ -385,6 +402,7 @@
         },
         "address": "虚构的南岸西段",
         "category": "工业遗址",
+        "additionalCategories": [],
         "tags": [
           "日落",
           "摄影"
@@ -410,6 +428,7 @@
         },
         "address": null,
         "category": "摄影点",
+        "additionalCategories": [],
         "tags": [
           "日落",
           "步行"
@@ -440,6 +459,7 @@
         },
         "address": null,
         "category": "摄影点",
+        "additionalCategories": [],
         "tags": [
           "日落",
           "步行"
@@ -464,6 +484,7 @@
         },
         "address": "虚构的南岸西段",
         "category": "工业遗址",
+        "additionalCategories": [],
         "tags": [
           "日落",
           "摄影"
@@ -656,6 +677,224 @@
       }
     ],
     "omittedStopIds": []
+  },
+  "getPlaceCollectionsResponse": [
+    {
+      "name": "南岸散步",
+      "placeIds": [
+        "00000000-0000-4000-8000-000000000001",
+        "00000000-0000-4000-8000-000000000002"
+      ],
+      "id": "00000000-0000-4000-8000-000000000111",
+      "updatedAt": "2026-11-20T09:00:00Z"
+    }
+  ],
+  "getDeparturePointsResponse": [
+    {
+      "id": "00000000-0000-4000-8000-000000000112",
+      "name": "常用集合点",
+      "coordinate": {
+        "lng": 106.564,
+        "lat": 29.548,
+        "coordinateSystem": "WGS84"
+      },
+      "updatedAt": "2026-11-20T09:00:00Z"
+    }
+  ],
+  "exportPlacesGeoJsonResponse": {
+    "type": "FeatureCollection",
+    "features": [
+      {
+        "type": "Feature",
+        "id": "00000000-0000-4000-8000-000000000006",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [
+            106.6082,
+            29.5823
+          ]
+        },
+        "properties": {
+          "address": null,
+          "province": null,
+          "city": null,
+          "district": null,
+          "adcode": null,
+          "category": "自然景观",
+          "additionalCategories": [],
+          "tags": [
+            "夜景"
+          ],
+          "status": "visited",
+          "accessStatus": "unknown",
+          "accessInfoDate": null,
+          "note": null,
+          "transportNote": null,
+          "links": [],
+          "name": "北岸云台"
+        }
+      },
+      {
+        "type": "Feature",
+        "id": "00000000-0000-4000-8000-000000000005",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [
+            106.5345,
+            29.5688
+          ]
+        },
+        "properties": {
+          "address": null,
+          "province": null,
+          "city": null,
+          "district": null,
+          "adcode": null,
+          "category": null,
+          "additionalCategories": [],
+          "tags": [],
+          "status": "want_to_go",
+          "accessStatus": "unknown",
+          "accessInfoDate": null,
+          "note": null,
+          "transportNote": null,
+          "links": [],
+          "name": "青石步道记录点"
+        }
+      },
+      {
+        "type": "Feature",
+        "id": "00000000-0000-4000-8000-000000000004",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [
+            106.5347,
+            29.5692
+          ]
+        },
+        "properties": {
+          "address": null,
+          "province": null,
+          "city": null,
+          "district": null,
+          "adcode": null,
+          "category": "自定义展间",
+          "additionalCategories": [],
+          "tags": [
+            "室内",
+            "摄影"
+          ],
+          "status": "on_hold",
+          "accessStatus": "blocked",
+          "accessInfoDate": "2026-10",
+          "note": "虚构的暂缓访问示例。",
+          "transportNote": null,
+          "links": [],
+          "name": "旧轨展间"
+        }
+      },
+      {
+        "type": "Feature",
+        "id": "00000000-0000-4000-8000-000000000003",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [
+            106.5812,
+            29.5542
+          ]
+        },
+        "properties": {
+          "address": "虚构的江边步道北侧",
+          "province": null,
+          "city": null,
+          "district": null,
+          "adcode": null,
+          "category": "公园",
+          "additionalCategories": [],
+          "tags": [
+            "步行"
+          ],
+          "status": "want_to_go",
+          "accessStatus": "allowed",
+          "accessInfoDate": "2026-11-03",
+          "note": null,
+          "transportNote": null,
+          "links": [],
+          "name": "松风公园"
+        }
+      },
+      {
+        "type": "Feature",
+        "id": "00000000-0000-4000-8000-000000000002",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [
+            106.5684,
+            29.5509
+          ]
+        },
+        "properties": {
+          "address": null,
+          "province": null,
+          "city": null,
+          "district": null,
+          "adcode": null,
+          "category": "摄影点",
+          "additionalCategories": [],
+          "tags": [
+            "日落",
+            "步行"
+          ],
+          "status": "visited",
+          "accessStatus": "allowed",
+          "accessInfoDate": "2026-11",
+          "note": null,
+          "transportNote": null,
+          "links": [],
+          "name": "星河渡口观察台"
+        }
+      },
+      {
+        "type": "Feature",
+        "id": "00000000-0000-4000-8000-000000000001",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [
+            106.5678,
+            29.5502
+          ]
+        },
+        "properties": {
+          "address": "虚构的南岸西段",
+          "province": null,
+          "city": "重庆市",
+          "district": "南岸区",
+          "adcode": "500108",
+          "category": "工业遗址",
+          "additionalCategories": [],
+          "tags": [
+            "日落",
+            "摄影"
+          ],
+          "status": "want_to_go",
+          "accessStatus": "unknown",
+          "accessInfoDate": null,
+          "note": "这是联调用的虚构地点，包含普通备注、多个链接及五张参考图。",
+          "transportNote": "这里展示单独的交通备注。",
+          "links": [
+            {
+              "url": "https://example.com/field-note",
+              "title": "示例资料"
+            },
+            {
+              "url": "https://example.com/gallery",
+              "title": null
+            }
+          ],
+          "name": "雾岚旧泵房"
+        }
+      }
+    ]
   },
   "getMapConfigResponse": {
     "mode": "mock",

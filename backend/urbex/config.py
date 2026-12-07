@@ -6,6 +6,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 MIB = 1024 * 1024
 IMAGE_UPLOAD_BYTES = 20 * MIB
+GEOJSON_UPLOAD_BYTES = 16 * MIB
 MAX_IMAGES = 5
 
 

@@ -187,7 +187,7 @@ def test_route_backup_round_trip_and_legacy_restore(client):
         )
 
     report = submit("validate", exported)
-    assert report["savedRoutes"] == 1 and report["formatVersion"] == 2
+    assert report["savedRoutes"] == 1 and report["formatVersion"] == 3
     client.delete(path).raise_for_status()
     assert client.get(path).status_code == 404
     submit("restore", exported, sha256=report["sha256"])
@@ -199,6 +199,8 @@ def test_route_backup_round_trip_and_legacy_restore(client):
         data = json.loads(current.read("data.json"))
         manifest["formatVersion"] = 1
         del data["routes"]
+        del data["collections"]
+        del data["departurePoints"]
         previous.writestr("manifest.json", json.dumps(manifest))
         previous.writestr("data.json", json.dumps(data))
         previous.writestr("images/", b"")

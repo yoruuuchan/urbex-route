@@ -37,6 +37,11 @@ def examples(client: TestClient) -> dict:
         "planRouteResponse": client.post(f"{API}/routes/plan", json=route["draft"])
         .raise_for_status()
         .json(),
+        "getPlaceCollectionsResponse": client.get(f"{API}/collections").raise_for_status().json(),
+        "getDeparturePointsResponse": client.get(f"{API}/departure-points")
+        .raise_for_status()
+        .json(),
+        "exportPlacesGeoJsonResponse": client.get(f"{API}/geojson").raise_for_status().json(),
         "getMapConfigResponse": client.get(f"{API}/map/config").raise_for_status().json(),
         "searchAmapPoiResponse": client.get(f"{API}/map/poi", params={"q": "公园"})
         .raise_for_status()

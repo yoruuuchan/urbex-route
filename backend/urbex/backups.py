@@ -1,4 +1,5 @@
 import hashlib
+import json
 import sqlite3
 import zlib
 from collections import Counter
@@ -14,6 +15,7 @@ from zipfile import ZIP_DEFLATED, ZIP_STORED, BadZipFile, ZipFile
 from PIL import Image
 from pydantic import AwareDatetime, Field, ValidationError
 
+from . import library
 from .config import IMAGE_UPLOAD_BYTES, MAX_IMAGES, MIB
 from .errors import ApiError, ErrorCode
 from .images import MAX_EDGE
@@ -23,7 +25,7 @@ from .route_models import SavedRoute
 from .routes import list_routes, put_route
 from .storage import Store, now
 
-BACKUP_VERSION = 2
+BACKUP_VERSION = 3
 
 
 class Manifest(Model):
@@ -56,8 +58,13 @@ class ArchiveDataV1(Model):
     basket: list[UUID]
 
 
-class ArchiveData(ArchiveDataV1):
+class ArchiveDataV2(ArchiveDataV1):
     routes: list[SavedRoute]
+
+
+class ArchiveData(ArchiveDataV2):
+    collections: list[library.PlaceCollection]
+    departure_points: list[library.DeparturePoint]
 
 
 @dataclass(frozen=True)
@@ -83,6 +90,7 @@ def snapshot(connection: sqlite3.Connection) -> ArchiveData:
             updated_at=row["updated_at"],
             deleted_at=row["deleted_at"],
             tags=tags.get(row["id"], []),
+            additional_categories=json.loads(row["additional_categories"]),
             links=links.get(row["id"], []),
             **{field: row[field] for field in SCALARS},
         )
@@ -95,7 +103,14 @@ def snapshot(connection: sqlite3.Connection) -> ArchiveData:
     basket = [
         row[0] for row in connection.execute("SELECT place_id FROM basket_items ORDER BY position")
     ]
-    return ArchiveData(places=places, images=images, basket=basket, routes=list_routes(connection))
+    return ArchiveData(
+        places=places,
+        images=images,
+        basket=basket,
+        routes=list_routes(connection),
+        collections=library.collections(connection),
+        departure_points=library.departure_points(connection),
+    )
 
 
 def invalid_backup(
@@ -160,6 +175,12 @@ def checked_blobs(data: ArchiveData) -> dict[str, ArchivedImage]:
         not route.draft.place_ids().issubset(place_ids) for route in data.routes
     ):
         raise invalid_backup("The backup has invalid saved route references")
+    if len({collection.id for collection in data.collections}) != len(data.collections) or any(
+        not set(collection.place_ids).issubset(place_ids) for collection in data.collections
+    ):
+        raise invalid_backup("The backup has invalid saved collection references")
+    if len({point.id for point in data.departure_points}) != len(data.departure_points):
+        raise invalid_backup("The backup has duplicate departure point IDs")
     if any(place.access_status == "unknown" and place.access_info_date for place in data.places):
         raise invalid_backup("The backup has access dates without an access status")
     image_ids: set[UUID] = set()
@@ -202,14 +223,17 @@ def validate_archive(archive: ZipFile, digest: str, max_bytes: int) -> CheckedBa
     ):
         raise invalid_backup()
     manifest = Manifest.model_validate_json(archive.read("manifest.json"))
-    if manifest.format_version not in {1, BACKUP_VERSION}:
+    if manifest.format_version not in {1, 2, BACKUP_VERSION}:
         raise ApiError(
             422, ErrorCode.BACKUP_VERSION_UNSUPPORTED, "This backup format version is not supported"
         )
     contents = archive.read("data.json")
     if manifest.format_version == 1:
         original = ArchiveDataV1.model_validate_json(contents)
-        data = ArchiveData(**original.model_dump(), routes=[])
+        data = ArchiveData(**original.model_dump(), routes=[], collections=[], departure_points=[])
+    elif manifest.format_version == 2:
+        previous = ArchiveDataV2.model_validate_json(contents)
+        data = ArchiveData(**previous.model_dump(), collections=[], departure_points=[])
     else:
         data = ArchiveData.model_validate_json(contents)
     blobs = checked_blobs(data)
@@ -242,6 +266,8 @@ def validate_archive(archive: ZipFile, digest: str, max_bytes: int) -> CheckedBa
             images=len(data.images),
             basket_items=len(data.basket),
             saved_routes=len(data.routes),
+            collections=len(data.collections),
+            departure_points=len(data.departure_points),
         ),
     )
 
@@ -296,6 +322,8 @@ def restore(store: Store, archive: ZipFile, backup: CheckedBackup) -> None:
                     touched.add(key)
                     store.put_blob(key, archive.read(f"images/{key}.webp"))
                 connection.execute("DELETE FROM saved_routes")
+                connection.execute("DELETE FROM place_collections")
+                connection.execute("DELETE FROM departure_points")
                 connection.execute("DELETE FROM places")
                 for place in data.places:
                     insert_place(
@@ -334,6 +362,10 @@ def restore(store: Store, archive: ZipFile, backup: CheckedBackup) -> None:
                 )
                 for route in data.routes:
                     put_route(connection, route)
+                for collection in data.collections:
+                    library.store_collection(connection, collection)
+                for point in data.departure_points:
+                    library.store_departure(connection, point)
         except Exception:
             store.discard_unreferenced(touched)
             raise

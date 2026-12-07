@@ -26,9 +26,11 @@ from .errors import (
 )
 from .frontend import FrontendFiles
 from .http_boundary import API_PREFIX, HttpBoundary
+from .library_api import library_router
 from .maps import AMAP_PROXY_PATH, AmapProvider, MapProvider
 from .models import (
     AccessStatus,
+    AreaText,
     BackupSummary,
     Basket,
     CoordinateInput,
@@ -98,7 +100,7 @@ def create_app(
 
     app = FastAPI(
         title="Urbex Route API",
-        version="0.2.0",
+        version="0.3.0",
         lifespan=lifespan,
         servers=[{"url": "/"}],
         description="Private place map and route planner. Login sets a same-origin HTTP-only cookie. "
@@ -167,12 +169,51 @@ def create_app(
         access_status: Annotated[
             list[AccessStatus] | None, Query(alias="accessStatus", max_length=3)
         ] = None,
+        city: Annotated[list[AreaText] | None, Query(max_length=50)] = None,
+        district: Annotated[list[AreaText] | None, Query(max_length=50)] = None,
+        collection_id: Annotated[UUID | None, Query(alias="collectionId")] = None,
+        updated_within_days: Annotated[
+            int | None, Query(alias="updatedWithinDays", ge=1, le=3650)
+        ] = None,
+        center_lng: Annotated[float | None, Query(alias="centerLng", ge=-180, le=180)] = None,
+        center_lat: Annotated[float | None, Query(alias="centerLat", ge=-90, le=90)] = None,
+        center_system: Annotated[
+            Literal["WGS84", "GCJ02"] | None, Query(alias="centerCoordinateSystem")
+        ] = None,
+        radius_meters: Annotated[int | None, Query(alias="radiusMeters", ge=1, le=200_000)] = None,
     ) -> PlaceList:
         """Search private places. Values within each filter use OR. Different filters use AND."""
+        center = None
+        if any(
+            value is not None for value in (center_lng, center_lat, center_system, radius_meters)
+        ):
+            if (
+                center_lng is None
+                or center_lat is None
+                or center_system is None
+                or radius_meters is None
+            ):
+                raise ApiError(
+                    422, ErrorCode.VALIDATION_ERROR, "A radius needs a complete center coordinate"
+                )
+            center = to_wgs84(
+                CoordinateInput(lng=center_lng, lat=center_lat, coordinate_system=center_system)
+            )
         with store.connect() as connection:
             return PlaceList(
                 items=places.list_places(
-                    connection, q.strip() if q else None, status, category, tag, access_status
+                    connection,
+                    q.strip() if q else None,
+                    status,
+                    category,
+                    tag,
+                    access_status,
+                    cities=city,
+                    districts=district,
+                    collection_id=collection_id,
+                    updated_within_days=updated_within_days,
+                    center=center,
+                    radius_meters=radius_meters,
                 )
             )
 
@@ -488,6 +529,7 @@ def create_app(
         )
 
     private.include_router(routes_router(store))
+    private.include_router(library_router(store))
     app.include_router(public)
     app.include_router(private)
     if (settings.frontend_dist / "index.html").is_file():

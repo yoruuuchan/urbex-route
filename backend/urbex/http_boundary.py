@@ -3,7 +3,7 @@ from starlette.datastructures import Headers, MutableHeaders
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from .auth import COOKIE_NAME, Auth
-from .config import IMAGE_UPLOAD_BYTES, MIB, Settings
+from .config import GEOJSON_UPLOAD_BYTES, IMAGE_UPLOAD_BYTES, MIB, Settings
 from .errors import ApiError, ErrorCode, error_response
 from .maps import AMAP_PROXY_PATH
 
@@ -47,6 +47,9 @@ class HttpBoundary:
             and path.rstrip("/").endswith("/images")
         ):
             maximum = IMAGE_UPLOAD_BYTES + 128 * 1024
+            upload = True
+        elif method == "POST" and path.rstrip("/") == f"{API_PREFIX}/geojson":
+            maximum = GEOJSON_UPLOAD_BYTES
             upload = True
 
         if upload and not self.auth.valid(Request(scope).cookies.get(COOKIE_NAME)):
