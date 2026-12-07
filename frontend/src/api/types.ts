@@ -27,6 +27,15 @@ export type Poi = components['schemas']['Poi'];
 export type PoiPage = components['schemas']['PoiPage'];
 export type ReverseGeocode = components['schemas']['ReverseGeocode'];
 export type Session = components['schemas']['Session'];
+export type RouteMode = components['schemas']['RouteMode'];
+export type RouteDraft = components['schemas']['RouteDraft'];
+export type RouteLocation = components['schemas']['RouteLocation'];
+export type RouteLegRequest = components['schemas']['RouteLegRequest'];
+export type RouteLeg = components['schemas']['RouteLeg'];
+export type RoutePlan = components['schemas']['RoutePlan'];
+export type RouteWrite = components['schemas']['RouteWrite'];
+export type RouteDetail = components['schemas']['RouteDetail'];
+export type SavedRoute = components['schemas']['SavedRoute'];
 
 export type PlaceCreatePayload = components['schemas']['PlaceCreate'];
 export type PlacePatchPayload = components['schemas']['PlacePatch'];

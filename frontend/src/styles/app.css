@@ -593,13 +593,6 @@
   cursor: not-allowed;
 }
 
-.layer-pop-note {
-  font-size: var(--text-xs);
-  color: var(--ink-3);
-  padding: 2px 6px;
-  line-height: 1.4;
-}
-
 .map-bottom-meta {
   position: absolute;
   left: 18px;
@@ -670,6 +663,10 @@
   gap: 8px;
 }
 
+.top-controls.desktop .top-row {
+  flex-wrap: wrap;
+}
+
 .search-shell {
   position: relative;
   pointer-events: auto;
@@ -682,6 +679,11 @@
 .top-controls.mobile .search-shell {
   flex: 1;
   width: auto;
+  min-width: 0;
+}
+
+.top-controls.desktop .search-shell {
+  width: clamp(140px, calc(100% - 470px), 280px);
 }
 
 /* Inset search input inside light glass pill */
@@ -830,6 +832,8 @@
   padding: 0 15px;
   border-radius: var(--radius-pill);
   display: inline-flex;
+  flex: none;
+  white-space: nowrap;
   align-items: center;
   gap: 7px;
   font-size: var(--text-base);
@@ -2397,6 +2401,128 @@
   gap: 12px;
 }
 
+.route-fields, .route-field, .route-picker, .route-results {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.route-fields {
+  gap: 12px;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+
+.route-toolbar, .route-options, .route-section-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.route-section-head {
+  justify-content: space-between;
+}
+
+.route-section-head h3 {
+  margin: 0;
+  font-size: var(--text-md);
+}
+
+.route-options button {
+  flex: 1 1 auto;
+  min-height: 36px;
+  padding: 4px 8px;
+  background: var(--bg-tint);
+  color: var(--ink-2);
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-sm);
+}
+
+.route-options button[aria-pressed='true'] {
+  color: var(--ink-1);
+  border-color: var(--primary-500);
+}
+
+.route-field {
+  color: var(--ink-2);
+}
+
+.route-input {
+  width: 100%;
+  min-height: 38px;
+  padding: 6px 10px;
+}
+
+.route-picker, .route-result-summary, .route-nav-fallback {
+  padding: 12px;
+  border-radius: var(--radius-lg);
+}
+
+.route-choice-list, .route-leg-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.route-choice-list button, .route-point-button {
+  width: 100%;
+  justify-content: flex-start;
+  text-align: left;
+}
+
+.route-result-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.route-leg-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 9px 0;
+}
+
+.route-leg-list li + li {
+  border-top: 1px solid var(--line-2);
+}
+
+.route-grow {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.route-muted {
+  font-size: var(--text-sm);
+  color: var(--ink-3);
+  margin: 0;
+}
+
+.route-grip {
+  touch-action: none;
+  cursor: grab;
+}
+
+.route-grip:active {
+  cursor: grabbing;
+}
+
+.route-nav {
+  min-height: 42px;
+  white-space: normal;
+  text-align: left;
+}
+
+.route-panel.mobile-sheet-body .basket-head,
+.route-panel.mobile-sheet-body .basket-scroll {
+  padding-inline: 4px;
+}
+
 .basket-empty {
   padding: 36px 18px;
   border-radius: var(--radius-lg);
@@ -2506,13 +2632,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
   margin-top: 1px;
-}
-
-.basket-phase-note {
-  font-size: var(--text-xs);
-  color: var(--ink-3);
-  line-height: 1.5;
-  padding: 0 4px;
 }
 
 /* ==================== Modals & Mobile Overlay Sheets ==================== */

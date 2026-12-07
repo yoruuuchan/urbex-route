@@ -144,7 +144,6 @@ export const MapStage = forwardRef<MapCameraHandle, MapStageProps>(function MapS
         ? '底图降级模式'
         : '未配高德 JS Key · 示意底图';
 
-  const satelliteLayers = mapConfig?.satelliteLayers ?? [];
 
   return (
     <div className="map-stage">
@@ -254,24 +253,15 @@ export const MapStage = forwardRef<MapCameraHandle, MapStageProps>(function MapS
               <button
                 type="button"
                 className={`layer-option ${layerMode === 'satellite' ? 'selected' : ''}`}
-                disabled={!useLiveAmap && satelliteLayers.length === 0}
+                disabled={!useLiveAmap}
                 onClick={() => {
                   setLayerMode('satellite');
                   setLayerMenuOpen(false);
                 }}
               >
                 <Satellite size={15} strokeWidth={1.75} />
-                <span>
-                  {satelliteLayers.length > 0
-                    ? satelliteLayers[0].name
-                    : useLiveAmap
-                      ? '高德卫星影像'
-                      : '卫星图层（待接入）'}
-                </span>
+                <span>高德卫星影像</span>
               </button>
-              {satelliteLayers.length === 0 && (
-                <div className="layer-pop-note">高清卫星图源预留位，后端接入后自动显示</div>
-              )}
             </div>
           )}
         </div>

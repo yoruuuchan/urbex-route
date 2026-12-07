@@ -6,6 +6,8 @@ interface BasketPanelProps {
   basket: Basket;
   onSelectPlace: (placeId: string) => void;
   onRemovePlace: (placeId: string) => void;
+  onPlan: () => void;
+  onSavedRoutes: () => void;
   onClose: () => void;
 }
 
@@ -14,6 +16,8 @@ export function BasketPanel({
   basket,
   onSelectPlace,
   onRemovePlace,
+  onPlan,
+  onSavedRoutes,
   onClose,
 }: BasketPanelProps) {
   const inner = (
@@ -79,8 +83,9 @@ export function BasketPanel({
           </ol>
         )}
 
-        <div className="basket-phase-note">
-          第一阶段用于暂存候选地点清单；公交 / 地铁与步行算路将在第二阶段接入。
+        <div className="route-toolbar">
+          <button type="button" className="ya-btn ya-btn-primary" onClick={onPlan} disabled={!basket.count}>规划路线</button>
+          <button type="button" className="ya-btn ya-btn-secondary" onClick={onSavedRoutes}>保存的路线</button>
         </div>
       </div>
     </div>

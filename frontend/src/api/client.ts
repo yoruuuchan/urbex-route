@@ -17,6 +17,13 @@ import type {
   PlaceQueryParams,
   PoiPage,
   ReverseGeocode,
+  RouteDetail,
+  RouteDraft,
+  RouteLeg,
+  RouteLegRequest,
+  RoutePlan,
+  RouteWrite,
+  SavedRoute,
   Session,
 } from './types';
 
@@ -65,6 +72,8 @@ const FRIENDLY_ERROR_MESSAGES: Partial<Record<ErrorCode, string>> = {
   MAP_UPSTREAM_ERROR: '高德服务暂时返回异常，请稍后重试',
   MAP_QUOTA_EXCEEDED: '高德接口已达配额或频率限制',
   MAP_UPSTREAM_TIMEOUT: '高德服务响应超时，请稍后重试',
+  ROUTE_NO_RESULT: '高德暂未算出可用路线',
+  ROUTE_POINT_UNAVAILABLE: '起终点不可用，请检查地点或所在城市',
   VALIDATION_ERROR: '部分字段格式不符合要求，请检查后重试',
 };
 
@@ -86,6 +95,10 @@ export function getFriendlyErrorMessage(err: unknown, fallback = '操作失败�
     return err.message;
   }
   return fallback;
+}
+
+export function getRouteIssueMessage(code: ErrorCode): string {
+  return FRIENDLY_ERROR_MESSAGES[code] ?? '暂时没有算出路线';
 }
 
 interface RequestOptions {
@@ -294,6 +307,33 @@ export const api = {
     request<Basket>(`/api/v1/basket/${placeId}`, {
       method: 'DELETE',
     }),
+
+  // Routes
+  listSavedRoutes: (signal?: AbortSignal) => request<SavedRoute[]>('/api/v1/routes', { signal }),
+
+  getSavedRoute: (id: string, signal?: AbortSignal) =>
+    request<RouteDetail>(`/api/v1/routes/${id}`, { signal }),
+
+  saveRoute: (body: RouteWrite, id?: string) =>
+    request<RouteDetail>(id ? `/api/v1/routes/${id}` : '/api/v1/routes', {
+      method: id ? 'PUT' : 'POST',
+      body,
+    }),
+
+  deleteSavedRoute: (id: string) =>
+    request<void>(`/api/v1/routes/${id}`, { method: 'DELETE' }),
+
+  setRouteProgress: (id: string, placeId: string, completed: boolean) =>
+    request<RouteDetail>(`/api/v1/routes/${id}/stops/${placeId}`, {
+      method: 'PATCH',
+      body: { completed },
+    }),
+
+  planRoute: (body: RouteDraft, signal?: AbortSignal) =>
+    request<RoutePlan>('/api/v1/routes/plan', { method: 'POST', body, signal }),
+
+  planRouteLeg: (body: RouteLegRequest, signal?: AbortSignal) =>
+    request<RouteLeg>('/api/v1/routes/plan/leg', { method: 'POST', body, signal }),
 
   // Map
   getMapConfig: () => request<MapConfig>('/api/v1/map/config'),

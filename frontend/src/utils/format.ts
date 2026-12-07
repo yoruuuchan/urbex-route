@@ -68,8 +68,8 @@ export function formatByteSize(bytes: number): string {
 }
 
 /**
- * Lightweight WGS84 -> GCJ02 fallback conversion ONLY used to display
- * browser GPS coordinates on an Amap / GCJ02 canvas. Never sent back as stored data.
+ * Convert browser GPS coordinates for Amap display and navigation handoff.
+ * Saved coordinates go through the backend in their original coordinate system.
  */
 export function wgs84ToGcj02Display(lng: number, lat: number): [number, number] {
   if (lng < 72.004 || lng > 137.8347 || lat < 0.8293 || lat > 55.8271) {

@@ -116,6 +116,7 @@ export const AmapView = forwardRef<MapCameraHandle, AmapViewProps>(function Amap
   },
   ref,
 ) {
+  const { key: sdkKey, version: sdkVersion, securityProxyPath } = sdk;
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [map, setMap] = useState<any>(null);
   const clusterRef = useRef<any>(null);
@@ -192,7 +193,7 @@ export const AmapView = forwardRef<MapCameraHandle, AmapViewProps>(function Amap
     let pressTimer: number | null = null;
     let pressMoved = false;
 
-    loadAmapSdk(sdk)
+    loadAmapSdk({ key: sdkKey, version: sdkVersion, securityProxyPath })
       .then((AMap) => {
         if (cancelled || !containerRef.current) return;
         const map = new AMap.Map(containerRef.current, {
@@ -284,7 +285,7 @@ export const AmapView = forwardRef<MapCameraHandle, AmapViewProps>(function Amap
         setMap(null);
       }
     };
-  }, [sdk, onSdkError]);
+  }, [sdkKey, sdkVersion, securityProxyPath, onSdkError]);
 
   // Sync map style with akari / yoru theme
   useEffect(() => {

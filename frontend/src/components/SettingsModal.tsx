@@ -68,7 +68,7 @@ export function SettingsModal({
       const result = await api.restoreBackup(selectedFile, validation.sha256);
       await onRestored();
       setRestoreSuccess(
-        `已恢复 ${result.places} 个地点、${result.images} 张图片与 ${result.basketItems} 个路线清单项`,
+        `已恢复 ${result.places} 个地点、${result.images} 张图片、${result.basketItems} 个路线清单项和 ${result.savedRoutes} 条路线`,
       );
       setValidation(null);
       setSelectedFile(null);
@@ -188,6 +188,7 @@ export function SettingsModal({
                     <span>地点 {validation.places}</span>
                     <span>图片 {validation.images}</span>
                     <span>路线清单 {validation.basketItems}</span>
+                    <span>已保存路线 {validation.savedRoutes}</span>
                   </div>
                   <div className="backup-meta ya-mono">
                     备份时间：{formatTimestamp(validation.createdAt)}
@@ -200,7 +201,7 @@ export function SettingsModal({
                       checked={confirmOverwrite}
                       onChange={(e) => setConfirmOverwrite(e.target.checked)}
                     />
-                    <span>我确认用这份备份整体覆盖当前所有地点和图片</span>
+                    <span>我确认用这份备份整体覆盖当前资料库，包括地点、图片、路线清单和已保存路线</span>
                   </label>
                   <div className="backup-preview-actions">
                     <button

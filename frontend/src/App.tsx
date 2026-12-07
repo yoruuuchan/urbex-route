@@ -20,6 +20,7 @@ import type { MapCameraHandle } from './components/MapCanvas/FallbackCanvasMap';
 import { MapStage } from './components/MapCanvas/MapStage';
 import { PlaceDetailPanel, type MobileSheetSnap } from './components/PlaceDetailPanel';
 import { PlaceFormSheet, type PlaceFormInitialCoord } from './components/PlaceFormSheet';
+import { RoutePanel } from './components/routes/RoutePanel';
 import { SettingsModal } from './components/SettingsModal';
 import { ToastStack, type ToastMessage } from './components/ToastStack';
 import { useMediaQuery } from './hooks/useMediaQuery';
@@ -37,7 +38,8 @@ type RightSurface =
   | { kind: 'detail'; placeId: string }
   | { kind: 'create' }
   | { kind: 'edit'; place: PlaceDetail }
-  | { kind: 'basket' };
+  | { kind: 'basket' }
+  | { kind: 'routes'; initialView: 'edit' | 'saved' };
 
 export function App() {
   const isMobile = useMediaQuery('(max-width: 859px)');
@@ -83,6 +85,8 @@ export function App() {
   const [relocatingPlace, setRelocatingPlace] = useState<PlaceDetail | null>(null);
   const [draftPin, setDraftPin] = useState<{ lng: number; lat: number } | null>(null);
   const [pickedFormCoord, setPickedFormCoord] = useState<PlaceFormInitialCoord | null>(null);
+  const [routePicking, setRoutePicking] = useState(false);
+  const routePicker = useRef<((coordinate: CoordinateInput) => void) | null>(null);
 
   // Toasts
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
@@ -135,6 +139,8 @@ export function App() {
       setSurface({ kind: 'none' });
       setPlaceDetail(null);
       setSettingsOpen(false);
+      routePicker.current = null;
+      setRoutePicking(false);
     });
     return () => setUnauthorizedListener(null);
   }, []);
@@ -523,7 +529,22 @@ export function App() {
   };
 
   // Compute map visual insets so map keeps focal point clear of side panel / bottom sheet
-  const desktopRightInset = !isMobile && surface.kind !== 'none' ? 404 : 0;
+  function stopRoutePick() {
+    routePicker.current = null;
+    setRoutePicking(false);
+  }
+
+  function mapPick(coordinate: CoordinateInput) {
+    const onRoutePick = routePicker.current;
+    if (onRoutePick) {
+      stopRoutePick();
+      onRoutePick(coordinate);
+    } else if (!routePicking) {
+      void handleMapPick(coordinate);
+    }
+  }
+
+  const desktopRightInset = !isMobile && !routePicking && surface.kind !== 'none' ? 404 : 0;
   const mobileBottomInset =
     isMobile && surface.kind === 'detail' ? (mobileSnap === 'half' ? 310 : 0) : 0;
 
@@ -558,9 +579,9 @@ export function App() {
         places={places}
         selectedPlaceId={selectedPlaceId}
         basketIds={basketIds}
-        pickMode={pickMode}
+        pickMode={pickMode || routePicking}
         pickBannerText={
-          relocatingPlace
+          routePicking ? '点击地图选择路线位置' : relocatingPlace
             ? `点击地图新位置，更新「${relocatingPlace.name}」坐标`
             : '点击地图任意位置落针'
         }
@@ -569,7 +590,14 @@ export function App() {
         isMobile={isMobile}
         rightInsetPx={desktopRightInset}
         bottomInsetPx={mobileBottomInset}
-        onSelectPlace={(id) => openPlaceDetail(id)}
+        onSelectPlace={(id) => {
+          if (routePicking) {
+            const point = places.find((place) => place.id === id);
+            if (point) mapPick(point.amapCoordinate);
+          } else {
+            openPlaceDetail(id);
+          }
+        }}
         onClearSelection={() => {
           if (filterOpen) setFilterOpen(false);
           if (surface.kind === 'detail') {
@@ -577,8 +605,9 @@ export function App() {
             setPlaceDetail(null);
           }
         }}
-        onMapPick={(coord) => void handleMapPick(coord)}
+        onMapPick={mapPick}
         onCancelPickMode={() => {
+          stopRoutePick();
           setPickMode(false);
           setRelocatingPlace(null);
         }}
@@ -588,7 +617,7 @@ export function App() {
       />
 
       {/* Floating top controls */}
-      <FloatingControls
+      {!routePicking && <FloatingControls
         isMobile={isMobile}
         searchText={searchText}
         onSearchChange={setSearchText}
@@ -605,18 +634,18 @@ export function App() {
           setSurface({ kind: 'create' });
         }}
         basketCount={basket.count}
-        basketOpen={surface.kind === 'basket'}
+        basketOpen={surface.kind === 'basket' || surface.kind === 'routes'}
         onToggleBasket={() => {
           setFilterOpen(false);
           setPickMode(false);
           setSurface((prev) =>
-            prev.kind === 'basket' ? { kind: 'none' } : { kind: 'basket' },
+            prev.kind === 'basket' || prev.kind === 'routes' ? { kind: 'none' } : { kind: 'basket' },
           );
         }}
         onOpenSettings={() => setSettingsOpen(true)}
         onSelectPlace={(id) => openPlaceDetail(id)}
         rightInsetPx={desktopRightInset}
-      />
+      />}
 
       {/* Filter Popover / Mobile Sheet */}
       {filterOpen && (
@@ -705,14 +734,33 @@ export function App() {
         />
       )}
 
-      {/* Phase 1 Route Basket */}
       {surface.kind === 'basket' && (
         <BasketPanel
           isMobile={isMobile}
           basket={basket}
           onSelectPlace={(id) => openPlaceDetail(id)}
           onRemovePlace={(id) => void handleToggleBasket(id)}
+          onPlan={() => setSurface({ kind: 'routes', initialView: 'edit' })}
+          onSavedRoutes={() => setSurface({ kind: 'routes', initialView: 'saved' })}
           onClose={() => setSurface({ kind: 'none' })}
+        />
+      )}
+      {surface.kind === 'routes' && (
+        <RoutePanel
+          isMobile={isMobile}
+          basket={basket}
+          initialView={surface.initialView}
+          pickingOnMap={routePicking}
+          onPickOnMap={(onPicked) => {
+            setFilterOpen(false);
+            setDraftPin(null);
+            routePicker.current = onPicked;
+            setRoutePicking(true);
+          }}
+          onClose={() => {
+            stopRoutePick();
+            setSurface({ kind: 'basket' });
+          }}
         />
       )}
 
