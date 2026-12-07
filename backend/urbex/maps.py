@@ -13,6 +13,7 @@ from .config import Settings
 from .coordinates import to_wgs84
 from .errors import ApiError, ErrorCode
 from .models import AmapSdk, Gcj02, MapConfig, MapLayer, Poi, PoiPage, ReverseGeocode
+from .route_models import RouteEstimate, RouteMode
 
 LOGGER = logging.getLogger(__name__)
 AMAP_REST = "https://restapi.amap.com"
@@ -34,6 +35,11 @@ QUOTA_CODES = {
 }
 PROXY_PATH = re.compile(r"v[1-9][0-9]*(?:/[A-Za-z0-9_.-]+)+")
 JSONP_CALLBACK = re.compile(r"[A-Za-z_$][A-Za-z0-9_$]*(?:\.[A-Za-z_$][A-Za-z0-9_$]*)*")
+ROUTING_PATHS = {
+    RouteMode.TRANSIT: "/v5/direction/transit/integrated",
+    RouteMode.WALKING: "/v5/direction/walking",
+    RouteMode.DRIVING: "/v5/direction/driving",
+}
 
 
 class MapProvider(Protocol):
@@ -42,6 +48,10 @@ class MapProvider(Protocol):
     def search(self, query: str, region: str | None, page: int, size: int) -> PoiPage: ...
 
     def reverse(self, coordinate: Gcj02) -> ReverseGeocode: ...
+
+    def estimate_route(
+        self, mode: RouteMode, points: Sequence[Gcj02], cities: dict[str, str | None]
+    ) -> RouteEstimate | None: ...
 
 
 def amap_layer() -> MapLayer:
@@ -54,6 +64,68 @@ def optional_text(value, length: int = 100) -> str | None:
 
 def area_code(value) -> str | None:
     return value if isinstance(value, str) and re.fullmatch(r"[0-9]{6}", value) else None
+
+
+def coordinate_text(coordinate: Gcj02) -> str:
+    return f"{coordinate.lng:.6f},{coordinate.lat:.6f}"
+
+
+def nonnegative_int(value) -> int | None:
+    text = str(value)
+    return int(text) if len(text) <= 12 and text.isascii() and text.isdecimal() else None
+
+
+def transit_lines(option: dict) -> list[str]:
+    names = []
+    includes_walk = False
+    segments = option.get("segments")
+    if not isinstance(segments, list):
+        return names
+    for segment in segments:
+        if not isinstance(segment, dict):
+            continue
+        walking = segment.get("walking")
+        if isinstance(walking, dict) and nonnegative_int(walking.get("distance")):
+            includes_walk = True
+        bus = segment.get("bus")
+        if isinstance(bus, dict):
+            lines = bus.get("buslines") or []
+            if isinstance(lines, list) and lines and isinstance(lines[0], dict):
+                name = optional_text(lines[0].get("name"))
+                if name:
+                    names.append(name.split("(", 1)[0])
+        railway = segment.get("railway")
+        if isinstance(railway, dict):
+            name = optional_text(railway.get("name"))
+            if name:
+                names.append(name)
+    if includes_walk:
+        names.append("步行")
+    return list(dict.fromkeys(names))
+
+
+def parse_route_estimate(data: dict, mode: RouteMode) -> RouteEstimate | None:
+    route = data.get("route")
+    collection = "transits" if mode == RouteMode.TRANSIT else "paths"
+    options = route.get(collection) if isinstance(route, dict) else None
+    if options == [] or (options is None and str(data.get("count")) == "0"):
+        return None
+    if isinstance(options, list):
+        for option in options:
+            if not isinstance(option, dict):
+                continue
+            cost = option.get("cost")
+            duration = nonnegative_int(
+                cost.get("duration") if isinstance(cost, dict) else option.get("duration")
+            )
+            distance = nonnegative_int(option.get("distance"))
+            if duration is not None and distance is not None:
+                return RouteEstimate(
+                    distance_meters=distance,
+                    duration_seconds=duration,
+                    transit_lines=transit_lines(option) if mode == RouteMode.TRANSIT else [],
+                )
+    raise ApiError(502, ErrorCode.MAP_UPSTREAM_ERROR, "Amap returned invalid route estimates")
 
 
 def is_jsonp_callback(content: bytes, callback: str) -> bool:
@@ -179,17 +251,19 @@ class AmapProvider:
             items=items, page=page, page_size=size, has_more=page < 100 and len(results) == size
         )
 
-    def reverse(self, coordinate: Gcj02) -> ReverseGeocode:
+    def _reverse_result(self, coordinate: Gcj02) -> tuple[dict, dict]:
         data = self._rest(
             "/v3/geocode/regeo",
-            {"location": f"{coordinate.lng:.6f},{coordinate.lat:.6f}", "extensions": "base"},
+            {"location": coordinate_text(coordinate), "extensions": "base"},
         )
         result = data.get("regeocode")
         if not isinstance(result, dict):
             result = {}
         area = result.get("addressComponent")
-        if not isinstance(area, dict):
-            area = {}
+        return result, area if isinstance(area, dict) else {}
+
+    def reverse(self, coordinate: Gcj02) -> ReverseGeocode:
+        result, area = self._reverse_result(coordinate)
         province = optional_text(area.get("province"))
         city = optional_text(area.get("city"))
         if not city and province in MUNICIPALITIES:
@@ -201,6 +275,38 @@ class AmapProvider:
             district=optional_text(area.get("district")),
             adcode=area_code(area.get("adcode")),
         )
+
+    def estimate_route(
+        self, mode: RouteMode, points: Sequence[Gcj02], cities: dict[str, str | None]
+    ) -> RouteEstimate | None:
+        coordinates = [coordinate_text(point) for point in points]
+        origin, destination = coordinates[0], coordinates[-1]
+        if all(point == origin for point in coordinates):
+            return RouteEstimate(duration_seconds=0, distance_meters=0, transit_lines=[])
+
+        params = {"origin": origin, "destination": destination, "show_fields": "cost"}
+        if mode == RouteMode.TRANSIT:
+            for param, point in (("city1", points[0]), ("city2", points[-1])):
+                location = coordinate_text(point)
+                if location not in cities:
+                    _, area = self._reverse_result(point)
+                    value = area.get("citycode")
+                    cities[location] = (
+                        value
+                        if isinstance(value, str) and re.fullmatch(r"[0-9]{3,6}", value)
+                        else None
+                    )
+                city = cities[location]
+                if city is None:
+                    raise ApiError(
+                        422, ErrorCode.ROUTE_POINT_UNAVAILABLE, "Amap could not identify the city"
+                    )
+                params[param] = city
+            params["show_fields"] = "cost,route"
+            params["alternative_route"] = "1"
+        elif len(coordinates) > 2:
+            params["waypoints"] = ";".join(coordinates[1:-1])
+        return parse_route_estimate(self._rest(ROUTING_PATHS[mode], params), mode)
 
     def proxy(
         self, path: str, params: Sequence[tuple[str, str]], referer: str | None

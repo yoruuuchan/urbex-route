@@ -262,9 +262,10 @@ class ReverseGeocode(Model):
 
 
 class BackupSummary(Model):
-    format_version: Literal[1]
+    format_version: Literal[1, 2]
     created_at: AwareDatetime
     sha256: Sha256
     places: int
     images: int
     basket_items: int
+    saved_routes: int

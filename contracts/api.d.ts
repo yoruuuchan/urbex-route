@@ -434,6 +434,94 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/routes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Saved Routes */
+        get: operations["listSavedRoutes"];
+        put?: never;
+        /** Create Saved Route */
+        post: operations["createSavedRoute"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/routes/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Plan Route */
+        post: operations["planRoute"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/routes/plan/leg": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Plan Route Leg */
+        post: operations["planRouteLeg"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/routes/{route_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Saved Route */
+        get: operations["getSavedRoute"];
+        /** Update Saved Route */
+        put: operations["updateSavedRoute"];
+        post?: never;
+        /** Delete Saved Route */
+        delete: operations["deleteSavedRoute"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/routes/{route_id}/stops/{place_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Set Route Stop Progress */
+        patch: operations["setRouteStopProgress"];
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -462,9 +550,9 @@ export interface components {
         BackupSummary: {
             /**
              * Formatversion
-             * @constant
+             * @enum {integer}
              */
-            formatVersion: 1;
+            formatVersion: 1 | 2;
             /**
              * Createdat
              * Format: date-time
@@ -478,6 +566,8 @@ export interface components {
             images: number;
             /** Basketitems */
             basketItems: number;
+            /** Savedroutes */
+            savedRoutes: number;
         };
         /** Basket */
         Basket: {
@@ -529,7 +619,7 @@ export interface components {
          * ErrorCode
          * @enum {string}
          */
-        ErrorCode: "VALIDATION_ERROR" | "UNAUTHENTICATED" | "INVALID_PASSWORD" | "LOGIN_RATE_LIMITED" | "ORIGIN_FORBIDDEN" | "NOT_FOUND" | "IMAGE_LIMIT_REACHED" | "INVALID_IMAGE" | "PAYLOAD_TOO_LARGE" | "INVALID_BACKUP" | "BACKUP_VERSION_UNSUPPORTED" | "BACKUP_MISMATCH" | "MAP_NOT_CONFIGURED" | "MAP_UPSTREAM_ERROR" | "MAP_QUOTA_EXCEEDED" | "MAP_UPSTREAM_TIMEOUT" | "METHOD_NOT_ALLOWED" | "REQUEST_ERROR" | "INTERNAL_ERROR";
+        ErrorCode: "VALIDATION_ERROR" | "UNAUTHENTICATED" | "INVALID_PASSWORD" | "LOGIN_RATE_LIMITED" | "ORIGIN_FORBIDDEN" | "NOT_FOUND" | "IMAGE_LIMIT_REACHED" | "INVALID_IMAGE" | "PAYLOAD_TOO_LARGE" | "INVALID_BACKUP" | "BACKUP_VERSION_UNSUPPORTED" | "BACKUP_MISMATCH" | "MAP_NOT_CONFIGURED" | "MAP_UPSTREAM_ERROR" | "MAP_QUOTA_EXCEEDED" | "MAP_UPSTREAM_TIMEOUT" | "ROUTE_NO_RESULT" | "ROUTE_POINT_UNAVAILABLE" | "METHOD_NOT_ALLOWED" | "REQUEST_ERROR" | "INTERNAL_ERROR";
         /** ErrorDetail */
         ErrorDetail: {
             code: components["schemas"]["ErrorCode"];
@@ -910,6 +1000,160 @@ export interface components {
             district: string | null;
             /** Adcode */
             adcode: string | null;
+        };
+        /** RouteDetail */
+        RouteDetail: {
+            /** Name */
+            name: string;
+            draft: components["schemas"]["RouteDraft"];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Completedstopids */
+            completedStopIds: string[];
+            /**
+             * Createdat
+             * Format: date-time
+             */
+            createdAt: string;
+            /**
+             * Updatedat
+             * Format: date-time
+             */
+            updatedAt: string;
+            origin: components["schemas"]["RouteLocation"];
+            /** Stops */
+            stops: components["schemas"]["RouteLocation"][];
+            destination: components["schemas"]["RouteLocation"] | null;
+        };
+        /** RouteDraft */
+        RouteDraft: {
+            mode: components["schemas"]["RouteMode"];
+            /** Origin */
+            origin: components["schemas"]["RoutePin"] | components["schemas"]["RoutePlace"];
+            /** Stopids */
+            stopIds: string[];
+            /**
+             * Endkind
+             * @enum {string}
+             */
+            endKind: "last_stop" | "return_to_origin" | "custom";
+            /** Destination */
+            destination?: (components["schemas"]["RoutePin"] | components["schemas"]["RoutePlace"]) | null;
+        };
+        /** RouteEstimate */
+        RouteEstimate: {
+            /** Durationseconds */
+            durationSeconds: number;
+            /** Distancemeters */
+            distanceMeters: number;
+            /** Transitlines */
+            transitLines: string[];
+        };
+        /** RouteIssue */
+        RouteIssue: {
+            code: components["schemas"]["ErrorCode"];
+            /** Message */
+            message: string;
+        };
+        /** RouteLeg */
+        RouteLeg: {
+            origin: components["schemas"]["RouteLocation"];
+            destination: components["schemas"]["RouteLocation"];
+            /** Waypoints */
+            waypoints: components["schemas"]["RouteLocation"][];
+            estimate: components["schemas"]["RouteEstimate"] | null;
+            issue: components["schemas"]["RouteIssue"] | null;
+        };
+        /** RouteLegRequest */
+        RouteLegRequest: {
+            mode: components["schemas"]["RouteMode"];
+            /** Origin */
+            origin: components["schemas"]["RoutePin"] | components["schemas"]["RoutePlace"];
+            /** Destination */
+            destination: components["schemas"]["RoutePin"] | components["schemas"]["RoutePlace"];
+            /** Waypoints */
+            waypoints?: (components["schemas"]["RoutePin"] | components["schemas"]["RoutePlace"])[];
+        };
+        /** RouteLocation */
+        RouteLocation: {
+            /** Endpoint */
+            endpoint: components["schemas"]["RoutePin"] | components["schemas"]["RoutePlace"];
+            /** Name */
+            name: string;
+            amapCoordinate: components["schemas"]["Gcj02"] | null;
+        };
+        /**
+         * RouteMode
+         * @enum {string}
+         */
+        RouteMode: "transit" | "walking" | "driving";
+        /** RoutePin */
+        RoutePin: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "pin";
+            /** Name */
+            name: string;
+            coordinate: components["schemas"]["CoordinateInput"];
+        };
+        /** RoutePlace */
+        RoutePlace: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "place";
+            /**
+             * Placeid
+             * Format: uuid
+             */
+            placeId: string;
+        };
+        /** RoutePlan */
+        RoutePlan: {
+            /** Legs */
+            legs: components["schemas"]["RouteLeg"][];
+            /** Omittedstopids */
+            omittedStopIds: string[];
+        };
+        /** RouteProgress */
+        RouteProgress: {
+            /** Completed */
+            completed: boolean;
+        };
+        /** RouteWrite */
+        RouteWrite: {
+            /** Name */
+            name: string;
+            draft: components["schemas"]["RouteDraft"];
+        };
+        /** SavedRoute */
+        SavedRoute: {
+            /** Name */
+            name: string;
+            draft: components["schemas"]["RouteDraft"];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Completedstopids */
+            completedStopIds: string[];
+            /**
+             * Createdat
+             * Format: date-time
+             */
+            createdAt: string;
+            /**
+             * Updatedat
+             * Format: date-time
+             */
+            updatedAt: string;
         };
         /** Session */
         Session: {
@@ -2669,6 +2913,526 @@ export interface operations {
                 };
             };
             /** @description Invalid or unsupported backup */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unexpected server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    listSavedRoutes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedRoute"][];
+                };
+            };
+            /** @description A site session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unexpected server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    createSavedRoute: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RouteWrite"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RouteDetail"];
+                };
+            };
+            /** @description A site session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The browser origin is not allowed to write to this site */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The route or a referenced place does not exist */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The request contains invalid fields */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unexpected server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    planRoute: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RouteDraft"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoutePlan"];
+                };
+            };
+            /** @description A site session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The browser origin is not allowed to write to this site */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The route or a referenced place does not exist */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The request contains invalid fields */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unexpected server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    planRouteLeg: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RouteLegRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RouteLeg"];
+                };
+            };
+            /** @description A site session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The browser origin is not allowed to write to this site */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The route or a referenced place does not exist */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The request contains invalid fields */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unexpected server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getSavedRoute: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                route_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RouteDetail"];
+                };
+            };
+            /** @description A site session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The route or a referenced place does not exist */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The request contains invalid fields */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unexpected server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    updateSavedRoute: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                route_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RouteWrite"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RouteDetail"];
+                };
+            };
+            /** @description A site session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The browser origin is not allowed to write to this site */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The route or a referenced place does not exist */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The request contains invalid fields */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unexpected server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    deleteSavedRoute: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                route_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A site session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The browser origin is not allowed to write to this site */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The route or a referenced place does not exist */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The request contains invalid fields */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unexpected server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    setRouteStopProgress: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                route_id: string;
+                place_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RouteProgress"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RouteDetail"];
+                };
+            };
+            /** @description A site session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The browser origin is not allowed to write to this site */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The route or a referenced place does not exist */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The stop was deleted */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The request contains invalid fields */
             422: {
                 headers: {
                     [name: string]: unknown;

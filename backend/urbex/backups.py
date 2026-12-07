@@ -19,9 +19,11 @@ from .errors import ApiError, ErrorCode
 from .images import MAX_EDGE
 from .models import BackupSummary, Link, Model, PlaceCreate, Sha256, Wgs84
 from .places import SCALARS, insert_place, row_coordinate
+from .route_models import SavedRoute
+from .routes import list_routes, put_route
 from .storage import Store, now
 
-BACKUP_VERSION = 1
+BACKUP_VERSION = 2
 
 
 class Manifest(Model):
@@ -48,10 +50,14 @@ class ArchivedImage(Model):
     created_at: AwareDatetime
 
 
-class ArchiveData(Model):
+class ArchiveDataV1(Model):
     places: list[ArchivedPlace]
     images: list[ArchivedImage]
     basket: list[UUID]
+
+
+class ArchiveData(ArchiveDataV1):
+    routes: list[SavedRoute]
 
 
 @dataclass(frozen=True)
@@ -89,7 +95,7 @@ def snapshot(connection: sqlite3.Connection) -> ArchiveData:
     basket = [
         row[0] for row in connection.execute("SELECT place_id FROM basket_items ORDER BY position")
     ]
-    return ArchiveData(places=places, images=images, basket=basket)
+    return ArchiveData(places=places, images=images, basket=basket, routes=list_routes(connection))
 
 
 def invalid_backup(
@@ -150,6 +156,10 @@ def checked_blobs(data: ArchiveData) -> dict[str, ArchivedImage]:
         raise invalid_backup("The backup has duplicate place IDs")
     if len(set(data.basket)) != len(data.basket) or not set(data.basket).issubset(place_ids):
         raise invalid_backup("The backup has invalid basket references")
+    if len({route.id for route in data.routes}) != len(data.routes) or any(
+        not route.draft.place_ids().issubset(place_ids) for route in data.routes
+    ):
+        raise invalid_backup("The backup has invalid saved route references")
     if any(place.access_status == "unknown" and place.access_info_date for place in data.places):
         raise invalid_backup("The backup has access dates without an access status")
     image_ids: set[UUID] = set()
@@ -192,11 +202,16 @@ def validate_archive(archive: ZipFile, digest: str, max_bytes: int) -> CheckedBa
     ):
         raise invalid_backup()
     manifest = Manifest.model_validate_json(archive.read("manifest.json"))
-    if manifest.format_version != BACKUP_VERSION:
+    if manifest.format_version not in {1, BACKUP_VERSION}:
         raise ApiError(
             422, ErrorCode.BACKUP_VERSION_UNSUPPORTED, "This backup format version is not supported"
         )
-    data = ArchiveData.model_validate_json(archive.read("data.json"))
+    contents = archive.read("data.json")
+    if manifest.format_version == 1:
+        original = ArchiveDataV1.model_validate_json(contents)
+        data = ArchiveData(**original.model_dump(), routes=[])
+    else:
+        data = ArchiveData.model_validate_json(contents)
     blobs = checked_blobs(data)
     expected = {"manifest.json", "data.json", *(f"images/{key}.webp" for key in blobs)}
     if "images/" in paths and paths["images/"].file_size == 0:
@@ -220,12 +235,13 @@ def validate_archive(archive: ZipFile, digest: str, max_bytes: int) -> CheckedBa
         data=data,
         blobs=blobs,
         summary=BackupSummary(
-            format_version=BACKUP_VERSION,
+            format_version=manifest.format_version,
             created_at=manifest.created_at,
             sha256=digest,
             places=len(data.places),
             images=len(data.images),
             basket_items=len(data.basket),
+            saved_routes=len(data.routes),
         ),
     )
 
@@ -279,6 +295,7 @@ def restore(store: Store, archive: ZipFile, backup: CheckedBackup) -> None:
                 for key in backup.blobs:
                     touched.add(key)
                     store.put_blob(key, archive.read(f"images/{key}.webp"))
+                connection.execute("DELETE FROM saved_routes")
                 connection.execute("DELETE FROM places")
                 for place in data.places:
                     insert_place(
@@ -315,6 +332,8 @@ def restore(store: Store, archive: ZipFile, backup: CheckedBackup) -> None:
                         for position, place_id in enumerate(data.basket, start=1)
                     ],
                 )
+                for route in data.routes:
+                    put_route(connection, route)
         except Exception:
             store.discard_unreferenced(touched)
             raise

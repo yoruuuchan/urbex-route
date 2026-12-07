@@ -3,6 +3,7 @@ import json
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from io import BytesIO
+from itertools import pairwise
 from pathlib import Path
 from secrets import token_urlsafe
 from tempfile import TemporaryDirectory
@@ -18,6 +19,8 @@ from .coordinates import distance_meters, to_wgs84
 from .maps import amap_layer, parse_poi
 from .models import Gcj02, MapConfig, PlaceCreate, PoiPage, ReverseGeocode
 from .places import insert_place
+from .route_models import RouteEstimate, RouteMode, SavedRoute
+from .routes import put_route
 from .storage import Store
 
 MOCK_PASSWORD = "urbex-mock-only"
@@ -65,6 +68,17 @@ class MockMap:
             **nearest.model_dump(include={"address", "city", "province", "district", "adcode"})
         )
 
+    def estimate_route(self, mode: RouteMode, points, _cities) -> RouteEstimate:
+        distance = round(
+            sum(distance_meters(start, end) for start, end in pairwise(map(to_wgs84, points)))
+        )
+        speed = {RouteMode.WALKING: 1.25, RouteMode.TRANSIT: 5, RouteMode.DRIVING: 9}[mode]
+        return RouteEstimate(
+            distance_meters=distance,
+            duration_seconds=round(distance / speed),
+            transit_lines=["示例公交"] if mode == RouteMode.TRANSIT else [],
+        )
+
 
 def seed(store: Store, fixture: dict) -> None:
     store.initialize()
@@ -98,6 +112,7 @@ def seed(store: Store, fixture: dict) -> None:
             "INSERT INTO basket_items (place_id) VALUES (?)",
             [(place_id,) for place_id in fixture["basket"]],
         )
+        put_route(connection, SavedRoute.model_validate(fixture["savedRoute"]))
 
 
 @contextmanager

@@ -92,7 +92,7 @@ def test_backup_round_trip_keeps_deleted_places_and_their_images(client):
     exported = client.get(f"{API}/backups/export").raise_for_status()
     assert exported.headers["content-type"] == "application/zip"
     with ZipFile(BytesIO(exported.content)) as archive:
-        assert json.loads(archive.read("manifest.json"))["formatVersion"] == 1
+        assert json.loads(archive.read("manifest.json"))["formatVersion"] == 2
         assert "images/" in archive.namelist() and "data.json" in archive.namelist()
     report = submit_backup(client, "validate", exported.content).raise_for_status().json()
     assert (report["places"], report["images"], report["basketItems"]) == (2, 1, 2)

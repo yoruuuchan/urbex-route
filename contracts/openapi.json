@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Urbex Route API",
-    "description": "Phase 1 private place map. Login sets a same-origin HTTP-only cookie. Place coordinates are persisted in WGS84. Use amapCoordinate for rendering on Amap.",
-    "version": "0.1.0"
+    "description": "Private place map and route planner. Login sets a same-origin HTTP-only cookie. Place coordinates are persisted in WGS84. Use amapCoordinate for rendering on Amap.",
+    "version": "0.2.0"
   },
   "servers": [
     {
@@ -2446,6 +2446,683 @@
           }
         }
       }
+    },
+    "/api/v1/routes": {
+      "get": {
+        "tags": [
+          "Routes"
+        ],
+        "summary": "List Saved Routes",
+        "operationId": "listSavedRoutes",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SavedRoute"
+                  },
+                  "type": "array",
+                  "title": "Response Listsavedroutes"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A site session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "SiteSession": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Routes"
+        ],
+        "summary": "Create Saved Route",
+        "operationId": "createSavedRoute",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RouteWrite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RouteDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A site session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The browser origin is not allowed to write to this site",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request contains invalid fields",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The route or a referenced place does not exist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "SiteSession": []
+          }
+        ]
+      }
+    },
+    "/api/v1/routes/plan": {
+      "post": {
+        "tags": [
+          "Routes"
+        ],
+        "summary": "Plan Route",
+        "operationId": "planRoute",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RouteDraft"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoutePlan"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A site session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The browser origin is not allowed to write to this site",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request contains invalid fields",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The route or a referenced place does not exist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "SiteSession": []
+          }
+        ]
+      }
+    },
+    "/api/v1/routes/plan/leg": {
+      "post": {
+        "tags": [
+          "Routes"
+        ],
+        "summary": "Plan Route Leg",
+        "operationId": "planRouteLeg",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RouteLegRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RouteLeg"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A site session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The browser origin is not allowed to write to this site",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request contains invalid fields",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The route or a referenced place does not exist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "SiteSession": []
+          }
+        ]
+      }
+    },
+    "/api/v1/routes/{route_id}": {
+      "get": {
+        "tags": [
+          "Routes"
+        ],
+        "summary": "Get Saved Route",
+        "operationId": "getSavedRoute",
+        "security": [
+          {
+            "SiteSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "route_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Route Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RouteDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A site session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request contains invalid fields",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The route or a referenced place does not exist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Routes"
+        ],
+        "summary": "Update Saved Route",
+        "operationId": "updateSavedRoute",
+        "security": [
+          {
+            "SiteSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "route_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Route Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RouteWrite"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RouteDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A site session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The browser origin is not allowed to write to this site",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request contains invalid fields",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The route or a referenced place does not exist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Routes"
+        ],
+        "summary": "Delete Saved Route",
+        "operationId": "deleteSavedRoute",
+        "security": [
+          {
+            "SiteSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "route_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Route Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "A site session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The browser origin is not allowed to write to this site",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request contains invalid fields",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The route or a referenced place does not exist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/routes/{route_id}/stops/{place_id}": {
+      "patch": {
+        "tags": [
+          "Routes"
+        ],
+        "summary": "Set Route Stop Progress",
+        "operationId": "setRouteStopProgress",
+        "security": [
+          {
+            "SiteSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "route_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Route Id"
+            }
+          },
+          {
+            "name": "place_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Place Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RouteProgress"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RouteDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A site session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The browser origin is not allowed to write to this site",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request contains invalid fields",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The route or a referenced place does not exist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The stop was deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2489,7 +3166,10 @@
         "properties": {
           "formatVersion": {
             "type": "integer",
-            "const": 1,
+            "enum": [
+              1,
+              2
+            ],
             "title": "Formatversion"
           },
           "createdAt": {
@@ -2513,6 +3193,10 @@
           "basketItems": {
             "type": "integer",
             "title": "Basketitems"
+          },
+          "savedRoutes": {
+            "type": "integer",
+            "title": "Savedroutes"
           }
         },
         "additionalProperties": false,
@@ -2523,7 +3207,8 @@
           "sha256",
           "places",
           "images",
-          "basketItems"
+          "basketItems",
+          "savedRoutes"
         ],
         "title": "BackupSummary"
       },
@@ -2648,6 +3333,8 @@
           "MAP_UPSTREAM_ERROR",
           "MAP_QUOTA_EXCEEDED",
           "MAP_UPSTREAM_TIMEOUT",
+          "ROUTE_NO_RESULT",
+          "ROUTE_POINT_UNAVAILABLE",
           "METHOD_NOT_ALLOWED",
           "REQUEST_ERROR",
           "INTERNAL_ERROR"
@@ -3944,6 +4631,528 @@
           "adcode"
         ],
         "title": "ReverseGeocode"
+      },
+      "RouteDetail": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 160,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "draft": {
+            "$ref": "#/components/schemas/RouteDraft"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "completedStopIds": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Completedstopids"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Createdat"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updatedat"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/RouteLocation"
+          },
+          "stops": {
+            "items": {
+              "$ref": "#/components/schemas/RouteLocation"
+            },
+            "type": "array",
+            "title": "Stops"
+          },
+          "destination": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RouteLocation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "draft",
+          "id",
+          "completedStopIds",
+          "createdAt",
+          "updatedAt",
+          "origin",
+          "stops",
+          "destination"
+        ],
+        "title": "RouteDetail"
+      },
+      "RouteDraft": {
+        "properties": {
+          "mode": {
+            "$ref": "#/components/schemas/RouteMode"
+          },
+          "origin": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RoutePin"
+              },
+              {
+                "$ref": "#/components/schemas/RoutePlace"
+              }
+            ],
+            "title": "Origin",
+            "discriminator": {
+              "propertyName": "kind",
+              "mapping": {
+                "pin": "#/components/schemas/RoutePin",
+                "place": "#/components/schemas/RoutePlace"
+              }
+            }
+          },
+          "stopIds": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "maxItems": 16,
+            "minItems": 1,
+            "title": "Stopids"
+          },
+          "endKind": {
+            "type": "string",
+            "enum": [
+              "last_stop",
+              "return_to_origin",
+              "custom"
+            ],
+            "title": "Endkind"
+          },
+          "destination": {
+            "anyOf": [
+              {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/RoutePin"
+                  },
+                  {
+                    "$ref": "#/components/schemas/RoutePlace"
+                  }
+                ],
+                "discriminator": {
+                  "propertyName": "kind",
+                  "mapping": {
+                    "pin": "#/components/schemas/RoutePin",
+                    "place": "#/components/schemas/RoutePlace"
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Destination"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "mode",
+          "origin",
+          "stopIds",
+          "endKind"
+        ],
+        "title": "RouteDraft"
+      },
+      "RouteEstimate": {
+        "properties": {
+          "durationSeconds": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Durationseconds"
+          },
+          "distanceMeters": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Distancemeters"
+          },
+          "transitLines": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Transitlines"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "durationSeconds",
+          "distanceMeters",
+          "transitLines"
+        ],
+        "title": "RouteEstimate"
+      },
+      "RouteIssue": {
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/ErrorCode"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "RouteIssue"
+      },
+      "RouteLeg": {
+        "properties": {
+          "origin": {
+            "$ref": "#/components/schemas/RouteLocation"
+          },
+          "destination": {
+            "$ref": "#/components/schemas/RouteLocation"
+          },
+          "waypoints": {
+            "items": {
+              "$ref": "#/components/schemas/RouteLocation"
+            },
+            "type": "array",
+            "title": "Waypoints"
+          },
+          "estimate": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RouteEstimate"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "issue": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RouteIssue"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "origin",
+          "destination",
+          "waypoints",
+          "estimate",
+          "issue"
+        ],
+        "title": "RouteLeg"
+      },
+      "RouteLegRequest": {
+        "properties": {
+          "mode": {
+            "$ref": "#/components/schemas/RouteMode"
+          },
+          "origin": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RoutePin"
+              },
+              {
+                "$ref": "#/components/schemas/RoutePlace"
+              }
+            ],
+            "title": "Origin",
+            "discriminator": {
+              "propertyName": "kind",
+              "mapping": {
+                "pin": "#/components/schemas/RoutePin",
+                "place": "#/components/schemas/RoutePlace"
+              }
+            }
+          },
+          "destination": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RoutePin"
+              },
+              {
+                "$ref": "#/components/schemas/RoutePlace"
+              }
+            ],
+            "title": "Destination",
+            "discriminator": {
+              "propertyName": "kind",
+              "mapping": {
+                "pin": "#/components/schemas/RoutePin",
+                "place": "#/components/schemas/RoutePlace"
+              }
+            }
+          },
+          "waypoints": {
+            "items": {
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/RoutePin"
+                },
+                {
+                  "$ref": "#/components/schemas/RoutePlace"
+                }
+              ],
+              "discriminator": {
+                "propertyName": "kind",
+                "mapping": {
+                  "pin": "#/components/schemas/RoutePin",
+                  "place": "#/components/schemas/RoutePlace"
+                }
+              }
+            },
+            "type": "array",
+            "maxItems": 16,
+            "title": "Waypoints"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "mode",
+          "origin",
+          "destination"
+        ],
+        "title": "RouteLegRequest"
+      },
+      "RouteLocation": {
+        "properties": {
+          "endpoint": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RoutePin"
+              },
+              {
+                "$ref": "#/components/schemas/RoutePlace"
+              }
+            ],
+            "title": "Endpoint",
+            "discriminator": {
+              "propertyName": "kind",
+              "mapping": {
+                "pin": "#/components/schemas/RoutePin",
+                "place": "#/components/schemas/RoutePlace"
+              }
+            }
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "amapCoordinate": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Gcj02"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "endpoint",
+          "name",
+          "amapCoordinate"
+        ],
+        "title": "RouteLocation"
+      },
+      "RouteMode": {
+        "type": "string",
+        "enum": [
+          "transit",
+          "walking",
+          "driving"
+        ],
+        "title": "RouteMode"
+      },
+      "RoutePin": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "pin",
+            "title": "Kind"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 160,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "coordinate": {
+            "$ref": "#/components/schemas/CoordinateInput"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "name",
+          "coordinate"
+        ],
+        "title": "RoutePin"
+      },
+      "RoutePlace": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "place",
+            "title": "Kind"
+          },
+          "placeId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Placeid"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "placeId"
+        ],
+        "title": "RoutePlace"
+      },
+      "RoutePlan": {
+        "properties": {
+          "legs": {
+            "items": {
+              "$ref": "#/components/schemas/RouteLeg"
+            },
+            "type": "array",
+            "title": "Legs"
+          },
+          "omittedStopIds": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Omittedstopids"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "legs",
+          "omittedStopIds"
+        ],
+        "title": "RoutePlan"
+      },
+      "RouteProgress": {
+        "properties": {
+          "completed": {
+            "type": "boolean",
+            "title": "Completed"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "completed"
+        ],
+        "title": "RouteProgress"
+      },
+      "RouteWrite": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 160,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "draft": {
+            "$ref": "#/components/schemas/RouteDraft"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "draft"
+        ],
+        "title": "RouteWrite"
+      },
+      "SavedRoute": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 160,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "draft": {
+            "$ref": "#/components/schemas/RouteDraft"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "completedStopIds": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Completedstopids"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Createdat"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updatedat"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "draft",
+          "id",
+          "completedStopIds",
+          "createdAt",
+          "updatedAt"
+        ],
+        "title": "SavedRoute"
       },
       "Session": {
         "properties": {

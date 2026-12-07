@@ -51,6 +51,7 @@ from .models import (
     Session,
     Sha256,
 )
+from .route_api import routes_router
 from .storage import Store
 
 Radius = Annotated[int, Query(alias="radiusMeters", ge=1, le=50_000)]
@@ -97,10 +98,10 @@ def create_app(
 
     app = FastAPI(
         title="Urbex Route API",
-        version="0.1.0",
+        version="0.2.0",
         lifespan=lifespan,
         servers=[{"url": "/"}],
-        description="Phase 1 private place map. Login sets a same-origin HTTP-only cookie. "
+        description="Private place map and route planner. Login sets a same-origin HTTP-only cookie. "
         "Place coordinates are persisted in WGS84. Use amapCoordinate for rendering on Amap.",
     )
     app.state.store = store
@@ -486,6 +487,7 @@ def create_app(
             media_type=media_type if media_type in permitted else "application/octet-stream",
         )
 
+    private.include_router(routes_router(store))
     app.include_router(public)
     app.include_router(private)
     if (settings.frontend_dist / "index.html").is_file():
