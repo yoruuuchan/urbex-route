@@ -1,0 +1,472 @@
+import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
+import type { AmapSdk, CoordinateInput, PlaceSummary } from '../../api/types';
+import type { MapCameraHandle, MapCanvasCommonProps } from './FallbackCanvasMap';
+import { buildMarkerSvgHtml, getMarkerVisual } from './markerStyle';
+
+declare global {
+  interface Window {
+    _AMapSecurityConfig?: {
+      serviceHost?: string;
+      securityJsCode?: string;
+    };
+    AMap?: any;
+  }
+}
+
+interface AmapViewProps extends MapCanvasCommonProps {
+  sdk: AmapSdk;
+  mapLayerMode: 'vector' | 'satellite';
+  onSdkError: (reason: string) => void;
+  onGeolocateResult?: (coord: CoordinateInput) => void;
+}
+
+const sdkLoadCache = new Map<string, Promise<any>>();
+
+function loadAmapSdk(sdk: AmapSdk): Promise<any> {
+  const cacheKey = `${sdk.version}:${sdk.key}:${sdk.securityProxyPath}`;
+  const existing = sdkLoadCache.get(cacheKey);
+  if (existing) return existing;
+
+  const promise = new Promise((resolve, reject) => {
+    if (window.AMap) {
+      resolve(window.AMap);
+      return;
+    }
+
+    // Must be set before loading Amap JS 2.0 script per docs/frontend-handoff.md
+    window._AMapSecurityConfig = {
+      serviceHost: `${window.location.origin}${sdk.securityProxyPath}`,
+    };
+
+    const script = document.createElement('script');
+    const plugins = 'AMap.MarkerCluster,AMap.Geolocation';
+    script.src = `https://webapi.amap.com/maps?v=${encodeURIComponent(sdk.version)}&key=${encodeURIComponent(sdk.key)}&plugin=${plugins}`;
+    script.async = true;
+
+    const timer = window.setTimeout(() => {
+      sdkLoadCache.delete(cacheKey);
+      reject(new Error('高德 JS SDK 加载超时'));
+    }, 10000);
+
+    script.onload = () => {
+      window.clearTimeout(timer);
+      if (window.AMap) {
+        resolve(window.AMap);
+      } else {
+        sdkLoadCache.delete(cacheKey);
+        reject(new Error('高德 JS SDK 未正确初始化'));
+      }
+    };
+    script.onerror = () => {
+      window.clearTimeout(timer);
+      sdkLoadCache.delete(cacheKey);
+      reject(new Error('高德 JS SDK 脚本加载失败'));
+    };
+    document.head.appendChild(script);
+  });
+
+  sdkLoadCache.set(cacheKey, promise);
+  return promise;
+}
+
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function computeScaleFromMap(map: any): string {
+  try {
+    const zoom = map.getZoom();
+    const center = map.getCenter();
+    const lat = center ? center.getLat() : 29.55;
+    const metersPerPx = (156543.03392 * Math.cos((lat * Math.PI) / 180)) / Math.pow(2, zoom);
+    const raw = metersPerPx * 84;
+    const steps = [20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000, 100000];
+    let best = steps[0];
+    for (const s of steps) {
+      if (s <= raw * 1.25) best = s;
+    }
+    return best >= 1000 ? `${best / 1000} km` : `${best} m`;
+  } catch {
+    return '1 km';
+  }
+}
+
+export const AmapView = forwardRef<MapCameraHandle, AmapViewProps>(function AmapView(
+  {
+    sdk,
+    mapLayerMode,
+    places,
+    selectedPlaceId,
+    basketIds,
+    pickMode,
+    draftPin,
+    theme,
+    isMobile,
+    rightInsetPx,
+    bottomInsetPx,
+    onSelectPlace,
+    onClearSelection,
+    onMapPick,
+    onScaleChange,
+    onSdkError,
+  },
+  ref,
+) {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const mapRef = useRef<any>(null);
+  const clusterRef = useRef<any>(null);
+  const selectedMarkerRef = useRef<any>(null);
+  const draftMarkerRef = useRef<any>(null);
+  const userMarkerRef = useRef<any>(null);
+  const satelliteLayerRef = useRef<any>(null);
+  const hasFittedRef = useRef(false);
+
+  const pickModeRef = useRef(pickMode);
+  pickModeRef.current = pickMode;
+  const insetRef = useRef({ isMobile, rightInsetPx, bottomInsetPx });
+  insetRef.current = { isMobile, rightInsetPx, bottomInsetPx };
+  const callbacksRef = useRef({ onSelectPlace, onClearSelection, onMapPick, onScaleChange });
+  callbacksRef.current = { onSelectPlace, onClearSelection, onMapPick, onScaleChange };
+
+  useImperativeHandle(ref, () => ({
+    flyTo: (lng: number, lat: number, zoom?: number) => {
+      const map = mapRef.current;
+      if (!map) return;
+      const targetZoom = zoom ?? Math.max(map.getZoom(), 14.2);
+      map.setZoomAndCenter(targetZoom, [lng, lat], true);
+      const { isMobile: mob, rightInsetPx: rIn, bottomInsetPx: bIn } = insetRef.current;
+      if (!mob && rIn > 0) {
+        map.panBy(-Math.round(rIn / 2), 0, 220);
+      } else if (mob && bIn > 0) {
+        map.panBy(0, -Math.round(bIn / 2), 220);
+      }
+    },
+    zoomIn: () => {
+      mapRef.current?.zoomIn();
+    },
+    zoomOut: () => {
+      mapRef.current?.zoomOut();
+    },
+    fitPlaces: (list: PlaceSummary[]) => {
+      const map = mapRef.current;
+      const AMap = window.AMap;
+      if (!map || !AMap || list.length === 0) return;
+      if (list.length === 1) {
+        const c = list[0].amapCoordinate;
+        map.setZoomAndCenter(14.5, [c.lng, c.lat]);
+        return;
+      }
+      const lngs = list.map((p) => p.amapCoordinate.lng);
+      const lats = list.map((p) => p.amapCoordinate.lat);
+      const bounds = new AMap.Bounds(
+        [Math.min(...lngs), Math.min(...lats)],
+        [Math.max(...lngs), Math.max(...lats)],
+      );
+      map.setBounds(bounds, false, [90, 90, 90, 90]);
+    },
+    setUserDot: (lng: number, lat: number) => {
+      const map = mapRef.current;
+      const AMap = window.AMap;
+      if (!map || !AMap) return;
+      if (userMarkerRef.current) {
+        userMarkerRef.current.setPosition([lng, lat]);
+      } else {
+        userMarkerRef.current = new AMap.Marker({
+          position: [lng, lat],
+          offset: new AMap.Pixel(-8, -8),
+          zIndex: 80,
+          content:
+            '<div class="map-user-dot-amap"><span class="map-user-dot-ring"></span><span class="map-user-dot-core"></span></div>',
+        });
+        map.add(userMarkerRef.current);
+      }
+      map.setZoomAndCenter(Math.max(map.getZoom(), 14.5), [lng, lat]);
+    },
+  }));
+
+  // Initialize Amap instance
+  useEffect(() => {
+    let cancelled = false;
+    let pressTimer: number | null = null;
+    let pressMoved = false;
+
+    loadAmapSdk(sdk)
+      .then((AMap) => {
+        if (cancelled || !containerRef.current) return;
+        const map = new AMap.Map(containerRef.current, {
+          zoom: 12.5,
+          center: [106.5715, 29.5473],
+          viewMode: '2D',
+          mapStyle: theme === 'yoru' ? 'amap://styles/darkblue' : 'amap://styles/whitesmoke',
+          showBuildingBlock: false,
+        });
+        mapRef.current = map;
+
+        const updateScale = () => {
+          callbacksRef.current.onScaleChange?.(computeScaleFromMap(map));
+        };
+        updateScale();
+        map.on('zoomend', updateScale);
+        map.on('moveend', updateScale);
+
+        map.on('click', (ev: any) => {
+          if (!ev?.lnglat) return;
+          if (pickModeRef.current) {
+            callbacksRef.current.onMapPick({
+              lng: ev.lnglat.getLng(),
+              lat: ev.lnglat.getLat(),
+              coordinateSystem: 'GCJ02',
+            });
+          } else {
+            callbacksRef.current.onClearSelection();
+          }
+        });
+
+        // Support long-press on Amap to drop a pin anytime
+        map.on('mousedown', (ev: any) => {
+          if (pickModeRef.current || !ev?.lnglat) return;
+          pressMoved = false;
+          pressTimer = window.setTimeout(() => {
+            if (!pressMoved) {
+              callbacksRef.current.onMapPick({
+                lng: ev.lnglat.getLng(),
+                lat: ev.lnglat.getLat(),
+                coordinateSystem: 'GCJ02',
+              });
+            }
+          }, 550);
+        });
+        map.on('touchstart', (ev: any) => {
+          if (pickModeRef.current || !ev?.lnglat) return;
+          pressMoved = false;
+          pressTimer = window.setTimeout(() => {
+            if (!pressMoved) {
+              callbacksRef.current.onMapPick({
+                lng: ev.lnglat.getLng(),
+                lat: ev.lnglat.getLat(),
+                coordinateSystem: 'GCJ02',
+              });
+            }
+          }, 550);
+        });
+        const cancelPress = () => {
+          pressMoved = true;
+          if (pressTimer !== null) {
+            window.clearTimeout(pressTimer);
+            pressTimer = null;
+          }
+        };
+        map.on('dragstart', cancelPress);
+        map.on('mouseup', cancelPress);
+        map.on('touchend', cancelPress);
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          onSdkError(err instanceof Error ? err.message : '高德底图加载失败');
+        }
+      });
+
+    return () => {
+      cancelled = true;
+      if (pressTimer !== null) window.clearTimeout(pressTimer);
+      clusterRef.current?.setMap(null);
+      clusterRef.current = null;
+      if (mapRef.current) {
+        mapRef.current.destroy();
+        mapRef.current = null;
+      }
+    };
+  }, [sdk, onSdkError]);
+
+  // Sync map style with akari / yoru theme
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    try {
+      map.setMapStyle(theme === 'yoru' ? 'amap://styles/darkblue' : 'amap://styles/whitesmoke');
+    } catch {
+      // ignore if map is still booting
+    }
+  }, [theme]);
+
+  // Toggle optional satellite overlay when available
+  useEffect(() => {
+    const map = mapRef.current;
+    const AMap = window.AMap;
+    if (!map || !AMap) return;
+    if (mapLayerMode === 'satellite') {
+      if (!satelliteLayerRef.current && AMap.TileLayer?.Satellite) {
+        satelliteLayerRef.current = new AMap.TileLayer.Satellite();
+      }
+      if (satelliteLayerRef.current) {
+        map.add(satelliteLayerRef.current);
+      }
+    } else if (satelliteLayerRef.current) {
+      map.remove(satelliteLayerRef.current);
+    }
+  }, [mapLayerMode]);
+
+  // Sync markers and AMap.MarkerCluster
+  useEffect(() => {
+    const map = mapRef.current;
+    const AMap = window.AMap;
+    if (!map || !AMap) return;
+
+    if (clusterRef.current) {
+      clusterRef.current.setMap(null);
+      clusterRef.current = null;
+    }
+    if (selectedMarkerRef.current) {
+      map.remove(selectedMarkerRef.current);
+      selectedMarkerRef.current = null;
+    }
+
+    const unselected = places.filter((p) => p.id !== selectedPlaceId);
+    const selected = places.find((p) => p.id === selectedPlaceId) ?? null;
+
+    const points = unselected.map((place) => ({
+      lnglat: [place.amapCoordinate.lng, place.amapCoordinate.lat],
+      weight: 1,
+      place,
+    }));
+
+    if (points.length > 0 && AMap.MarkerCluster) {
+      clusterRef.current = new AMap.MarkerCluster(map, points, {
+        gridSize: 56,
+        renderClusterMarker: (context: any) => {
+          const count = context.count;
+          const div = document.createElement('div');
+          div.className = 'amap-cluster-dot';
+          div.textContent = String(count);
+          context.marker.setOffset(new AMap.Pixel(-18, -18));
+          context.marker.setContent(div);
+          context.marker.on('click', () => {
+            const pos = context.marker.getPosition();
+            if (pos) {
+              map.setZoomAndCenter(Math.min(18, map.getZoom() + 2), pos);
+            }
+          });
+        },
+        renderMarker: (context: any) => {
+          const place: PlaceSummary | undefined = context.data?.[0]?.place;
+          if (!place) return;
+          const visual = getMarkerVisual(place.category, place.status);
+          const inBasket = basketIds.has(place.id);
+          const el = document.createElement('div');
+          el.className = `amap-pin-wrap ${inBasket ? 'in-basket' : ''}`;
+          el.innerHTML = `
+            <span class="map-pin-head" style="background:${visual.color}">
+              ${buildMarkerSvgHtml(visual.iconKey, 14)}
+              ${inBasket ? '<span class="map-pin-basket-pip"></span>' : ''}
+            </span>
+            <span class="map-pin-tip" style="border-top-color:${visual.color}"></span>
+            <span class="map-pin-label amap-hover-label">${escapeHtml(place.name)}</span>
+          `;
+          context.marker.setOffset(new AMap.Pixel(-16, -38));
+          context.marker.setContent(el);
+          context.marker.on('click', () => {
+            callbacksRef.current.onSelectPlace(place.id);
+          });
+        },
+      });
+    }
+
+    if (selected) {
+      const visual = getMarkerVisual(selected.category, selected.status);
+      const inBasket = basketIds.has(selected.id);
+      const el = document.createElement('div');
+      el.className = 'amap-pin-wrap selected';
+      el.innerHTML = `
+        <span class="map-pin-pulse" style="background:${visual.color}"></span>
+        <span class="map-pin-head" style="background:var(--ember-500)">
+          ${buildMarkerSvgHtml(visual.iconKey, 16)}
+          ${inBasket ? '<span class="map-pin-basket-pip"></span>' : ''}
+        </span>
+        <span class="map-pin-tip" style="border-top-color:var(--ember-500)"></span>
+        <span class="map-pin-label selected">${escapeHtml(selected.name)}</span>
+      `;
+      selectedMarkerRef.current = new AMap.Marker({
+        position: [selected.amapCoordinate.lng, selected.amapCoordinate.lat],
+        offset: new AMap.Pixel(-18, -42),
+        zIndex: 120,
+        content: el,
+      });
+      selectedMarkerRef.current.on('click', () => {
+        callbacksRef.current.onSelectPlace(selected.id);
+      });
+      map.add(selectedMarkerRef.current);
+    }
+
+    if (!hasFittedRef.current && places.length > 0) {
+      hasFittedRef.current = true;
+      if (places.length === 1) {
+        const c = places[0].amapCoordinate;
+        map.setZoomAndCenter(14.5, [c.lng, c.lat]);
+      } else {
+        const lngs = places.map((p) => p.amapCoordinate.lng);
+        const lats = places.map((p) => p.amapCoordinate.lat);
+        const bounds = new AMap.Bounds(
+          [Math.min(...lngs), Math.min(...lats)],
+          [Math.max(...lngs), Math.max(...lats)],
+        );
+        map.setBounds(bounds, false, [90, 90, 90, 90]);
+      }
+    }
+  }, [places, selectedPlaceId, basketIds]);
+
+  // Sync draggable draft pin
+  useEffect(() => {
+    const map = mapRef.current;
+    const AMap = window.AMap;
+    if (!map || !AMap) return;
+
+    if (!draftPin) {
+      if (draftMarkerRef.current) {
+        map.remove(draftMarkerRef.current);
+        draftMarkerRef.current = null;
+      }
+      return;
+    }
+
+    if (draftMarkerRef.current) {
+      draftMarkerRef.current.setPosition([draftPin.lng, draftPin.lat]);
+    } else {
+      const el = document.createElement('div');
+      el.className = 'amap-draft-pin';
+      el.innerHTML = `
+        <span class="map-draft-ring"></span>
+        <span class="map-draft-head"><span class="map-draft-dot"></span></span>
+        <span class="map-draft-tip"></span>
+        <span class="map-draft-tag">新位置 · 可拖动</span>
+      `;
+      draftMarkerRef.current = new AMap.Marker({
+        position: [draftPin.lng, draftPin.lat],
+        offset: new AMap.Pixel(-16, -42),
+        draggable: true,
+        zIndex: 140,
+        content: el,
+      });
+      draftMarkerRef.current.on('dragend', (ev: any) => {
+        if (!ev?.lnglat) return;
+        callbacksRef.current.onMapPick({
+          lng: ev.lnglat.getLng(),
+          lat: ev.lnglat.getLat(),
+          coordinateSystem: 'GCJ02',
+        });
+      });
+      map.add(draftMarkerRef.current);
+    }
+  }, [draftPin]);
+
+  return (
+    <div
+      ref={containerRef}
+      className={`map-surface ${pickMode ? 'pick-cursor' : ''}`}
+      aria-label="高德交互地图"
+    />
+  );
+});
