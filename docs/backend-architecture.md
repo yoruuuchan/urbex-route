@@ -49,7 +49,8 @@ FastAPI 从 `URBEX_FRONTEND_DIST` 托管前端构建产物，使页面、API 和
 
 - 高德 POI 由 `/v5/place/text` 返回关键词查询结果。`region` 提升区域内结果权重。逆地理编码使用 `/v3/geocode/regeo`，经度在前，保留六位小数。直辖市缺少 `city` 时使用 `province`。空地址的地点照常保存。 [高德 POI 2.0](https://lbs.amap.com/api/webservice/guide/api/newpoisearch) · [高德逆地理编码](https://lbs.amap.com/api/webservice/guide/api/georegeo)
 - 高德 JS Key 与 Web 服务 Key 分别申领。浏览器取得 JS Key 后，通过同源 `/_AMapService` 使用安全代理。代理固定转发至高德的国内官方主机，服务器注入 `jscode`。Web 服务签名按控制台配置启用。 [高德 JS 安全密钥](https://lbs.amap.com/api/javascript-api-v2/guide/abc/jscode) · [Web 服务数字签名](https://lbs.amap.com/faq/quota-key/key/41181/)
-- 地点在数据库里用 WGS84。高德落针、POI 与地图标记使用 GCJ02。每条地点和 POI 的 API 响应都返回 `coordinate` 和 `amapCoordinate`，让前端直接选用相应坐标。吉林一号、GEOVIS、Esri 的高清图层保留为待实测选项。`satelliteLayers` 当前为空，可承接最终确认后的图层描述。
+- 地点在数据库里用 WGS84。高德落针、POI 与地图标记使用 GCJ02。每条地点和 POI 的 API 响应都返回 `coordinate` 和 `amapCoordinate`，让前端直接选用相应坐标。
+- 站内卫星影像使用高德 JS API 2.0 的内置卫星图层，复用高德 Web 端 Key。`satelliteLayers` 用于描述后续接入的独立图源，目前为空。天地图影像可作为个人开发者的对照图源，站内接入时需要申请天地图 Key。 [高德卫星图层](https://lbs.amap.com/demo/jsapi-v2/example/layers/satellite) · [天地图地图服务](https://lbs.tianditu.gov.cn/server/MapService.html) · [天地图个人开发者指南](https://lbs.tianditu.gov.cn/server/guide.html)
 - 高德限额归一成 `429 MAP_QUOTA_EXCEEDED`，连接和上游响应异常为 `502` 或 `504`，缺密钥为 `503`。界面应按操作查询，账号实际配额、授权范围及超额行为以高德控制台为准。 [高德错误码](https://lbs.amap.com/api/webservice/guide/tools/info/) · [基础服务计费](https://lbs.amap.com/pages/base_service_price) · [高德服务协议](https://lbs.amap.com/pages/terms/)
 
-自动化测试覆盖高德请求路径、参数、签名、GCJ02 转换、响应字段、安全代理转发和错误映射。生产构建也通过了真实高德 JS 底图、重庆 POI 和逆地理编码的同源验证。高精度定位与高清卫星图源按各自阶段验收。
+自动化测试覆盖高德请求路径、参数、签名、GCJ02 转换、响应字段、安全代理转发和错误映射。已在同源部署的站点实测高德矢量与卫星图层切换、重庆 POI 和逆地理编码。移动端高精度定位按对应功能验收。

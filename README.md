@@ -25,6 +25,8 @@ uv run --locked uvicorn urbex.app:create_app --factory --host 127.0.0.1 --port 8
 
 地点、图片、路线清单和备份可独立使用。高德 JS 底图需要 Web 端 Key 和对应安全密钥。POI 与逆地理编码需要另一把 Web 服务 Key。各变量的含义和上线前的核对项见架构说明与交接文档。 [后端架构](docs/backend-architecture.md) · [前端交接](docs/frontend-handoff.md)
 
+在地图的「切换图层」菜单可以选「高德卫星影像」，沿用上述 Web 端 Key。
+
 ## 构建并同源运行整站
 
 在仓库根目录构建前端，再按上面的方式启动或重启 FastAPI。
