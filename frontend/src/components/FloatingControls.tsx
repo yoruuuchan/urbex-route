@@ -1,0 +1,216 @@
+import { useEffect, useRef, useState } from 'react';
+import {
+  ChevronRight,
+  Flag,
+  Map as MapIcon,
+  Plus,
+  Search,
+  Settings,
+  SlidersHorizontal,
+  X,
+} from 'lucide-react';
+import { PLACE_STATUS_LABELS, type PlaceSummary } from '../api/types';
+import { getMarkerVisual } from './MapCanvas/markerStyle';
+
+interface FloatingControlsProps {
+  isMobile: boolean;
+  searchText: string;
+  onSearchChange: (value: string) => void;
+  places: PlaceSummary[];
+  loadingPlaces: boolean;
+  activeFilterCount: number;
+  filterOpen: boolean;
+  onToggleFilter: () => void;
+  onOpenAdd: () => void;
+  basketCount: number;
+  basketOpen: boolean;
+  onToggleBasket: () => void;
+  onOpenSettings: () => void;
+  onSelectPlace: (placeId: string) => void;
+  rightInsetPx: number;
+}
+
+export function FloatingControls({
+  isMobile,
+  searchText,
+  onSearchChange,
+  places,
+  loadingPlaces,
+  activeFilterCount,
+  filterOpen,
+  onToggleFilter,
+  onOpenAdd,
+  basketCount,
+  basketOpen,
+  onToggleBasket,
+  onOpenSettings,
+  onSelectPlace,
+  rightInsetPx,
+}: FloatingControlsProps) {
+  const [searchFocused, setSearchFocused] = useState(false);
+  const wrapRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const onDocPointer = (e: PointerEvent) => {
+      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
+        setSearchFocused(false);
+      }
+    };
+    document.addEventListener('pointerdown', onDocPointer);
+    return () => document.removeEventListener('pointerdown', onDocPointer);
+  }, []);
+
+  const showDropdown = searchFocused && (searchText.trim().length > 0 || places.length > 0);
+
+  return (
+    <div
+      className={`top-controls ${isMobile ? 'mobile' : 'desktop'}`}
+      style={!isMobile && rightInsetPx > 0 ? { right: `${rightInsetPx + 18}px` } : undefined}
+    >
+      <div className="top-row">
+        {/* Recessed search box inside light glass frame — searches ONLY user's own places */}
+        <div className="search-shell ya-glass-strong" ref={wrapRef}>
+          <div className={`search-inset ${searchFocused ? 'focused' : ''}`}>
+            <Search size={16} strokeWidth={1.75} className="search-ico" />
+            <input
+              type="text"
+              className="search-input"
+              placeholder="搜索我的地点…"
+              value={searchText}
+              onFocus={() => setSearchFocused(true)}
+              onChange={(e) => onSearchChange(e.target.value)}
+              aria-label="搜索我的收藏地点"
+            />
+            {loadingPlaces && <span className="ya-breathe" />}
+            {searchText && (
+              <button
+                type="button"
+                className="search-clear"
+                onClick={() => onSearchChange('')}
+                aria-label="清空搜索"
+              >
+                <X size={14} strokeWidth={2} />
+              </button>
+            )}
+          </div>
+
+          {showDropdown && (
+            <div className="search-dropdown ya-glass-strong">
+              <div className="search-drop-head">
+                <span>
+                  {searchText.trim()
+                    ? `收藏匹配 · ${places.length}`
+                    : `当前视图收藏 · ${places.length}`}
+                </span>
+                <span className="search-drop-hint">仅搜索我的收藏</span>
+              </div>
+              {places.length === 0 ? (
+                <div className="search-empty">
+                  没有匹配的收藏地点。想找新地方请点「新增地点」。
+                </div>
+              ) : (
+                <div className="search-list">
+                  {places.slice(0, 8).map((place) => {
+                    const visual = getMarkerVisual(place.category, place.status);
+                    return (
+                      <button
+                        key={place.id}
+                        type="button"
+                        className="search-item"
+                        onClick={() => {
+                          onSelectPlace(place.id);
+                          setSearchFocused(false);
+                        }}
+                      >
+                        <span className="search-item-dot" style={{ background: visual.color }} />
+                        <span className="search-item-main">
+                          <span className="search-item-name">{place.name}</span>
+                          <span className="search-item-sub">
+                            {place.category || '未分类'} · {PLACE_STATUS_LABELS[place.status]}
+                            {place.address ? ` · ${place.address}` : ''}
+                          </span>
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Filter button */}
+        <button
+          type="button"
+          className={`ctrl-pill ya-glass-strong ${filterOpen || activeFilterCount > 0 ? 'active' : ''} ${isMobile ? 'icon-only' : ''}`}
+          onClick={onToggleFilter}
+          aria-label="筛选地点"
+          aria-expanded={filterOpen}
+        >
+          <SlidersHorizontal size={16} strokeWidth={1.75} />
+          {!isMobile && (
+            <span>{activeFilterCount > 0 ? `筛选 · ${activeFilterCount}` : '筛选'}</span>
+          )}
+          {isMobile && activeFilterCount > 0 && (
+            <span className="ctrl-count-dot">{activeFilterCount}</span>
+          )}
+        </button>
+
+        {/* Add place button */}
+        <button
+          type="button"
+          className={`ctrl-pill ya-glass-strong ${isMobile ? 'icon-only' : ''}`}
+          onClick={onOpenAdd}
+          aria-label="新增地点"
+        >
+          <Plus size={17} strokeWidth={2} />
+          {!isMobile && <span>新增地点</span>}
+        </button>
+
+        {/* Desktop route basket pill */}
+        {!isMobile && (
+          <button
+            type="button"
+            className={`ctrl-pill ya-glass-strong basket-pill ${basketOpen ? 'active' : ''}`}
+            onClick={onToggleBasket}
+            aria-expanded={basketOpen}
+          >
+            <MapIcon size={16} strokeWidth={1.75} />
+            <span className="basket-pill-label">路线清单</span>
+            <span className="basket-pill-count">
+              {basketCount > 0 ? `已选 ${basketCount} 个地点` : '空'}
+            </span>
+          </button>
+        )}
+
+        {/* Settings / backup button */}
+        <button
+          type="button"
+          className="ctrl-pill ya-glass-strong icon-only"
+          onClick={onOpenSettings}
+          title="设置与备份"
+          aria-label="设置与备份"
+        >
+          <Settings size={16} strokeWidth={1.75} />
+        </button>
+      </div>
+
+      {/* Mobile second row: floating route basket pill matching ref-2 */}
+      {isMobile && (
+        <div className="mobile-sub-row">
+          <button
+            type="button"
+            className={`mobile-basket-pill ya-glass-strong ${basketOpen ? 'active' : ''}`}
+            onClick={onToggleBasket}
+          >
+            <Flag size={14} strokeWidth={1.85} />
+            <span>
+              {basketCount > 0 ? `已选 ${basketCount} 个地点` : '路线清单'}
+            </span>
+            <ChevronRight size={14} strokeWidth={1.85} />
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
