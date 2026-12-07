@@ -1,0 +1,987 @@
+import type { RouteMode } from '../api/types';
+import type { RouteExportData, RouteExportPoint } from './routeExport';
+
+export type RouteCardTheme = 'akari' | 'yoru';
+export type RouteCardFormat = 'png' | 'jpg';
+
+interface CardPalette {
+  bgBase: string;
+  bgSurface: string;
+  bgElevated: string;
+  bgSunken: string;
+  ink1: string;
+  ink2: string;
+  ink3: string;
+  line1: string;
+  line2: string;
+  primary100: string;
+  primary500: string;
+  primary700: string;
+  ember100: string;
+  ember500: string;
+  ember700: string;
+  frost100: string;
+  frost500: string;
+  frost700: string;
+  warning100: string;
+  warning700: string;
+  neoHi: string;
+  neoLo: string;
+  neoLoSoft: string;
+  washPrimary: string;
+  washEmber: string;
+  nodeShadow: string;
+}
+
+const PALETTES: Record<RouteCardTheme, CardPalette> = {
+  akari: {
+    bgBase: '#e8ecf3',
+    bgSurface: '#eff2f8',
+    bgElevated: '#f6f8fc',
+    bgSunken: '#dee3ec',
+    ink1: '#0e1525',
+    ink2: '#394560',
+    ink3: '#6b7793',
+    line1: 'rgba(14, 21, 37, 0.06)',
+    line2: 'rgba(14, 21, 37, 0.12)',
+    primary100: '#dce3fe',
+    primary500: '#4f6ce8',
+    primary700: '#2e44b0',
+    ember100: '#ffe4d6',
+    ember500: '#f06a20',
+    ember700: '#c05015',
+    frost100: '#dbf2f0',
+    frost500: '#1ea8a0',
+    frost700: '#188078',
+    warning100: '#fbeac9',
+    warning700: '#a57427',
+    neoHi: 'rgba(255, 255, 255, 0.94)',
+    neoLo: 'rgba(143, 158, 191, 0.42)',
+    neoLoSoft: 'rgba(143, 158, 191, 0.28)',
+    washPrimary: 'rgba(79, 108, 232, 0.09)',
+    washEmber: 'rgba(240, 106, 32, 0.06)',
+    nodeShadow: 'rgba(20, 28, 51, 0.12)',
+  },
+  yoru: {
+    bgBase: '#0b1020',
+    bgSurface: '#131a2e',
+    bgElevated: '#1b2340',
+    bgSunken: '#080d1b',
+    ink1: '#e6eaf6',
+    ink2: '#a8b2cc',
+    ink3: '#6b7691',
+    line1: 'rgba(255, 255, 255, 0.06)',
+    line2: 'rgba(255, 255, 255, 0.13)',
+    primary100: '#1f2a55',
+    primary500: '#7a95fa',
+    primary700: '#b4c3fc',
+    ember100: '#2a1408',
+    ember500: '#f07830',
+    ember700: '#ff9456',
+    frost100: '#0a2624',
+    frost500: '#38c8c0',
+    frost700: '#78e0d8',
+    warning100: '#3a2e14',
+    warning700: '#f4d193',
+    neoHi: 'rgba(255, 255, 255, 0.055)',
+    neoLo: 'rgba(0, 0, 0, 0.58)',
+    neoLoSoft: 'rgba(0, 0, 0, 0.38)',
+    washPrimary: 'rgba(122, 149, 250, 0.13)',
+    washEmber: 'rgba(240, 120, 48, 0.075)',
+    nodeShadow: 'rgba(0, 0, 0, 0.45)',
+  },
+};
+
+const FONT_UI = '"Geist", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif';
+const FONT_MONO = '"Geist Mono", "Noto Sans SC", ui-monospace, Menlo, Consolas, monospace';
+
+const LOGICAL_WIDTH = 540;
+const OUTER_PAD = 24;
+const CARD_PAD_X = 24;
+const CARD_PAD_TOP = 24;
+const CARD_PAD_BOTTOM = 22;
+const CARD_WIDTH = LOGICAL_WIDTH - OUTER_PAD * 2;
+const CONTENT_X = OUTER_PAD + CARD_PAD_X;
+const CONTENT_W = CARD_WIDTH - CARD_PAD_X * 2;
+const WELL_PAD_X = 18;
+const WELL_PAD_Y = 16;
+const RAIL_NODE_R = 13.5;
+const RAIL_COL_W = 40;
+const NODE_TEXT_MAX_W = CONTENT_W - WELL_PAD_X * 2 - RAIL_COL_W;
+const MAX_CANVAS_PIXELS = 14_000_000;
+
+const NO_LINE_START_PUNCT = new Set(['）', ')', '】', ']', '》', '」', '』', '，', ',', '。', '.', '、', '：', ':', '；', ';', '！', '!', '？', '?']);
+
+export function getActiveCardTheme(): RouteCardTheme {
+  if (typeof document !== 'undefined' && document.documentElement.dataset.theme === 'yoru') {
+    return 'yoru';
+  }
+  return 'akari';
+}
+
+function collectCardText(data: RouteExportData): string {
+  const parts: string[] = [
+    data.title,
+    data.modeLabel,
+    '路线行程起点终点返回最后一站共预计总用时距离已知路段合计已算段高德算路按当前站序导出私人地点地图',
+    '0123456789km分钟小时yoru·akari/·',
+  ];
+  if (data.summary) {
+    parts.push(data.summary.durationText, data.summary.distanceText);
+  }
+  for (const node of data.nodes) {
+    parts.push(node.name);
+    if (node.incomingLeg) {
+      parts.push(
+        node.incomingLeg.durationText,
+        node.incomingLeg.distanceText,
+        ...node.incomingLeg.transitLines.slice(0, 2),
+      );
+    }
+  }
+  return Array.from(new Set(parts.join(''))).join('');
+}
+
+async function ensureCardFontsLoaded(data: RouteExportData): Promise<void> {
+  if (typeof document === 'undefined' || !('fonts' in document)) return;
+  const sample = collectCardText(data);
+  await Promise.allSettled([
+    document.fonts.load('400 14px "Geist"', sample),
+    document.fonts.load('500 15px "Geist"', sample),
+    document.fonts.load('600 16px "Geist"', sample),
+    document.fonts.load('700 24px "Geist"', sample),
+    document.fonts.load('500 12px "Geist Mono"', sample),
+    document.fonts.load('600 18px "Geist Mono"', sample),
+    document.fonts.load('400 14px "Noto Sans SC"', sample),
+    document.fonts.load('500 15px "Noto Sans SC"', sample),
+    document.fonts.load('700 24px "Noto Sans SC"', sample),
+  ]);
+  await document.fonts.ready;
+}
+
+function setFont(
+  ctx: CanvasRenderingContext2D,
+  weight: 400 | 500 | 600 | 700,
+  size: number,
+  family: 'ui' | 'mono' = 'ui',
+): void {
+  ctx.font = `${weight} ${size}px ${family === 'mono' ? FONT_MONO : FONT_UI}`;
+}
+
+function roundedRectPath(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number,
+): void {
+  const radius = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + radius, y);
+  ctx.arcTo(x + w, y, x + w, y + h, radius);
+  ctx.arcTo(x + w, y + h, x, y + h, radius);
+  ctx.arcTo(x, y + h, x, y, radius);
+  ctx.arcTo(x, y, x + w, y, radius);
+  ctx.closePath();
+}
+
+function drawRaisedRect(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number,
+  fill: string,
+  palette: CardPalette,
+): void {
+  // Upper-left light neumorphic highlight
+  ctx.save();
+  ctx.shadowColor = palette.neoHi;
+  ctx.shadowBlur = 14;
+  ctx.shadowOffsetX = -5;
+  ctx.shadowOffsetY = -5;
+  ctx.fillStyle = fill;
+  roundedRectPath(ctx, x, y, w, h, r);
+  ctx.fill();
+  ctx.restore();
+
+  // Lower-right tinted cool/dark shadow
+  ctx.save();
+  ctx.shadowColor = palette.neoLo;
+  ctx.shadowBlur = 18;
+  ctx.shadowOffsetX = 6;
+  ctx.shadowOffsetY = 7;
+  ctx.fillStyle = fill;
+  roundedRectPath(ctx, x, y, w, h, r);
+  ctx.fill();
+  ctx.restore();
+
+  // Clean surface fill on top
+  ctx.save();
+  ctx.fillStyle = fill;
+  roundedRectPath(ctx, x, y, w, h, r);
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawInsetRect(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number,
+  fill: string,
+  palette: CardPalette,
+): void {
+  ctx.save();
+  ctx.fillStyle = fill;
+  roundedRectPath(ctx, x, y, w, h, r);
+  ctx.fill();
+  ctx.clip();
+
+  const pad = 36;
+  // Inner top-left dark recess shadow
+  ctx.save();
+  ctx.shadowColor = palette.neoLoSoft;
+  ctx.shadowBlur = 8;
+  ctx.shadowOffsetX = 3;
+  ctx.shadowOffsetY = 3;
+  ctx.fillStyle = fill;
+  ctx.beginPath();
+  ctx.rect(x - pad, y - pad, w + pad * 2, h + pad * 2);
+  const radius = Math.min(r, w / 2, h / 2);
+  ctx.moveTo(x + radius, y);
+  ctx.arcTo(x + w, y, x + w, y + h, radius);
+  ctx.arcTo(x + w, y + h, x, y + h, radius);
+  ctx.arcTo(x, y + h, x, y, radius);
+  ctx.arcTo(x, y, x + w, y, radius);
+  ctx.closePath();
+  ctx.fill('evenodd');
+  ctx.restore();
+
+  // Inner bottom-right soft highlight
+  ctx.save();
+  ctx.shadowColor = palette.neoHi;
+  ctx.shadowBlur = 7;
+  ctx.shadowOffsetX = -3;
+  ctx.shadowOffsetY = -3;
+  ctx.fillStyle = fill;
+  ctx.beginPath();
+  ctx.rect(x - pad, y - pad, w + pad * 2, h + pad * 2);
+  ctx.moveTo(x + radius, y);
+  ctx.arcTo(x + w, y, x + w, y + h, radius);
+  ctx.arcTo(x + w, y + h, x, y + h, radius);
+  ctx.arcTo(x, y + h, x, y, radius);
+  ctx.arcTo(x, y, x + w, y, radius);
+  ctx.closePath();
+  ctx.fill('evenodd');
+  ctx.restore();
+
+  ctx.restore();
+}
+
+function wrapText(
+  ctx: CanvasRenderingContext2D,
+  rawText: string,
+  maxWidth: number,
+): string[] {
+  const paragraphs = rawText.split(/\r?\n/);
+  const lines: string[] = [];
+
+  for (const para of paragraphs) {
+    if (!para) {
+      lines.push('');
+      continue;
+    }
+    const chars = Array.from(para);
+    let current = '';
+    let i = 0;
+
+    while (i < chars.length) {
+      const ch = chars[i];
+      // Group ASCII word runs so Latin words wrap cleanly at spaces when possible
+      if (/[A-Za-z0-9._-]/.test(ch)) {
+        let word = ch;
+        let j = i + 1;
+        while (j < chars.length && /[A-Za-z0-9._-]/.test(chars[j])) {
+          word += chars[j];
+          j += 1;
+        }
+        const candidate = current + word;
+        if (ctx.measureText(candidate).width <= maxWidth) {
+          current = candidate;
+          i = j;
+          continue;
+        }
+        if (current.trim().length > 0 && ctx.measureText(word).width <= maxWidth) {
+          lines.push(current.trimEnd());
+          current = word;
+          i = j;
+          continue;
+        }
+        // Single long ASCII token: fall back to character-level wrap
+      }
+
+      const next = current + ch;
+      if (ctx.measureText(next).width <= maxWidth || current.length === 0) {
+        current = next;
+        i += 1;
+      } else if (NO_LINE_START_PUNCT.has(ch) && current.length > 1) {
+        // Pull the preceding character onto the next line with closing punctuation
+        const prevChars = Array.from(current);
+        const carry = prevChars.pop()!;
+        lines.push(prevChars.join('').trimEnd());
+        current = carry + ch;
+        i += 1;
+      } else {
+        lines.push(current.trimEnd());
+        current = ch === ' ' ? '' : ch;
+        i += 1;
+      }
+    }
+
+    if (current.length > 0) {
+      lines.push(current.trimEnd());
+    }
+  }
+
+  return lines.length > 0 ? lines : [''];
+}
+
+function drawBrandMark(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  palette: CardPalette,
+): void {
+  // Large calm blue circle (night) + small warm ember circle (lamp) tangent to it
+  ctx.save();
+  ctx.fillStyle = palette.primary500;
+  ctx.beginPath();
+  ctx.arc(x + 6, y + 6, 5.5, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = palette.ember500;
+  ctx.beginPath();
+  ctx.arc(x + 13.5, y + 3.2, 2.7, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawModeIcon(
+  ctx: CanvasRenderingContext2D,
+  mode: RouteMode,
+  x: number,
+  y: number,
+  color: string,
+): void {
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.fillStyle = color;
+  ctx.lineWidth = 1.5;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  if (mode === 'walking') {
+    // Minimal walking glyph
+    ctx.beginPath();
+    ctx.arc(x + 6.5, y + 2.5, 1.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(x + 6.5, y + 4.5);
+    ctx.lineTo(x + 5.5, y + 8.5);
+    ctx.lineTo(x + 3.5, y + 12);
+    ctx.moveTo(x + 5.8, y + 8.2);
+    ctx.lineTo(x + 8.5, y + 11.8);
+    ctx.moveTo(x + 4, y + 6.2);
+    ctx.lineTo(x + 8.8, y + 6.8);
+    ctx.stroke();
+  } else if (mode === 'driving') {
+    // Compact car silhouette
+    ctx.beginPath();
+    ctx.moveTo(x + 2, y + 6.5);
+    ctx.lineTo(x + 3.6, y + 3.2);
+    ctx.lineTo(x + 9.4, y + 3.2);
+    ctx.lineTo(x + 11, y + 6.5);
+    ctx.closePath();
+    ctx.stroke();
+    roundedRectPath(ctx, x + 1.2, y + 6.4, 10.6, 3.8, 1.4);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(x + 3.6, y + 10.6, 1.2, 0, Math.PI * 2);
+    ctx.arc(x + 9.4, y + 10.6, 1.2, 0, Math.PI * 2);
+    ctx.fill();
+  } else {
+    // Transit train front
+    roundedRectPath(ctx, x + 2.2, y + 1.6, 8.6, 8.6, 2.2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(x + 2.5, y + 6.2);
+    ctx.lineTo(x + 10.5, y + 6.2);
+    ctx.moveTo(x + 4.2, y + 10.4);
+    ctx.lineTo(x + 2.8, y + 12.2);
+    ctx.moveTo(x + 8.8, y + 10.4);
+    ctx.lineTo(x + 10.2, y + 12.2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(x + 4.5, y + 8.2, 0.85, 0, Math.PI * 2);
+    ctx.arc(x + 8.5, y + 8.2, 0.85, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  ctx.restore();
+}
+
+interface PillSpec {
+  label: string;
+  bg: string;
+  fg: string;
+  modeIcon?: RouteMode;
+  mono?: boolean;
+  inset?: boolean;
+  width: number;
+}
+
+interface MeasuredNode {
+  node: RouteExportPoint;
+  roleLabel: string | null;
+  finishBadge: string | null;
+  nameLines: string[];
+  legLines: string[];
+  legHeight: number;
+  rowHeight: number;
+  topY: number;
+  circleY: number;
+}
+
+interface CardLayout {
+  totalHeight: number;
+  cardHeight: number;
+  titleY: number;
+  titleLines: string[];
+  pillsY: number;
+  pillRows: PillSpec[][];
+  summaryRect: { x: number; y: number; w: number; h: number } | null;
+  wellRect: { x: number; y: number; w: number; h: number };
+  measuredNodes: MeasuredNode[];
+  footerY: number;
+}
+
+function measureCardLayout(
+  ctx: CanvasRenderingContext2D,
+  data: RouteExportData,
+  palette: CardPalette,
+): CardLayout {
+  let cursorY = OUTER_PAD + CARD_PAD_TOP;
+
+  // Brand row height (18px) + gap (14px)
+  cursorY += 32;
+
+  // Title
+  const titleY = cursorY;
+  setFont(ctx, 700, 22, 'ui');
+  const titleLines = wrapText(ctx, data.title, CONTENT_W);
+  const titleLineH = 30;
+  cursorY += titleLines.length * titleLineH + 12;
+
+  // Meta pills
+  const pillsY = cursorY;
+  const pillSpecs: PillSpec[] = [];
+
+  setFont(ctx, 500, 12, 'ui');
+  const modeTextW = ctx.measureText(data.modeLabel).width;
+  pillSpecs.push({
+    label: data.modeLabel,
+    bg: palette.primary100,
+    fg: palette.primary700,
+    modeIcon: data.mode,
+    width: Math.ceil(11 + 16 + 5 + modeTextW + 11),
+  });
+
+  const countLabel = `共 ${data.stops.length} 站`;
+  setFont(ctx, 500, 12, 'mono');
+  const countTextW = ctx.measureText(countLabel).width;
+  pillSpecs.push({
+    label: countLabel,
+    bg: palette.bgSunken,
+    fg: palette.ink2,
+    mono: true,
+    inset: true,
+    width: Math.ceil(11 + countTextW + 11),
+  });
+
+  if (data.endKind === 'return_to_origin') {
+    const returnLabel = '返回起点';
+    setFont(ctx, 500, 12, 'ui');
+    const w = ctx.measureText(returnLabel).width;
+    pillSpecs.push({
+      label: returnLabel,
+      bg: palette.frost100,
+      fg: palette.frost700,
+      width: Math.ceil(11 + w + 11),
+    });
+  }
+
+  const pillRows: PillSpec[][] = [];
+  let row: PillSpec[] = [];
+  let rowW = 0;
+  const pillGap = 8;
+  for (const pill of pillSpecs) {
+    if (row.length > 0 && rowW + pillGap + pill.width > CONTENT_W) {
+      pillRows.push(row);
+      row = [pill];
+      rowW = pill.width;
+    } else {
+      rowW += (row.length > 0 ? pillGap : 0) + pill.width;
+      row.push(pill);
+    }
+  }
+  if (row.length > 0) pillRows.push(row);
+
+  const pillHeight = 26;
+  cursorY += pillRows.length * pillHeight + (pillRows.length - 1) * 6 + 18;
+
+  // Optional estimate summary well
+  let summaryRect: CardLayout['summaryRect'] = null;
+  if (data.summary) {
+    const summaryH = data.summary.isPartial ? 96 : 78;
+    summaryRect = {
+      x: CONTENT_X,
+      y: cursorY,
+      w: CONTENT_W,
+      h: summaryH,
+    };
+    cursorY += summaryH + 16;
+  }
+
+  // Timeline well
+  const wellY = cursorY;
+  let innerY = wellY + WELL_PAD_Y;
+  const measuredNodes: MeasuredNode[] = [];
+  const nameLineH = 22;
+  const legLineH = 17;
+
+  data.nodes.forEach((node, idx) => {
+    let legLines: string[] = [];
+    let legHeight = 0;
+    if (node.incomingLeg && idx > 0) {
+      const transitNote =
+        node.incomingLeg.transitLines.length > 0
+          ? ` · ${node.incomingLeg.transitLines.slice(0, 2).join(' / ')}`
+          : '';
+      const legText = `${node.incomingLeg.durationText} · ${node.incomingLeg.distanceText}${transitNote}`;
+      setFont(ctx, 500, 11.5, 'ui');
+      legLines = wrapText(ctx, legText, NODE_TEXT_MAX_W - 12);
+      legHeight = legLines.length * legLineH + 10;
+    }
+
+    let roleLabel: string | null = null;
+    let finishBadge: string | null = null;
+    if (node.kind === 'origin') {
+      roleLabel = '起点';
+    } else if (node.kind === 'destination') {
+      roleLabel = node.isReturnToOrigin ? '终点 · 返回起点' : '终点';
+    } else if (node.isLastStopFinish) {
+      finishBadge = '终点';
+    }
+
+    setFont(ctx, node.kind === 'stop' ? 500 : 700, 15, 'ui');
+    const nameLines = wrapText(ctx, node.name, NODE_TEXT_MAX_W);
+    const captionH = roleLabel || finishBadge ? 18 : 0;
+    const contentH = captionH + nameLines.length * nameLineH;
+    const rowTopPad = idx === 0 ? 2 : 11;
+    const rowBottomPad = idx === data.nodes.length - 1 ? 2 : 11;
+
+    const topY = innerY;
+    const blockStartY = topY + legHeight + rowTopPad;
+    const minBlockH = Math.max(contentH, RAIL_NODE_R * 2);
+    // Align circle center cleanly with the first line of the place name (or center of role+name)
+    const circleY = roleLabel || finishBadge
+      ? blockStartY + 14 + 4
+      : blockStartY + Math.min(minBlockH / 2, 13.5);
+
+    const rowHeight = legHeight + rowTopPad + minBlockH + rowBottomPad;
+    measuredNodes.push({
+      node,
+      roleLabel,
+      finishBadge,
+      nameLines,
+      legLines,
+      legHeight,
+      rowHeight,
+      topY,
+      circleY,
+    });
+    innerY += rowHeight;
+  });
+
+  const wellH = Math.max(88, innerY - wellY + WELL_PAD_Y);
+  const wellRect = {
+    x: CONTENT_X,
+    y: wellY,
+    w: CONTENT_W,
+    h: wellH,
+  };
+
+  cursorY = wellY + wellH + 18;
+  const footerY = cursorY;
+  const cardHeight = footerY + 18 + CARD_PAD_BOTTOM - OUTER_PAD;
+  const totalHeight = OUTER_PAD + cardHeight + OUTER_PAD;
+
+  return {
+    totalHeight,
+    cardHeight,
+    titleY,
+    titleLines,
+    pillsY,
+    pillRows,
+    summaryRect,
+    wellRect,
+    measuredNodes,
+    footerY,
+  };
+}
+
+export async function renderRouteCardCanvas(
+  data: RouteExportData,
+  theme: RouteCardTheme = getActiveCardTheme(),
+): Promise<HTMLCanvasElement> {
+  await ensureCardFontsLoaded(data);
+
+  const palette = PALETTES[theme];
+  const measureCanvas = document.createElement('canvas');
+  const measureCtx = measureCanvas.getContext('2d');
+  if (!measureCtx) {
+    throw new Error('Unable to initialize canvas context');
+  }
+  const layout = measureCardLayout(measureCtx, data, palette);
+
+  // Keep 2x crisp Retina scale while respecting mobile Safari's canvas pixel ceiling
+  const preferredScale = 2;
+  const safeScale =
+    LOGICAL_WIDTH * layout.totalHeight * preferredScale * preferredScale <= MAX_CANVAS_PIXELS
+      ? preferredScale
+      : Math.max(1, Math.floor(Math.sqrt(MAX_CANVAS_PIXELS / (LOGICAL_WIDTH * layout.totalHeight)) * 10) / 10);
+
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(LOGICAL_WIDTH * safeScale);
+  canvas.height = Math.round(layout.totalHeight * safeScale);
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    throw new Error('Unable to initialize render context');
+  }
+
+  ctx.scale(safeScale, safeScale);
+  ctx.textBaseline = 'top';
+
+  // 1. Base plane + subtle yoru-and-akari radial washes (solid opaque for JPG compatibility)
+  ctx.fillStyle = palette.bgBase;
+  ctx.fillRect(0, 0, LOGICAL_WIDTH, layout.totalHeight);
+
+  const topRightWash = ctx.createRadialGradient(
+    LOGICAL_WIDTH * 0.86,
+    -layout.totalHeight * 0.04,
+    0,
+    LOGICAL_WIDTH * 0.86,
+    -layout.totalHeight * 0.04,
+    LOGICAL_WIDTH * 0.85,
+  );
+  topRightWash.addColorStop(0, palette.washPrimary);
+  topRightWash.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = topRightWash;
+  ctx.fillRect(0, 0, LOGICAL_WIDTH, layout.totalHeight);
+
+  const bottomLeftWash = ctx.createRadialGradient(
+    LOGICAL_WIDTH * 0.05,
+    layout.totalHeight * 1.02,
+    0,
+    LOGICAL_WIDTH * 0.05,
+    layout.totalHeight * 1.02,
+    LOGICAL_WIDTH * 0.72,
+  );
+  bottomLeftWash.addColorStop(0, palette.washEmber);
+  bottomLeftWash.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = bottomLeftWash;
+  ctx.fillRect(0, 0, LOGICAL_WIDTH, layout.totalHeight);
+
+  // 2. Outer Console surface card (defined by soft neumorphic shadow, never 1px border stroke)
+  drawRaisedRect(
+    ctx,
+    OUTER_PAD,
+    OUTER_PAD,
+    CARD_WIDTH,
+    layout.cardHeight,
+    24,
+    palette.bgSurface,
+    palette,
+  );
+
+  // 3. Brand header row
+  const headerTopY = OUTER_PAD + CARD_PAD_TOP;
+  drawBrandMark(ctx, CONTENT_X, headerTopY + 1, palette);
+  setFont(ctx, 500, 12, 'ui');
+  ctx.fillStyle = palette.ink3;
+  ctx.fillText('yoru·akari', CONTENT_X + 22, headerTopY + 1);
+
+  const captionRight = '路线行程';
+  const captionW = ctx.measureText(captionRight).width;
+  ctx.fillText(captionRight, CONTENT_X + CONTENT_W - captionW, headerTopY + 1);
+
+  // 4. Route title
+  setFont(ctx, 700, 22, 'ui');
+  ctx.fillStyle = palette.ink1;
+  layout.titleLines.forEach((line, idx) => {
+    ctx.fillText(line, CONTENT_X, layout.titleY + idx * 30);
+  });
+
+  // 5. Meta pills row
+  let pillCursorY = layout.pillsY;
+  for (const row of layout.pillRows) {
+    let pillX = CONTENT_X;
+    for (const pill of row) {
+      if (pill.inset) {
+        drawInsetRect(ctx, pillX, pillCursorY, pill.width, 26, 13, pill.bg, palette);
+      } else {
+        ctx.save();
+        ctx.fillStyle = pill.bg;
+        roundedRectPath(ctx, pillX, pillCursorY, pill.width, 26, 13);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      let labelX = pillX + 11;
+      if (pill.modeIcon) {
+        drawModeIcon(ctx, pill.modeIcon, pillX + 10, pillCursorY + 6.5, pill.fg);
+        labelX += 18;
+      }
+      setFont(ctx, 500, 12, pill.mono ? 'mono' : 'ui');
+      ctx.fillStyle = pill.fg;
+      ctx.fillText(pill.label, labelX, pillCursorY + 6.5);
+      pillX += pill.width + 8;
+    }
+    pillCursorY += 32;
+  }
+
+  // 6. Optional Estimate Summary Well (recessed inset carrier)
+  if (data.summary && layout.summaryRect) {
+    const { x, y, w, h } = layout.summaryRect;
+    drawInsetRect(ctx, x, y, w, h, 16, palette.bgSunken, palette);
+
+    const innerX = x + 16;
+    const innerRight = x + w - 16;
+
+    // Top row: label + status pill
+    setFont(ctx, 500, 11.5, 'ui');
+    ctx.fillStyle = palette.ink3;
+    ctx.fillText(
+      data.summary.isPartial ? '已知路段合计' : '预计总交通时间',
+      innerX,
+      y + 14,
+    );
+
+    const statusBadgeText = data.summary.isPartial
+      ? `已算 ${data.summary.estimatedLegs} / ${data.summary.totalLegs} 段`
+      : '高德算路估算';
+    setFont(ctx, 500, 11, 'ui');
+    const badgeW = Math.ceil(ctx.measureText(statusBadgeText).width + 16);
+    const badgeX = innerRight - badgeW;
+    ctx.save();
+    ctx.fillStyle = data.summary.isPartial ? palette.warning100 : palette.primary100;
+    roundedRectPath(ctx, badgeX, y + 10.5, badgeW, 20, 10);
+    ctx.fill();
+    ctx.fillStyle = data.summary.isPartial ? palette.warning700 : palette.primary700;
+    ctx.fillText(statusBadgeText, badgeX + 8, y + 14.5);
+    ctx.restore();
+
+    // Metrics row: prominent duration left, clean distance right
+    setFont(ctx, 700, 23, 'ui');
+    ctx.fillStyle = palette.ink1;
+    ctx.fillText(data.summary.durationText, innerX, y + 38);
+
+    const distLabel = `距离 ${data.summary.distanceText}`;
+    setFont(ctx, 600, 13.5, 'mono');
+    const distW = ctx.measureText(distLabel).width;
+    ctx.fillStyle = palette.ink2;
+    ctx.fillText(distLabel, innerRight - distW, y + 46);
+
+    if (data.summary.isPartial) {
+      setFont(ctx, 400, 11, 'ui');
+      ctx.fillStyle = palette.warning700;
+      ctx.fillText('部分路段未算出，不影响其余路段和站序参考', innerX, y + 73);
+    }
+  }
+
+  // 7. Itinerary Timeline Rail Well (recessed inset carrier + real vertical timeline rail)
+  const { x: wellX, y: wellY, w: wellW, h: wellH } = layout.wellRect;
+  drawInsetRect(ctx, wellX, wellY, wellW, wellH, 18, palette.bgSunken, palette);
+
+  const railCenterX = wellX + WELL_PAD_X + RAIL_NODE_R;
+  const textX = wellX + WELL_PAD_X + RAIL_COL_W;
+  const wellInnerRight = wellX + wellW - WELL_PAD_X;
+
+  // Draw continuous vertical timeline rail behind nodes
+  if (layout.measuredNodes.length > 1) {
+    const firstY = layout.measuredNodes[0].circleY;
+    const lastY = layout.measuredNodes[layout.measuredNodes.length - 1].circleY;
+    ctx.save();
+    ctx.strokeStyle = palette.line2;
+    ctx.lineWidth = 1.75;
+    ctx.beginPath();
+    ctx.moveTo(railCenterX, firstY);
+    ctx.lineTo(railCenterX, lastY);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Draw each node + optional incoming leg connector
+  layout.measuredNodes.forEach((item, idx) => {
+    const { node, roleLabel, finishBadge, nameLines, legLines, legHeight, topY, circleY } = item;
+
+    // Hairline separator above non-first rows
+    if (idx > 0) {
+      ctx.save();
+      ctx.strokeStyle = palette.line1;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(textX, topY);
+      ctx.lineTo(wellInnerRight, topY);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Incoming leg connector (when step-by-step transit/walking estimates exist)
+    if (legLines.length > 0 && legHeight > 0) {
+      const legTextY = topY + 6;
+      const dotY = legTextY + 7;
+      ctx.save();
+      ctx.fillStyle = palette.primary500;
+      ctx.beginPath();
+      ctx.arc(railCenterX, dotY, 2.75, 0, Math.PI * 2);
+      ctx.fill();
+
+      setFont(ctx, 500, 11.5, 'ui');
+      ctx.fillStyle = palette.ink3;
+      legLines.forEach((line, lineIdx) => {
+        ctx.fillText(line, textX, legTextY + lineIdx * 17);
+      });
+      ctx.restore();
+    }
+
+    // Node circle marker
+    ctx.save();
+    if (node.kind === 'origin') {
+      ctx.fillStyle = palette.frost100;
+      ctx.beginPath();
+      ctx.arc(railCenterX, circleY, RAIL_NODE_R, 0, Math.PI * 2);
+      ctx.fill();
+      setFont(ctx, 700, 12, 'ui');
+      ctx.fillStyle = palette.frost700;
+      const glyph = '起';
+      const gw = ctx.measureText(glyph).width;
+      ctx.fillText(glyph, railCenterX - gw / 2, circleY - 6.5);
+    } else if (node.kind === 'destination') {
+      ctx.fillStyle = palette.ember100;
+      ctx.beginPath();
+      ctx.arc(railCenterX, circleY, RAIL_NODE_R, 0, Math.PI * 2);
+      ctx.fill();
+      setFont(ctx, 700, 12, 'ui');
+      ctx.fillStyle = palette.ember700;
+      const glyph = '终';
+      const gw = ctx.measureText(glyph).width;
+      ctx.fillText(glyph, railCenterX - gw / 2, circleY - 6.5);
+    } else {
+      ctx.shadowColor = palette.nodeShadow;
+      ctx.shadowBlur = 6;
+      ctx.shadowOffsetX = 0;
+      ctx.shadowOffsetY = 2;
+      ctx.fillStyle = palette.bgElevated;
+      ctx.beginPath();
+      ctx.arc(railCenterX, circleY, RAIL_NODE_R, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Subtle ember accent ring when this stop is also the finish
+      if (node.isLastStopFinish) {
+        ctx.shadowColor = 'transparent';
+        ctx.strokeStyle = palette.ember500;
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+      }
+
+      ctx.shadowColor = 'transparent';
+      setFont(ctx, 600, 12, 'mono');
+      ctx.fillStyle = node.isLastStopFinish ? palette.ember700 : palette.primary700;
+      const numText = String(node.index ?? '');
+      const nw = ctx.measureText(numText).width;
+      ctx.fillText(numText, railCenterX - nw / 2, circleY - 6.2);
+    }
+    ctx.restore();
+
+    // Text block
+    const rowTopPad = idx === 0 ? 2 : 11;
+    let textCursorY = topY + legHeight + rowTopPad;
+
+    if (roleLabel) {
+      setFont(ctx, 500, 11, 'ui');
+      ctx.fillStyle = node.kind === 'origin' ? palette.frost700 : palette.ember700;
+      ctx.fillText(roleLabel, textX, textCursorY);
+      textCursorY += 18;
+    } else if (finishBadge) {
+      // Compact ember pill marking final stop when endKind === 'last_stop'
+      setFont(ctx, 500, 10.5, 'ui');
+      const bw = Math.ceil(ctx.measureText(finishBadge).width + 12);
+      ctx.save();
+      ctx.fillStyle = palette.ember100;
+      roundedRectPath(ctx, textX, textCursorY - 1, bw, 16.5, 8.25);
+      ctx.fill();
+      ctx.fillStyle = palette.ember700;
+      ctx.fillText(finishBadge, textX + 6, textCursorY + 1.8);
+      ctx.restore();
+      textCursorY += 20;
+    }
+
+    setFont(ctx, node.kind === 'stop' ? 500 : 700, 15, 'ui');
+    ctx.fillStyle = palette.ink1;
+    nameLines.forEach((line, lineIdx) => {
+      ctx.fillText(line, textX, textCursorY + lineIdx * 22);
+    });
+  });
+
+  // 8. Quiet Console Footer
+  setFont(ctx, 400, 11.5, 'ui');
+  ctx.fillStyle = palette.ink3;
+  const footerLeft = data.summary
+    ? `${data.modeLabel} · 预计 ${data.summary.durationText}`
+    : `${data.modeLabel} · 按当前站序导出`;
+  ctx.fillText(footerLeft, CONTENT_X, layout.footerY);
+
+  const footerRight = '私人地点地图';
+  const frW = ctx.measureText(footerRight).width;
+  ctx.fillText(footerRight, CONTENT_X + CONTENT_W - frW, layout.footerY);
+
+  return canvas;
+}
+
+export async function renderRouteCardBlob(
+  data: RouteExportData,
+  options: { format: RouteCardFormat; theme?: RouteCardTheme },
+): Promise<{ blob: Blob; width: number; height: number }> {
+  const canvas = await renderRouteCardCanvas(data, options.theme);
+  const mimeType = options.format === 'jpg' ? 'image/jpeg' : 'image/png';
+  const quality = options.format === 'jpg' ? 0.92 : undefined;
+
+  const blob = await new Promise<Blob>((resolve, reject) => {
+    canvas.toBlob(
+      (result) => {
+        if (result) resolve(result);
+        else reject(new Error('无法导出路线图片'));
+      },
+      mimeType,
+      quality,
+    );
+  });
+
+  return { blob, width: canvas.width, height: canvas.height };
+}

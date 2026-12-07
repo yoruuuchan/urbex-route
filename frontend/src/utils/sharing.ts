@@ -1,59 +1,138 @@
-import type { Gcj02, PlaceSummary, RouteDetail } from '../api/types';
-import { ROUTE_MODE_LABELS } from './routes';
+import type { PlaceSummary, RouteDetail, RoutePlan } from '../api/types';
+import {
+  amapMarkerUrl,
+  buildRouteExportData,
+  buildRouteExportFileName,
+  formatRouteExportText,
+  routeExportSourceFromDetail,
+} from './routeExport';
 
-function markerUrl(name: string, coordinate: Gcj02): string {
-  const link = new URL('https://uri.amap.com/marker');
-  link.search = new URLSearchParams({
-    position: `${coordinate.lng.toFixed(6)},${coordinate.lat.toFixed(6)}`,
-    name,
-    src: 'urbex-route',
-    callnative: '1',
-  }).toString();
-  return link.href;
+export function downloadBlob(blob: Blob, fileName: string): void {
+  const link = document.createElement('a');
+  const url = URL.createObjectURL(blob);
+  link.href = url;
+  link.download = fileName;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1500);
 }
 
-async function shareText(title: string, content: string, fileName: string): Promise<string | null> {
-  if (navigator.share) {
+export async function copyTextToClipboard(content: string): Promise<boolean> {
+  if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(content);
+      return true;
+    } catch {
+      // Fall through to legacy textarea copy fallback
+    }
+  }
+
+  if (typeof document === 'undefined') return false;
+  const textarea = document.createElement('textarea');
+  textarea.value = content;
+  textarea.setAttribute('readonly', '');
+  textarea.style.position = 'fixed';
+  textarea.style.top = '-9999px';
+  textarea.style.left = '-9999px';
+  document.body.appendChild(textarea);
+  textarea.focus();
+  textarea.select();
+  let copied = false;
+  try {
+    copied = document.execCommand('copy');
+  } catch {
+    copied = false;
+  } finally {
+    textarea.remove();
+  }
+  return copied;
+}
+
+export function canNativeShareText(): boolean {
+  return typeof navigator !== 'undefined' && typeof navigator.share === 'function';
+}
+
+export function canNativeShareFiles(mimeType: 'image/png' | 'image/jpeg' = 'image/png'): boolean {
+  if (
+    typeof navigator === 'undefined' ||
+    typeof navigator.share !== 'function' ||
+    typeof navigator.canShare !== 'function' ||
+    typeof File === 'undefined'
+  ) {
+    return false;
+  }
+  try {
+    const ext = mimeType === 'image/jpeg' ? 'jpg' : 'png';
+    const probe = new File([new Uint8Array(1)], `route.${ext}`, { type: mimeType });
+    return navigator.canShare({ files: [probe] });
+  } catch {
+    return false;
+  }
+}
+
+export async function shareTextNative(
+  title: string,
+  content: string,
+  fileName: string,
+): Promise<string | null> {
+  if (canNativeShareText()) {
     try {
       await navigator.share({ title, text: content });
-      return '已打开分享';
+      return '已打开系统分享';
     } catch (error) {
       if (error instanceof DOMException && error.name === 'AbortError') return null;
     }
   }
-  try {
-    await navigator.clipboard.writeText(content);
-    return '分享内容已复制';
-  } catch {
-    const link = document.createElement('a');
-    const url = URL.createObjectURL(new Blob([content], { type: 'text/plain;charset=utf-8' }));
-    link.href = url;
-    link.download = fileName;
-    link.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-    return '分享内容已保存为文本';
+  const copied = await copyTextToClipboard(content);
+  if (copied) return '已复制到剪贴板';
+  downloadBlob(new Blob([content], { type: 'text/plain;charset=utf-8' }), fileName);
+  return '已保存为文本文件';
+}
+
+export async function shareImageFile(
+  blob: Blob,
+  fileName: string,
+  title: string,
+): Promise<string | null> {
+  const mimeType = blob.type || (fileName.endsWith('.jpg') ? 'image/jpeg' : 'image/png');
+  if (typeof navigator !== 'undefined' && typeof navigator.share === 'function' && typeof File !== 'undefined') {
+    const file = new File([blob], fileName, { type: mimeType });
+    const canShare =
+      typeof navigator.canShare === 'function'
+        ? (() => {
+            try {
+              return navigator.canShare({ files: [file] });
+            } catch {
+              return false;
+            }
+          })()
+        : false;
+    if (canShare) {
+      try {
+        await navigator.share({ title, files: [file] });
+        return '已打开系统分享';
+      } catch (error) {
+        if (error instanceof DOMException && error.name === 'AbortError') return null;
+      }
+    }
   }
+  downloadBlob(blob, fileName);
+  return '图片已保存';
 }
 
 export function sharePlace(place: PlaceSummary): Promise<string | null> {
-  return shareText(place.name, [
-    place.name, place.address, markerUrl(place.name, place.amapCoordinate),
-  ].filter(Boolean).join('\n'), '地点分享.txt');
+  return shareTextNative(
+    place.name,
+    [place.name, place.address, amapMarkerUrl(place.name, place.amapCoordinate)]
+      .filter(Boolean)
+      .join('\n'),
+    '地点分享.txt',
+  );
 }
 
-export function shareTrip(trip: RouteDetail): Promise<string | null> {
-  const stops = trip.stops.filter((stop) => stop.amapCoordinate !== null);
-  const origin = trip.origin.amapCoordinate
-    ? [`起点 ${trip.origin.name}`, markerUrl(trip.origin.name, trip.origin.amapCoordinate)]
-    : [];
-  const finish = trip.draft.endKind !== 'last_stop' && trip.destination?.amapCoordinate
-    ? [`终点 ${trip.destination.name}`, markerUrl(trip.destination.name, trip.destination.amapCoordinate)]
-    : [];
-  return shareText(trip.name, [
-    trip.name, ROUTE_MODE_LABELS[trip.draft.mode], ...origin,
-    ...stops.flatMap((stop, index) => [
-      `${index + 1}. ${stop.name}`, markerUrl(stop.name, stop.amapCoordinate!),
-    ]),
-    ...finish,
-  ].join('\n'), '路线分享.txt');
+export function shareTrip(trip: RouteDetail, plan?: RoutePlan | null): Promise<string | null> {
+  const data = buildRouteExportData(routeExportSourceFromDetail(trip, plan));
+  const content = formatRouteExportText(data);
+  return shareTextNative(data.title, content, buildRouteExportFileName(data, 'txt'));
 }

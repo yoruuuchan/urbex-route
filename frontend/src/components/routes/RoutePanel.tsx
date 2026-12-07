@@ -44,10 +44,16 @@ import {
   ROUTE_STOP_LIMIT,
   suggestStopOrder,
 } from '../../utils/routes';
-import { shareTrip } from '../../utils/sharing';
+import {
+  buildRouteExportData,
+  canExportRoute,
+  routeExportSourceFromDetail,
+  type RouteExportData,
+} from '../../utils/routeExport';
 import type { MapRouteOverlay, MapRoutePoint } from '../MapCanvas/FallbackCanvasMap';
 import { LiquidSegmented } from '../LiquidSegmented';
 import { OrderedRouteStops } from './OrderedRouteStops';
+import { RouteExportSheet } from './RouteExportSheet';
 import { RoutePointPicker } from './RoutePointPicker';
 import { RouteResults } from './RouteResults';
 
@@ -223,7 +229,10 @@ export function RoutePanel({
   const [navigationFallback, setNavigationFallback] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [suggestedStops, setSuggestedStops] = useState<RouteLocation[] | null>(null);
-  const [shareFeedback, setShareFeedback] = useState<string | null>(null);
+  const [exportTarget, setExportTarget] = useState<
+    { kind: 'live' } | { kind: 'saved'; data: RouteExportData } | null
+  >(null);
+  const [exportingSavedId, setExportingSavedId] = useState<string | null>(null);
   const planAbort = useRef<AbortController | null>(null);
   const mounted = useRef(true);
   const autoFittedKeyRef = useRef<string | null>(null);
@@ -285,6 +294,33 @@ export function RoutePanel({
   ).length;
   const progressPct =
     validTripStops.length > 0 ? Math.round((completedCount / validTripStops.length) * 100) : 0;
+
+  const liveExportData = useMemo<RouteExportData | null>(() => {
+    if (view === 'trip' && trip) {
+      return buildRouteExportData(routeExportSourceFromDetail(trip, plan));
+    }
+    if (view === 'edit') {
+      return buildRouteExportData({
+        name: editor.name,
+        mode: editor.mode,
+        origin: editor.origin,
+        stops: editor.stops,
+        endKind: editor.endKind,
+        destination: editor.destination,
+        plan,
+      });
+    }
+    return null;
+  }, [view, trip, editor, plan]);
+
+  const activeExportData =
+    exportTarget?.kind === 'saved'
+      ? exportTarget.data
+      : exportTarget?.kind === 'live'
+        ? liveExportData
+        : null;
+
+  const canExportLive = liveExportData !== null && canExportRoute(liveExportData);
 
   // Build active map overlay from current edit/trip state
   const activeOverlay = useMemo<MapRouteOverlay | null>(() => {
@@ -396,7 +432,7 @@ export function RoutePanel({
 
   function showSaved() {
     clearPlan();
-    setShareFeedback(null);
+    setExportTarget(null);
     setPick(null);
     setDeleteId(null);
     setNavigationFallback(null);
@@ -406,7 +442,7 @@ export function RoutePanel({
   function startNewDraft() {
     clearPlan();
     setPick(null);
-    setShareFeedback(null);
+    setExportTarget(null);
     setNavigationFallback(null);
     autoFittedKeyRef.current = null;
     setEditor({
@@ -423,7 +459,7 @@ export function RoutePanel({
   async function openTrip(id: string) {
     setBusy(true);
     setError('');
-    setShareFeedback(null);
+    setExportTarget(null);
     try {
       const result = await api.getSavedRoute(id);
       if (!mounted.current) return;
@@ -435,6 +471,27 @@ export function RoutePanel({
       setError(getFriendlyErrorMessage(failure, '无法打开保存的路线'));
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function quickExportSavedRoute(id: string) {
+    setExportingSavedId(id);
+    setError('');
+    try {
+      const detail = await api.getSavedRoute(id);
+      if (!mounted.current) return;
+      const data = buildRouteExportData(routeExportSourceFromDetail(detail, null));
+      if (!canExportRoute(data)) {
+        onNotify?.('这条路线里已没有可导出的有效地点', 'info');
+        return;
+      }
+      setExportTarget({ kind: 'saved', data });
+    } catch (failure) {
+      if (mounted.current) {
+        setError(getFriendlyErrorMessage(failure, '无法读取路线详情以导出'));
+      }
+    } finally {
+      if (mounted.current) setExportingSavedId(null);
     }
   }
 
@@ -474,7 +531,7 @@ export function RoutePanel({
   function editTrip() {
     if (!trip) return;
     clearPlan();
-    setShareFeedback(null);
+    setExportTarget(null);
     setEditor({
       id: trip.id,
       name: trip.name,
@@ -729,9 +786,23 @@ export function RoutePanel({
                         <button
                           type="button"
                           className="ya-icon-btn compact"
+                          aria-label={`导出路线「${route.name}」`}
+                          title="导出路线"
+                          disabled={busy || exportingSavedId !== null}
+                          onClick={() => void quickExportSavedRoute(route.id)}
+                        >
+                          {exportingSavedId === route.id ? (
+                            <span className="ya-breathe" />
+                          ) : (
+                            <Share2 size={14} strokeWidth={1.75} />
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          className="ya-icon-btn compact"
                           aria-label={`删除路线「${route.name}」`}
                           title="删除路线"
-                          disabled={busy}
+                          disabled={busy || exportingSavedId !== null}
                           onClick={() => setDeleteId(route.id)}
                         >
                           <Trash2 size={14} strokeWidth={1.75} />
@@ -981,16 +1052,11 @@ export function RoutePanel({
                   <button
                     type="button"
                     className="ya-btn ya-btn-secondary ya-btn-sm"
-                    onClick={() => {
-                      void shareTrip(trip).then((msg) => {
-                        if (!msg) return;
-                        setShareFeedback(msg);
-                        onNotify?.(msg, 'ok');
-                      });
-                    }}
+                    disabled={!canExportLive || busy}
+                    onClick={() => setExportTarget({ kind: 'live' })}
                   >
                     <Share2 size={13} strokeWidth={1.85} />
-                    <span>分享路线</span>
+                    <span>导出</span>
                   </button>
                   <button
                     type="button"
@@ -1001,11 +1067,6 @@ export function RoutePanel({
                     全部路线
                   </button>
                 </div>
-                {shareFeedback && (
-                  <p className="route-muted" role="status">
-                    {shareFeedback}
-                  </p>
-                )}
               </div>
 
               {/* Hero Navigation CTA */}
@@ -1195,7 +1256,7 @@ export function RoutePanel({
 
       {/* Sticky footer for route editor */}
       {!pick && view === 'edit' && (
-        <div className="panel-footer-bar">
+        <div className="panel-footer-bar route-edit-footer">
           <button
             type="button"
             className="ya-btn ya-btn-primary panel-footer-main"
@@ -1214,26 +1275,48 @@ export function RoutePanel({
             onClick={() => void save()}
           >
             <Save size={15} strokeWidth={1.85} />
-            <span>{busy ? '保存中…' : '保存路线'}</span>
+            <span>{busy ? '保存中…' : '保存'}</span>
+          </button>
+          <button
+            type="button"
+            className="ya-btn ya-btn-secondary"
+            disabled={!canExportLive || busy}
+            onClick={() => setExportTarget({ kind: 'live' })}
+          >
+            <Share2 size={15} strokeWidth={1.85} />
+            <span>导出</span>
           </button>
         </div>
       )}
     </div>
   );
 
-  return isMobile ? (
-    <div className="modal-scrim bottom" onClick={onClose}>
-      <div
-        className="mobile-overlay-sheet"
-        role="dialog"
-        aria-label={title}
-        aria-modal="true"
-        onClick={(event) => event.stopPropagation()}
-      >
-        {content}
-      </div>
-    </div>
-  ) : (
-    content
+  return (
+    <>
+      {isMobile ? (
+        <div className="modal-scrim bottom" onClick={onClose}>
+          <div
+            className="mobile-overlay-sheet"
+            role="dialog"
+            aria-label={title}
+            aria-modal="true"
+            onClick={(event) => event.stopPropagation()}
+          >
+            {content}
+          </div>
+        </div>
+      ) : (
+        content
+      )}
+
+      {activeExportData && (
+        <RouteExportSheet
+          isMobile={isMobile}
+          data={activeExportData}
+          onNotify={onNotify}
+          onClose={() => setExportTarget(null)}
+        />
+      )}
+    </>
   );
 }
