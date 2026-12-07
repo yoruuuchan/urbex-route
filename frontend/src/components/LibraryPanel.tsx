@@ -22,6 +22,7 @@ import {
 } from '../api/types';
 import { formatCoordPair, wgs84ToGcj02Display } from '../utils/format';
 import { pinRouteLocation } from '../utils/routes';
+import { LiquidSegmented } from './LiquidSegmented';
 import { RoutePointPicker } from './routes/RoutePointPicker';
 
 export type LibrarySection = 'collections' | 'departures';
@@ -75,28 +76,33 @@ export function LibraryPanel({
       </div>
 
       <div className="library-tab-bar">
-        <div className="ya-segmented ya-sunken" role="tablist" aria-label="地点管理分类">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={section === 'collections'}
-            className={`ya-seg-btn ${section === 'collections' ? 'active' : ''}`}
-            onClick={() => onSectionChange('collections')}
-          >
-            <FolderOpen size={14} strokeWidth={1.85} />
-            <span>地点合集 ({collections.length})</span>
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={section === 'departures'}
-            className={`ya-seg-btn ${section === 'departures' ? 'active' : ''}`}
-            onClick={() => onSectionChange('departures')}
-          >
-            <Compass size={14} strokeWidth={1.85} />
-            <span>常用出发点</span>
-          </button>
-        </div>
+        <LiquidSegmented
+          className="ya-sunken"
+          roleMode="tablist"
+          ariaLabel="地点管理分类"
+          value={section}
+          onChange={onSectionChange}
+          options={[
+            {
+              value: 'collections',
+              label: (
+                <>
+                  <FolderOpen size={14} strokeWidth={1.85} />
+                  <span>地点合集 ({collections.length})</span>
+                </>
+              ),
+            },
+            {
+              value: 'departures',
+              label: (
+                <>
+                  <Compass size={14} strokeWidth={1.85} />
+                  <span>常用出发点</span>
+                </>
+              ),
+            },
+          ]}
+        />
       </div>
 
       <div className="basket-scroll">

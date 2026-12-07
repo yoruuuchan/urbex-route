@@ -3,6 +3,7 @@ import { Bookmark, Compass, Crosshair, MapPin, Search, X } from 'lucide-react';
 import { api, getFriendlyErrorMessage } from '../../api/client';
 import type { RouteLocation } from '../../api/types';
 import { getCurrentRouteLocation, pinRouteLocation, placeRouteLocation } from '../../utils/routes';
+import { LiquidSegmented } from '../LiquidSegmented';
 
 interface Props {
   label: string;
@@ -133,37 +134,45 @@ export function RoutePointPicker({
             </button>
           </div>
 
-          <div className="ya-segmented surface-nested" role="group" aria-label="地点来源">
-            <button
-              type="button"
-              className={`ya-seg-btn ${source === 'saved' ? 'active' : ''}`}
-              aria-pressed={source === 'saved'}
-              onClick={() => changeSource('saved')}
-            >
-              <Bookmark size={13} strokeWidth={1.85} />
-              <span>我的收藏</span>
-            </button>
-            <button
-              type="button"
-              className={`ya-seg-btn ${source === 'poi' ? 'active' : ''}`}
-              aria-pressed={source === 'poi'}
-              onClick={() => changeSource('poi')}
-            >
-              <Search size={13} strokeWidth={1.85} />
-              <span>高德搜索</span>
-            </button>
-            {allowSavedDepartures && (
-              <button
-                type="button"
-                className={`ya-seg-btn ${source === 'departures' ? 'active' : ''}`}
-                aria-pressed={source === 'departures'}
-                onClick={() => changeSource('departures')}
-              >
-                <Compass size={13} strokeWidth={1.85} />
-                <span>常用出发点</span>
-              </button>
-            )}
-          </div>
+          <LiquidSegmented
+            className="surface-nested"
+            ariaLabel="地点来源"
+            value={source}
+            onChange={changeSource}
+            options={[
+              {
+                value: 'saved' as const,
+                label: (
+                  <>
+                    <Bookmark size={13} strokeWidth={1.85} />
+                    <span>我的收藏</span>
+                  </>
+                ),
+              },
+              {
+                value: 'poi' as const,
+                label: (
+                  <>
+                    <Search size={13} strokeWidth={1.85} />
+                    <span>高德搜索</span>
+                  </>
+                ),
+              },
+              ...(allowSavedDepartures
+                ? [
+                    {
+                      value: 'departures' as const,
+                      label: (
+                        <>
+                          <Compass size={13} strokeWidth={1.85} />
+                          <span>常用出发点</span>
+                        </>
+                      ),
+                    },
+                  ]
+                : []),
+            ]}
+          />
         </>
       )}
 

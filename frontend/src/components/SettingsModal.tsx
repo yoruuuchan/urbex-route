@@ -15,6 +15,7 @@ import {
 import { api, getFriendlyErrorMessage } from '../api/client';
 import type { BackupSummary, MapConfig } from '../api/types';
 import { formatTimestamp } from '../utils/format';
+import { LiquidSegmented } from './LiquidSegmented';
 import type { LibrarySection } from './LibraryPanel';
 
 interface SettingsModalProps {
@@ -134,24 +135,32 @@ export function SettingsModal({
           {/* Theme */}
           <section className="settings-block">
             <div className="settings-block-title">外观主题</div>
-            <div className="theme-toggle-row ya-sunken">
-              <button
-                type="button"
-                className={`theme-opt ${theme === 'akari' ? 'active' : ''}`}
-                onClick={() => onThemeChange('akari')}
-              >
-                <Sun size={15} strokeWidth={1.75} />
-                <span>akari · 浅色</span>
-              </button>
-              <button
-                type="button"
-                className={`theme-opt ${theme === 'yoru' ? 'active' : ''}`}
-                onClick={() => onThemeChange('yoru')}
-              >
-                <Moon size={15} strokeWidth={1.75} />
-                <span>yoru · 深色</span>
-              </button>
-            </div>
+            <LiquidSegmented
+              className="ya-sunken"
+              ariaLabel="外观主题"
+              value={theme}
+              onChange={onThemeChange}
+              options={[
+                {
+                  value: 'akari',
+                  label: (
+                    <>
+                      <Sun size={15} strokeWidth={1.75} />
+                      <span>akari · 浅色</span>
+                    </>
+                  ),
+                },
+                {
+                  value: 'yoru',
+                  label: (
+                    <>
+                      <Moon size={15} strokeWidth={1.75} />
+                      <span>yoru · 深色</span>
+                    </>
+                  ),
+                },
+              ]}
+            />
           </section>
 
           <section className="settings-block">

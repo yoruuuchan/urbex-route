@@ -45,6 +45,7 @@ import {
 } from '../../utils/routes';
 import { shareTrip } from '../../utils/sharing';
 import type { MapRouteOverlay, MapRoutePoint } from '../MapCanvas/FallbackCanvasMap';
+import { LiquidSegmented } from '../LiquidSegmented';
 import { OrderedRouteStops } from './OrderedRouteStops';
 import { RoutePointPicker } from './RoutePointPicker';
 import { RouteResults } from './RouteResults';
@@ -762,25 +763,22 @@ export function RoutePanel({
 
             <div className="route-field">
               <span className="form-label">交通方式</span>
-              <div className="ya-segmented ya-sunken" role="group" aria-label="交通方式">
-                {MODE_META.map(({ mode, shortLabel }) => (
-                  <button
-                    type="button"
-                    key={mode}
-                    className={`ya-seg-btn ${editor.mode === mode ? 'active' : ''}`}
-                    aria-pressed={editor.mode === mode}
-                    disabled={busy}
-                    onClick={() => {
-                      if (mode !== editor.mode) {
-                        changeEditor((current) => ({ ...current, mode }));
-                      }
-                    }}
-                  >
-                    <ModeIcon mode={mode} size={14} />
-                    <span>{shortLabel}</span>
-                  </button>
-                ))}
-              </div>
+              <LiquidSegmented
+                className="ya-sunken"
+                ariaLabel="交通方式"
+                value={editor.mode}
+                disabled={busy}
+                onChange={(mode) => changeEditor((current) => ({ ...current, mode }))}
+                options={MODE_META.map(({ mode, shortLabel }) => ({
+                  value: mode,
+                  label: (
+                    <>
+                      <ModeIcon mode={mode} size={14} />
+                      <span>{shortLabel}</span>
+                    </>
+                  ),
+                }))}
+              />
             </div>
 
             {/* Origin Endpoint */}
@@ -915,25 +913,27 @@ export function RoutePanel({
             {/* Destination */}
             <div className="route-field">
               <span className="form-label">终点安排</span>
-              <div className="ya-segmented ya-sunken" role="group" aria-label="终点类型">
-                {FINISH_TYPES.map(({ value, label }) => (
-                  <button
-                    type="button"
-                    key={value}
-                    className={`ya-seg-btn ${editor.endKind === value ? 'active' : ''}`}
-                    aria-pressed={editor.endKind === value}
-                    onClick={() => {
-                      changeEditor((current) => ({ ...current, endKind: value }));
-                      if (value === 'custom' && !editor.destination) {
-                        setPick({ kind: 'destination' });
-                      }
-                    }}
-                  >
-                    <FinishIcon kind={value} />
-                    <span>{label}</span>
-                  </button>
-                ))}
-              </div>
+              <LiquidSegmented
+                className="ya-sunken"
+                ariaLabel="终点类型"
+                value={editor.endKind}
+                disabled={busy}
+                onChange={(value) => {
+                  changeEditor((current) => ({ ...current, endKind: value }));
+                  if (value === 'custom' && !editor.destination) {
+                    setPick({ kind: 'destination' });
+                  }
+                }}
+                options={FINISH_TYPES.map(({ value, label }) => ({
+                  value,
+                  label: (
+                    <>
+                      <FinishIcon kind={value} />
+                      <span>{label}</span>
+                    </>
+                  ),
+                }))}
+              />
               {editor.endKind === 'custom' && (
                 <button
                   type="button"
