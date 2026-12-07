@@ -39,7 +39,7 @@ function loadAmapSdk(sdk: AmapSdk): Promise<any> {
     };
 
     const script = document.createElement('script');
-    const plugins = 'AMap.MarkerCluster,AMap.Geolocation';
+    const plugins = 'AMap.MarkerCluster';
     script.src = `https://webapi.amap.com/maps?v=${encodeURIComponent(sdk.version)}&key=${encodeURIComponent(sdk.key)}&plugin=${plugins}`;
     script.async = true;
 
@@ -104,6 +104,7 @@ export const AmapView = forwardRef<MapCameraHandle, AmapViewProps>(function Amap
     basketIds,
     pickMode,
     draftPin,
+    userLocation,
     theme,
     isMobile,
     rightInsetPx,
@@ -122,7 +123,7 @@ export const AmapView = forwardRef<MapCameraHandle, AmapViewProps>(function Amap
   const clusterRef = useRef<any>(null);
   const selectedMarkerRef = useRef<any>(null);
   const draftMarkerRef = useRef<any>(null);
-  const userMarkerRef = useRef<any>(null);
+  const userOverlaysRef = useRef<any[]>([]);
   const satelliteLayerRef = useRef<any>(null);
   const hasFittedRef = useRef(false);
 
@@ -166,23 +167,6 @@ export const AmapView = forwardRef<MapCameraHandle, AmapViewProps>(function Amap
         [Math.max(...lngs), Math.max(...lats)],
       );
       map.setBounds(bounds, false, [90, 90, 90, 90]);
-    },
-    setUserDot: (lng: number, lat: number) => {
-      const AMap = window.AMap;
-      if (!map || !AMap) return;
-      if (userMarkerRef.current) {
-        userMarkerRef.current.setPosition([lng, lat]);
-      } else {
-        userMarkerRef.current = new AMap.Marker({
-          position: [lng, lat],
-          offset: new AMap.Pixel(-8, -8),
-          zIndex: 80,
-          content:
-            '<div class="map-user-dot-amap"><span class="map-user-dot-ring"></span><span class="map-user-dot-core"></span></div>',
-        });
-        map.add(userMarkerRef.current);
-      }
-      map.setZoomAndCenter(Math.max(map.getZoom(), 14.5), [lng, lat]);
     },
   }));
 
@@ -277,7 +261,7 @@ export const AmapView = forwardRef<MapCameraHandle, AmapViewProps>(function Amap
       clusterRef.current = null;
       selectedMarkerRef.current = null;
       draftMarkerRef.current = null;
-      userMarkerRef.current = null;
+      userOverlaysRef.current = [];
       satelliteLayerRef.current = null;
       hasFittedRef.current = false;
       if (instance) {
@@ -296,6 +280,32 @@ export const AmapView = forwardRef<MapCameraHandle, AmapViewProps>(function Amap
       // ignore if map is still booting
     }
   }, [map, theme]);
+
+  useEffect(() => {
+    const AMap = window.AMap;
+    if (!map || !AMap) return;
+    if (userOverlaysRef.current.length) {
+      map.remove(userOverlaysRef.current);
+      userOverlaysRef.current = [];
+    }
+    if (!userLocation) return;
+    const { lng, lat, accuracy } = userLocation;
+    const center = [lng, lat];
+    const circle = new AMap.Circle({
+      center, radius: accuracy, fillColor: '#4f6ce8', fillOpacity: 0.16,
+      strokeColor: '#4f6ce8', strokeOpacity: 0.7, strokeWeight: 1, bubble: true, zIndex: 70,
+    });
+    const dot = new AMap.Marker({
+      position: center,
+      offset: new AMap.Pixel(-8, -8),
+      zIndex: 80,
+      title: `当前位置，精度约 ${Math.ceil(accuracy)} 米`,
+      content: '<div class="map-user-dot-amap"><span class="map-user-dot-core"></span></div>',
+    });
+    userOverlaysRef.current = [circle, dot];
+    map.add(userOverlaysRef.current);
+    map.setZoomAndCenter(Math.max(map.getZoom(), 16), center);
+  }, [map, userLocation]);
 
   // Toggle optional satellite overlay when available
   useEffect(() => {

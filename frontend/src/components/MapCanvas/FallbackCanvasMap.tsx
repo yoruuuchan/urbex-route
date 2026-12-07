@@ -15,7 +15,12 @@ export interface MapCameraHandle {
   zoomIn: () => void;
   zoomOut: () => void;
   fitPlaces: (places: PlaceSummary[]) => void;
-  setUserDot: (lng: number, lat: number) => void;
+}
+
+export interface MapUserLocation {
+  lng: number;
+  lat: number;
+  accuracy: number;
 }
 
 export interface MapCanvasCommonProps {
@@ -24,6 +29,7 @@ export interface MapCanvasCommonProps {
   basketIds: Set<string>;
   pickMode: boolean;
   draftPin: { lng: number; lat: number } | null;
+  userLocation: MapUserLocation | null;
   theme: 'akari' | 'yoru';
   isMobile: boolean;
   rightInsetPx: number;
@@ -194,6 +200,7 @@ export const FallbackCanvasMap = forwardRef<MapCameraHandle, MapCanvasCommonProp
       basketIds,
       pickMode,
       draftPin,
+      userLocation,
       theme,
       isMobile,
       rightInsetPx,
@@ -209,7 +216,6 @@ export const FallbackCanvasMap = forwardRef<MapCameraHandle, MapCanvasCommonProp
     const canvasRef = useRef<HTMLCanvasElement | null>(null);
     const [viewport, setViewport] = useState({ width: 1200, height: 800 });
     const [camera, setCamera] = useState({ lng: 106.574, lat: 29.559, zoom: 13.2 });
-    const [userDot, setUserDotState] = useState<{ lng: number; lat: number } | null>(null);
     const [hoveredId, setHoveredId] = useState<string | null>(null);
     const [draggingDraft, setDraggingDraft] = useState(false);
 
@@ -346,13 +352,15 @@ export const FallbackCanvasMap = forwardRef<MapCameraHandle, MapCanvasCommonProp
           setCamera((prev) => ({ ...prev, zoom: Math.max(4, prev.zoom - 1) }));
         },
         fitPlaces,
-        setUserDot: (lng: number, lat: number) => {
-          setUserDotState({ lng, lat });
-          setCamera((prev) => ({ lng, lat, zoom: Math.max(prev.zoom, 14) }));
-        },
       }),
       [fitPlaces],
     );
+
+    useEffect(() => {
+      if (!userLocation) return;
+      const { lng, lat } = userLocation;
+      setCamera((previous) => ({ lng, lat, zoom: Math.max(previous.zoom, 16) }));
+    }, [userLocation]);
 
     // Notify parent of dynamic scale bar
     useEffect(() => {
@@ -746,7 +754,11 @@ export const FallbackCanvasMap = forwardRef<MapCameraHandle, MapCanvasCommonProp
     };
 
     const draftProjected = draftPin ? project(draftPin.lng, draftPin.lat) : null;
-    const userDotProjected = userDot ? project(userDot.lng, userDot.lat) : null;
+    const userDotProjected = userLocation ? project(userLocation.lng, userLocation.lat) : null;
+    const accuracyDiameter = userLocation
+      ? 2 * userLocation.accuracy * 2 ** camera.zoom /
+        (156543.03392 * Math.max(0.087, Math.cos(userLocation.lat * Math.PI / 180)))
+      : 0;
 
     return (
       <div
@@ -763,15 +775,15 @@ export const FallbackCanvasMap = forwardRef<MapCameraHandle, MapCanvasCommonProp
         <canvas ref={canvasRef} className="map-canvas" />
 
         {/* User location dot */}
-        {userDotProjected && (
+        {userDotProjected && userLocation && (
           <div
             className="map-user-dot"
             style={{
               transform: `translate(${userDotProjected.x}px, ${userDotProjected.y}px)`,
             }}
-            aria-label="当前位置"
+            aria-label={`当前位置，精度约 ${Math.ceil(userLocation.accuracy)} 米`}
           >
-            <span className="map-user-dot-ring" />
+            <span className="map-user-accuracy" style={{ width: accuracyDiameter, height: accuracyDiameter }} />
             <span className="map-user-dot-core" />
           </div>
         )}

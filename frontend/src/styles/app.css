@@ -183,12 +183,14 @@
   margin: 0;
 }
 
-.map-user-dot-ring {
+.map-user-accuracy {
   position: absolute;
-  inset: -10px;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
   border-radius: var(--radius-pill);
-  background: rgba(79, 108, 232, 0.22);
-  animation: map-ring 2.2s ease-out infinite;
+  background: rgba(79, 108, 232, 0.16);
+  border: 1px solid rgba(79, 108, 232, 0.7);
 }
 
 .map-user-dot-core {

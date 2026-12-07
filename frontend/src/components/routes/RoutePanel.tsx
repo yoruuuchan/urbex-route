@@ -79,7 +79,7 @@ export function RoutePanel({ isMobile, basket, initialView, pickingOnMap, onPick
   const [loadingSaved, setLoadingSaved] = useState(false);
   const [busy, setBusy] = useState(false);
   const [deleteId, setDeleteId] = useState<string | null>(null);
-  const [navigationFallback, setNavigationFallback] = useState(false);
+  const [navigationFallback, setNavigationFallback] = useState<string | null>(null);
   const [error, setError] = useState('');
   const planAbort = useRef<AbortController | null>(null);
   const mounted = useRef(true);
@@ -175,7 +175,7 @@ export function RoutePanel({ isMobile, basket, initialView, pickingOnMap, onPick
     clearPlan();
     setPick(null);
     setDeleteId(null);
-    setNavigationFallback(false);
+    setNavigationFallback(null);
     setView('saved');
   }
 
@@ -233,7 +233,7 @@ export function RoutePanel({ isMobile, basket, initialView, pickingOnMap, onPick
       id: trip.id, name: trip.name, mode: trip.draft.mode, origin: trip.origin, stops: trip.stops,
       endKind: trip.draft.endKind, destination: trip.draft.endKind === 'custom' ? trip.destination : null,
     });
-    setNavigationFallback(false);
+    setNavigationFallback(null);
     setView('edit');
   }
 
@@ -243,7 +243,7 @@ export function RoutePanel({ isMobile, basket, initialView, pickingOnMap, onPick
     setError('');
     try {
       setTrip(await api.setRouteProgress(trip.id, id, checked));
-      setNavigationFallback(false);
+      setNavigationFallback(null);
     } catch (failure) {
       setError(getFriendlyErrorMessage(failure, '无法更新出行进度'));
     } finally {
@@ -260,12 +260,12 @@ export function RoutePanel({ isMobile, basket, initialView, pickingOnMap, onPick
   async function navigateFromGps() {
     setBusy(true);
     setError('');
-    setNavigationFallback(false);
+    setNavigationFallback(null);
     try {
       const location = await getCurrentRouteLocation();
       if (mounted.current) openNavigation(location);
-    } catch {
-      if (mounted.current) setNavigationFallback(true);
+    } catch (failure) {
+      if (mounted.current) setNavigationFallback(getFriendlyErrorMessage(failure, '定位不可用'));
     } finally {
       setBusy(false);
     }
@@ -472,7 +472,8 @@ export function RoutePanel({ isMobile, basket, initialView, pickingOnMap, onPick
               ? '所有可用站点已完成' : '路线里的地点已删除，编辑路线可以替换地点'}</p>}
             {navigationFallback && (
               <div className="route-field ya-sunken route-nav-fallback" role="status">
-                无法获取当前位置，请选择出发点。
+                <span>请选择实际出发点。</span>
+                <span className="route-muted">{navigationFallback}</span>
                 <div className="route-toolbar">
                   <button type="button" className="ya-btn ya-btn-secondary ya-btn-sm"
                     onClick={() => onPickOnMap((coord) => openNavigation(pinRouteLocation('地图选点', coord)))}>地图选点</button>

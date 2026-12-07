@@ -2,8 +2,9 @@ import { forwardRef, useCallback, useImperativeHandle, useRef, useState } from '
 import { Crosshair, Layers, Minus, Plus, Map as MapIcon, Satellite } from 'lucide-react';
 import type { CoordinateInput, MapConfig, PlaceSummary } from '../../api/types';
 import { wgs84ToGcj02Display } from '../../utils/format';
+import { getPreciseLocation } from '../../utils/location';
 import { AmapView } from './AmapView';
-import { FallbackCanvasMap, type MapCameraHandle } from './FallbackCanvasMap';
+import { FallbackCanvasMap, type MapCameraHandle, type MapUserLocation } from './FallbackCanvasMap';
 
 interface MapStageProps {
   mapConfig: MapConfig | null;
@@ -49,88 +50,45 @@ export const MapStage = forwardRef<MapCameraHandle, MapStageProps>(function MapS
   const [sdkError, setSdkError] = useState<string | null>(null);
   const [scaleLabel, setScaleLabel] = useState('1 km');
   const [locating, setLocating] = useState(false);
+  const [userLocation, setUserLocation] = useState<MapUserLocation | null>(null);
   const [layerMenuOpen, setLayerMenuOpen] = useState(false);
   const [layerMode, setLayerMode] = useState<'vector' | 'satellite'>('vector');
 
   const useLiveAmap = Boolean(mapConfig?.sdk && !sdkError);
+  const pickSession = useRef({ mode: pickMode, label: pickBannerText, version: 0, onMapPick });
+  const previous = pickSession.current;
+  const changedPick = previous.mode !== pickMode || previous.label !== pickBannerText;
+  pickSession.current = {
+    mode: pickMode, label: pickBannerText,
+    version: changedPick ? previous.version + 1 : previous.version, onMapPick,
+  };
 
   useImperativeHandle(ref, () => ({
     flyTo: (lng, lat, zoom) => cameraRef.current?.flyTo(lng, lat, zoom),
     zoomIn: () => cameraRef.current?.zoomIn(),
     zoomOut: () => cameraRef.current?.zoomOut(),
     fitPlaces: (list) => cameraRef.current?.fitPlaces(list),
-    setUserDot: (lng, lat) => cameraRef.current?.setUserDot(lng, lat),
   }));
 
-  const handleLocate = useCallback(() => {
+  const handleLocate = useCallback(async () => {
     if (locating) return;
+    const session = pickSession.current.version;
     setLocating(true);
-
-    const finishWithBrowserGps = () => {
-      if (!navigator.geolocation) {
-        setLocating(false);
-        onLocateFeedback('当前浏览器不支持定位', 'error');
-        return;
+    setUserLocation(null);
+    try {
+      const { coordinate, accuracy } = await getPreciseLocation();
+      const [lng, lat] = wgs84ToGcj02Display(coordinate.lng, coordinate.lat);
+      setUserLocation({ lng, lat, accuracy });
+      if (pickSession.current.mode && pickSession.current.version === session) {
+        pickSession.current.onMapPick(coordinate);
       }
-      navigator.geolocation.getCurrentPosition(
-        (pos) => {
-          setLocating(false);
-          const [gLng, gLat] = wgs84ToGcj02Display(pos.coords.longitude, pos.coords.latitude);
-          cameraRef.current?.setUserDot(gLng, gLat);
-          if (pickMode) {
-            // Native browser GPS submits WGS84 per contract
-            onMapPick({
-              lng: pos.coords.longitude,
-              lat: pos.coords.latitude,
-              coordinateSystem: 'WGS84',
-            });
-          }
-          onLocateFeedback('已定位到当前位置', 'info');
-        },
-        () => {
-          setLocating(false);
-          // In mock mode without geolocation permission, center on sample area
-          if (mapConfig?.mode === 'mock') {
-            cameraRef.current?.setUserDot(106.5715, 29.5473);
-            onLocateFeedback('Mock 模拟定位：南岸示例区域', 'info');
-          } else {
-            onLocateFeedback('无法获取当前位置，请检查定位权限', 'error');
-          }
-        },
-        { enableHighAccuracy: true, timeout: 6500 },
-      );
-    };
-
-    // Prefer Amap Geolocation when live SDK is loaded (returns GCJ02)
-    if (useLiveAmap && window.AMap?.Geolocation) {
-      try {
-        const geo = new window.AMap.Geolocation({
-          enableHighAccuracy: true,
-          timeout: 6000,
-          needAddress: false,
-        });
-        geo.getCurrentPosition((status: string, result: any) => {
-          if (status === 'complete' && result?.position) {
-            setLocating(false);
-            const lng = result.position.getLng();
-            const lat = result.position.getLat();
-            cameraRef.current?.setUserDot(lng, lat);
-            if (pickMode) {
-              onMapPick({ lng, lat, coordinateSystem: 'GCJ02' });
-            }
-            onLocateFeedback('已通过高德定位', 'info');
-          } else {
-            finishWithBrowserGps();
-          }
-        });
-        return;
-      } catch {
-        // fallback to native GPS
-      }
+      onLocateFeedback(`已定位，精度约 ${Math.ceil(accuracy)} 米`, 'info');
+    } catch (error) {
+      onLocateFeedback(error instanceof Error ? error.message : '定位失败，请在地图上选点', 'error');
+    } finally {
+      setLocating(false);
     }
-
-    finishWithBrowserGps();
-  }, [locating, useLiveAmap, mapConfig?.mode, pickMode, onMapPick, onLocateFeedback]);
+  }, [locating, onLocateFeedback]);
 
   const handleSdkError = useCallback((reason: string) => {
     setSdkError(reason);
@@ -157,6 +115,7 @@ export const MapStage = forwardRef<MapCameraHandle, MapStageProps>(function MapS
           basketIds={basketIds}
           pickMode={pickMode}
           draftPin={draftPin}
+          userLocation={userLocation}
           theme={theme}
           isMobile={isMobile}
           rightInsetPx={rightInsetPx}
@@ -175,6 +134,7 @@ export const MapStage = forwardRef<MapCameraHandle, MapStageProps>(function MapS
           basketIds={basketIds}
           pickMode={pickMode}
           draftPin={draftPin}
+          userLocation={userLocation}
           theme={theme}
           isMobile={isMobile}
           rightInsetPx={rightInsetPx}

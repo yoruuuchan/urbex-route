@@ -1,5 +1,6 @@
 import type { CoordinateInput, PlaceSummary, RouteLocation, RouteMode } from '../api/types';
 import { wgs84ToGcj02Display } from './format';
+import { getPreciseLocation } from './location';
 
 export const ROUTE_STOP_LIMIT = 16;
 
@@ -34,23 +35,9 @@ export function pinRouteLocation(name: string, coordinate: CoordinateInput): Rou
   };
 }
 
-export function getCurrentRouteLocation(): Promise<RouteLocation> {
-  return new Promise((resolve, reject) => {
-    const unavailable = () => reject(new Error('无法获取当前位置，请选择出发点'));
-    if (!navigator.geolocation) {
-      unavailable();
-      return;
-    }
-    navigator.geolocation.getCurrentPosition(
-      ({ coords }) => resolve(pinRouteLocation('当前位置', {
-        lng: coords.longitude,
-        lat: coords.latitude,
-        coordinateSystem: 'WGS84',
-      })),
-      unavailable,
-      { enableHighAccuracy: true, timeout: 7000, maximumAge: 0 },
-    );
-  });
+export async function getCurrentRouteLocation(): Promise<RouteLocation> {
+  const { coordinate } = await getPreciseLocation();
+  return pinRouteLocation('当前位置', coordinate);
 }
 
 export function formatRouteDuration(seconds: number): string {
