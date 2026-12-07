@@ -62,7 +62,7 @@ server: {
 | 保存路线与进度 | `GET/POST /routes`、`GET/PUT/DELETE /routes/{route_id}`、`PATCH /routes/{route_id}/stops/{place_id}` | 保存 `{ name, draft }`，详情附带最新坐标及 `completedStopIds`。进度请求为 `{ completed: boolean }`。坐标为空的收藏地点已经删除。 |
 | 地点合集 | `GET/POST /collections`、`PUT/DELETE /collections/{collection_id}` | 创建和修改发送 `{ name, placeIds }`。列表返回 `PlaceCollection[]`。 |
 | 常用出发点 | `GET/POST /departure-points`、`PUT/DELETE /departure-points/{point_id}` | 创建和修改发送 `{ name, coordinate }`。列表返回 `DeparturePoint[]`，其中坐标统一为 WGS84。 |
-| GeoJSON | `GET/POST /geojson` | GET 下载 WGS84 Point FeatureCollection。POST 接受 Point Feature 或 FeatureCollection，返回 `{ created, skipped }`。请求大小上限 16 MiB。 |
+| GeoJSON | `GET/POST /geojson` | GET 下载 WGS84 Point FeatureCollection。POST 接受 Point Feature 或 FeatureCollection，返回 `{ created, skipped }`。本站导出的 Feature ID 用于回导时识别地点。单文件上限为 16 MiB 和 2 万个点，超过导出上限返回 `413`。 |
 | 地图配置 | `GET /map/config` | `mode`、`baseMap`、`satelliteLayers`、`sdk` 和服务可用性。Mock 的 `mode` 为 `mock` 且 `sdk` 为空。 |
 | 高德搜索和地址 | `GET /map/poi`、`GET /map/reverse-geocode` | POI 传 `q`，可带 `region`、`page`、`pageSize`。逆地理传 `lng`、`lat`、`coordinateSystem`。空地址正常返回 `null` 字段。 |
 | 完整备份 | `GET /backups/export` | ZIP 下载，包含软删除记录。 |

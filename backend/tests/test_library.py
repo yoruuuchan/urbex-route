@@ -167,6 +167,49 @@ def test_geojson_round_trip_and_atomic_validation(client):
     assert selected(client) == {"原有", "外部收藏"}
 
 
+def test_geojson_preserves_distinct_ids_at_the_same_location(client):
+    path = f"{API}/geojson"
+    original = {
+        "type": "Feature",
+        "id": "70a6d182-defb-4ffe-a573-0ddafd041f66",
+        "geometry": {"type": "Point", "coordinates": [106.53, 29.55]},
+        "properties": {"name": "同一点", "note": "白天记录"},
+    }
+    second = {
+        **original,
+        "id": "70a6d182-defb-4ffe-a573-0ddafd041f67",
+        "properties": {"name": "同一点", "note": "夜间记录"},
+    }
+    unsigned = {
+        "type": "Feature",
+        "id": 17,
+        "geometry": {"type": "Point", "coordinates": [106.54, 29.55]},
+        "properties": None,
+    }
+    batch = {"type": "FeatureCollection", "features": [original, second, unsigned]}
+    report = client.post(path, json=batch).raise_for_status().json()
+    assert report == {"created": 3, "skipped": 0}
+    exported = client.get(path).raise_for_status().json()
+    notes = {feature["id"]: feature["properties"]["note"] for feature in exported["features"]}
+    assert notes[original["id"]] == "白天记录"
+    assert notes[second["id"]] == "夜间记录"
+
+    batch["features"].reverse()
+    assert client.post(path, json=batch).raise_for_status().json() == {"created": 0, "skipped": 3}
+
+
+def test_geojson_export_respects_import_size_limit(client, monkeypatch):
+    new_place(client, "验证导出文件体积")
+    path = f"{API}/geojson"
+    size = len(client.get(path).raise_for_status().content)
+    monkeypatch.setattr("urbex.library_api.GEOJSON_UPLOAD_BYTES", size)
+    assert client.get(path).status_code == 200
+    monkeypatch.setattr("urbex.library_api.GEOJSON_UPLOAD_BYTES", size - 1)
+    response = client.get(path)
+    assert response.status_code == 413
+    assert response.json()["error"]["code"] == "PAYLOAD_TOO_LARGE"
+
+
 def test_library_backup_v3_restores_and_accepts_v2(client):
     item = new_place(client, "有附加分类", additionalCategories=["摄影点"])
     group = client.post(

@@ -3974,6 +3974,16 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "The request exceeds its size limit",
+            "content": {
+              "application/geo+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         },
         "security": [

@@ -4220,6 +4220,15 @@ export interface operations {
                     "application/geo+json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description The request exceeds its size limit */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/geo+json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description Unexpected server error */
             500: {
                 headers: {

@@ -4,7 +4,8 @@ from fastapi import APIRouter, Response
 from fastapi.responses import JSONResponse
 
 from . import geojson, library
-from .errors import ORIGIN, TOO_LARGE, VALIDATION, responses
+from .config import GEOJSON_UPLOAD_BYTES
+from .errors import ORIGIN, TOO_LARGE, VALIDATION, ApiError, ErrorCode, responses
 from .geojson import GeoJsonCollection, GeoJsonFeature, GeoJsonImport, GeoJsonImportResult
 from .library import CollectionDraft, DepartureDraft, DeparturePoint, PlaceCollection
 from .storage import Store
@@ -79,11 +80,23 @@ def library_router(store: Store) -> APIRouter:
             library.delete_departure(connection, point_id)
         return Response(status_code=204)
 
-    @router.get("/geojson", operation_id="exportPlacesGeoJson", response_class=GeoJsonResponse)
-    def export_geojson(response: Response) -> GeoJsonCollection:
-        response.headers["Content-Disposition"] = 'attachment; filename="urbex-places.geojson"'
+    @router.get(
+        "/geojson",
+        operation_id="exportPlacesGeoJson",
+        response_class=GeoJsonResponse,
+        response_model=GeoJsonCollection,
+        responses=responses(TOO_LARGE),
+    )
+    def export_geojson() -> GeoJsonResponse:
         with store.connect() as connection:
-            return geojson.export_places(connection)
+            collection = geojson.export_places(connection)
+        response = GeoJsonResponse(
+            collection.model_dump(mode="json", by_alias=True),
+            headers={"Content-Disposition": 'attachment; filename="urbex-places.geojson"'},
+        )
+        if len(response.body) > GEOJSON_UPLOAD_BYTES:
+            raise ApiError(413, ErrorCode.PAYLOAD_TOO_LARGE, geojson.EXPORT_LIMIT)
+        return response
 
     @router.post("/geojson", operation_id="importPlacesGeoJson", responses=WRITE)
     def import_geojson(body: GeoJsonImport | GeoJsonFeature) -> GeoJsonImportResult:
