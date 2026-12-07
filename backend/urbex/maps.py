@@ -1,4 +1,5 @@
 import hashlib
+import json
 import logging
 import re
 from collections.abc import Sequence
@@ -32,6 +33,7 @@ QUOTA_CODES = {
     "40002",
 }
 PROXY_PATH = re.compile(r"v[1-9][0-9]*(?:/[A-Za-z0-9_.-]+)+")
+JSONP_CALLBACK = re.compile(r"[A-Za-z_$][A-Za-z0-9_$]*(?:\.[A-Za-z_$][A-Za-z0-9_$]*)*")
 
 
 class MapProvider(Protocol):
@@ -52,6 +54,19 @@ def optional_text(value, length: int = 100) -> str | None:
 
 def area_code(value) -> str | None:
     return value if isinstance(value, str) and re.fullmatch(r"[0-9]{6}", value) else None
+
+
+def is_jsonp_callback(content: bytes, callback: str) -> bool:
+    if not JSONP_CALLBACK.fullmatch(callback):
+        return False
+    prefix = f"{callback}(".encode("ascii")
+    script = content.strip().removesuffix(b";").rstrip()
+    if not script.startswith(prefix) or not script.endswith(b")"):
+        return False
+    try:
+        return isinstance(json.loads(script[len(prefix) : -1]), (dict, list))
+    except (ValueError, RecursionError):
+        return False
 
 
 def parse_poi(item) -> Poi | None:
@@ -207,4 +222,8 @@ class AmapProvider:
             url = urlsplit(referer)
             if url.scheme in {"http", "https"} and url.hostname and url.username is None:
                 headers["Referer"] = f"{url.scheme}://{url.netloc}/"
-        return self._get(f"{upstream}/{path}", params=clean, headers=headers)
+        response = self._get(f"{upstream}/{path}", params=clean, headers=headers)
+        callback = next((value for name, value in clean if name == "callback"), None)
+        if callback and is_jsonp_callback(response.content, callback):
+            response.headers["content-type"] = "application/javascript"
+        return response

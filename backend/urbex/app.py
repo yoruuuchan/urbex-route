@@ -453,6 +453,7 @@ def create_app(
             200: {
                 "description": "Response from the Amap JS service",
                 "content": {
+                    "application/javascript": {"schema": {"type": "string"}},
                     "application/json": {"schema": {}},
                     "application/octet-stream": {"schema": {"type": "string", "format": "binary"}},
                 },

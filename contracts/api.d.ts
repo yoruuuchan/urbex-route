@@ -967,6 +967,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    "application/javascript": string;
                     "application/json": unknown;
                     "application/octet-stream": Blob;
                 };

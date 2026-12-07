@@ -39,6 +39,11 @@
           "200": {
             "description": "Response from the Amap JS service",
             "content": {
+              "application/javascript": {
+                "schema": {
+                  "type": "string"
+                }
+              },
               "application/json": {
                 "schema": {}
               },

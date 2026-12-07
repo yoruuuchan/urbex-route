@@ -164,6 +164,36 @@ def test_live_map_request_urls_and_secret_boundaries(settings):
 
 
 @pytest.mark.parametrize(
+    "body,content_type",
+    [
+        (b'jsonp_123_456_({"status":"1","infocode":"10000"});', "application/javascript"),
+        (b'jsonp_different({"status":"1"})', "application/octet-stream"),
+        (b'{"status":"1"}', "application/octet-stream"),
+        (b"jsonp_123_456_(invalid_argument)", "application/octet-stream"),
+    ],
+)
+def test_amap_proxy_serves_matching_jsonp_as_javascript(settings, body, content_type):
+    settings = settings.model_copy(
+        update={"amap_js_key": "browser-test-key", "amap_js_security_code": SecretStr("js-secret")}
+    )
+
+    def reply(request):
+        assert request.url.path == "/v3/log/init"
+        assert request.url.params["callback"] == "jsonp_123_456_"
+        return httpx.Response(
+            200, content=body, headers={"content-type": "application/octet-stream"}
+        )
+
+    with TestClient(create_app(settings, map_transport=httpx.MockTransport(reply))) as client:
+        login(client)
+        response = client.get("/_AMapService/v3/log/init", params={"callback": "jsonp_123_456_"})
+        assert response.status_code == 200
+        assert response.headers["content-type"] == content_type
+        assert response.headers["x-content-type-options"] == "nosniff"
+        assert response.content == body
+
+
+@pytest.mark.parametrize(
     "mode,status,code",
     [
         ("quota", 429, "MAP_QUOTA_EXCEEDED"),
