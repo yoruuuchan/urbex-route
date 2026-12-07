@@ -1,0 +1,91 @@
+from fastapi import Request
+from starlette.datastructures import Headers, MutableHeaders
+from starlette.types import ASGIApp, Receive, Scope, Send
+
+from .auth import COOKIE_NAME, Auth
+from .config import IMAGE_UPLOAD_BYTES, MIB, Settings
+from .errors import ApiError, ErrorCode, error_response
+
+API_PREFIX = "/api/v1"
+WRITE_METHODS = {"POST", "PATCH", "PUT", "DELETE"}
+
+
+class HttpBoundary:
+    def __init__(self, app: ASGIApp, *, settings: Settings, auth: Auth):
+        self.app = app
+        self.settings = settings
+        self.auth = auth
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        path = scope["path"]
+        method = scope["method"]
+        headers = Headers(scope=scope)
+        if path.startswith(f"{API_PREFIX}/") and method in WRITE_METHODS:
+            expected = self.settings.web_origin or f"{scope['scheme']}://{headers.get('host', '')}"
+            if (origin := headers.get("origin")) is not None and origin != expected:
+                response = error_response(
+                    403, ErrorCode.ORIGIN_FORBIDDEN, "Use the site's own origin"
+                )
+                await response(scope, receive, send)
+                return
+
+        upload = False
+        maximum = MIB
+        if method == "POST" and path.rstrip("/") in {
+            f"{API_PREFIX}/backups/validate",
+            f"{API_PREFIX}/backups/restore",
+        }:
+            maximum = self.settings.backup_max_bytes + 128 * 1024
+            upload = True
+        elif (
+            method == "POST"
+            and path.startswith(f"{API_PREFIX}/places/")
+            and path.rstrip("/").endswith("/images")
+        ):
+            maximum = IMAGE_UPLOAD_BYTES + 128 * 1024
+            upload = True
+
+        if upload and not self.auth.valid(Request(scope).cookies.get(COOKIE_NAME)):
+            response = error_response(
+                401, ErrorCode.UNAUTHENTICATED, "Enter the site password to continue"
+            )
+            await response(scope, receive, send)
+            return
+
+        length = headers.get("content-length", "0")
+        if (
+            method in WRITE_METHODS
+            and length.isascii()
+            and length.isdecimal()
+            and (len(length) > 12 or int(length) > maximum)
+        ):
+            response = error_response(
+                413, ErrorCode.PAYLOAD_TOO_LARGE, "The request exceeds its size limit"
+            )
+            await response(scope, receive, send)
+            return
+
+        received = 0
+
+        async def read():
+            nonlocal received
+            message = await receive()
+            if message["type"] == "http.request" and method in WRITE_METHODS:
+                received += len(message.get("body", b""))
+                if received > maximum:
+                    raise ApiError(
+                        413, ErrorCode.PAYLOAD_TOO_LARGE, "The request exceeds its size limit"
+                    )
+            return message
+
+        async def send_private(message):
+            if message["type"] == "http.response.start":
+                output = MutableHeaders(scope=message)
+                output["Cache-Control"] = "private, no-store"
+                output["X-Content-Type-Options"] = "nosniff"
+            await send(message)
+
+        await self.app(scope, read, send_private)

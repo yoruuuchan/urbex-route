@@ -1,0 +1,135 @@
+import argparse
+import json
+from contextlib import contextmanager
+from datetime import UTC, datetime
+from io import BytesIO
+from pathlib import Path
+from secrets import token_urlsafe
+from tempfile import TemporaryDirectory
+from uuid import UUID, uuid5
+
+import uvicorn
+from PIL import Image
+
+from . import images
+from .app import create_app
+from .config import Settings
+from .coordinates import distance_meters, to_wgs84
+from .maps import amap_layer, parse_poi
+from .models import Gcj02, MapConfig, PlaceCreate, PoiPage, ReverseGeocode
+from .places import insert_place
+from .storage import Store
+
+MOCK_PASSWORD = "urbex-mock-only"
+CONTRACTS = Path(__file__).resolve().parents[2] / "contracts"
+
+
+class MockMap:
+    def __init__(self, fixture: dict):
+        self.pois = [poi for item in fixture["poi"] if (poi := parse_poi(item)) is not None]
+
+    def configuration(self, duplicate_radius_meters: int) -> MapConfig:
+        return MapConfig(
+            mode="mock",
+            base_map=amap_layer(),
+            satellite_layers=[],
+            sdk=None,
+            place_search_available=True,
+            reverse_geocode_available=True,
+            duplicate_radius_meters=duplicate_radius_meters,
+        )
+
+    def search(self, query: str, region: str | None, page: int, size: int) -> PoiPage:
+        query = query.casefold()
+        matches = [
+            poi for poi in self.pois if query in f"{poi.name} {poi.address or ''}".casefold()
+        ]
+        if region:
+            matches.sort(key=lambda poi: region not in {poi.city, poi.district, poi.adcode})
+        start = (page - 1) * size
+        return PoiPage(
+            items=matches[start : start + size],
+            page=page,
+            page_size=size,
+            has_more=start + size < len(matches),
+        )
+
+    def reverse(self, coordinate: Gcj02) -> ReverseGeocode:
+        wgs = to_wgs84(coordinate)
+        nearest = min(self.pois, key=lambda poi: distance_meters(wgs, poi.coordinate))
+        if distance_meters(wgs, nearest.coordinate) > 1000:
+            return ReverseGeocode(
+                address=None, city=None, province=None, district=None, adcode=None
+            )
+        return ReverseGeocode(
+            **nearest.model_dump(include={"address", "city", "province", "district", "adcode"})
+        )
+
+
+def seed(store: Store, fixture: dict) -> None:
+    store.initialize()
+    for position, place in enumerate(fixture["places"]):
+        place_id = UUID(place["id"])
+        timestamp = datetime(2026, 11, 20 - position, 9, tzinfo=UTC).isoformat(
+            timespec="microseconds"
+        )
+        with store.connect(write=True) as connection:
+            insert_place(
+                connection,
+                PlaceCreate.model_validate(place["draft"]),
+                place_id,
+                timestamp,
+                timestamp,
+            )
+        for index, color in enumerate(place["imageColors"]):
+            file = BytesIO()
+            Image.new("RGB", (960, 600), color).save(file, "PNG")
+            image = images.attach(store, place_id, file.getvalue())
+            with store.connect(write=True) as connection:
+                connection.execute(
+                    "UPDATE images SET id = ?, created_at = ? WHERE id = ?",
+                    (str(uuid5(place_id, f"image-{index}")), timestamp, str(image.id)),
+                )
+                connection.execute(
+                    "UPDATE places SET updated_at = ? WHERE id = ?", (timestamp, str(place_id))
+                )
+    with store.connect(write=True) as connection:
+        connection.executemany(
+            "INSERT INTO basket_items (place_id) VALUES (?)",
+            [(place_id,) for place_id in fixture["basket"]],
+        )
+
+
+@contextmanager
+def mock_app():
+    fixture = json.loads((CONTRACTS / "fixtures.json").read_text(encoding="utf-8"))
+    with TemporaryDirectory(prefix="urbex-mock-") as directory:
+        settings = Settings(
+            _env_file=None,
+            data_dir=Path(directory),
+            site_password=MOCK_PASSWORD,
+            session_secret=token_urlsafe(32),
+            cookie_secure=False,
+            web_origin="",
+            amap_js_key="",
+            amap_js_security_code="",
+            amap_web_service_key="",
+            amap_web_service_private_key="",
+            duplicate_radius_meters=250,
+            backup_max_mib=256,
+        )
+        app = create_app(settings, provider=MockMap(fixture))
+        seed(app.state.store, fixture)
+        yield app
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Start a local Urbex API using fictional data")
+    parser.add_argument("--port", type=int, default=8001)
+    arguments = parser.parse_args()
+    with mock_app() as app:
+        uvicorn.run(app, host="127.0.0.1", port=arguments.port, access_log=False)
+
+
+if __name__ == "__main__":
+    main()

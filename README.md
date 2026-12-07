@@ -1,0 +1,39 @@
+# 私人地点地图后端
+
+第一阶段提供地点收藏、参考图、地图服务适配、路线篮子、单密码登录与 ZIP 备份。后端是一个 FastAPI 进程，SQLite 和图片文件都保存在本机数据目录。
+
+## 启动 Mock
+
+在仓库根目录运行，需安装 uv 和 Python 3.12–3.14。
+
+```powershell
+uv sync --locked --python 3.12
+uv run --locked python -m urbex.mock
+```
+
+Mock 在 `http://127.0.0.1:8001` 启动，测试密码为 `urbex-mock-only`。可以在 `http://127.0.0.1:8001/docs` 调用接口。每次启动都会创建一份独立的虚构数据，正常退出时清理临时库。
+
+## 启动持久化后端
+
+1. 首次配置时复制 `.env.example` 为 `.env`，设置 `URBEX_SITE_PASSWORD`。用 `uv run --locked python -c "import secrets; print(secrets.token_urlsafe(32))"` 本地生成 `URBEX_SESSION_SECRET`。
+2. 本机 HTTP 联调时设置 `URBEX_COOKIE_SECURE=false`。使用 HTTPS 时保持 `true`，并将 `URBEX_WEB_ORIGIN` 设置为网站的完整 origin，例如 `https://map.example.com`。
+3. 从仓库根目录运行下面的命令。API 地址为 `http://127.0.0.1:8000/api/v1`，交互文档在 `/docs`，OpenAPI JSON 在 `/openapi.json`。
+
+```powershell
+uv run --locked uvicorn urbex.app:create_app --factory --host 127.0.0.1 --port 8000 --no-access-log
+```
+
+地点、图片、路线篮子和备份可独立使用。高德 JS 底图需要 Web 端 Key 和对应安全密钥。POI 与逆地理编码需要另一把 Web 服务 Key。各变量的含义和上线前的核对项见架构说明与交接文档。 [后端架构](docs/backend-architecture.md) · [前端交接](docs/frontend-handoff.md)
+
+## 验证与更新接口契约
+
+```powershell
+uv run --locked pytest -q
+uv run --locked ruff check backend
+uv run --locked ruff format --check backend
+uv run --locked python -m urbex.contract
+npm ci --prefix contracts
+npm run generate --prefix contracts
+```
+
+后两条命令只用于生成 TypeScript 类型，需要 Node.js 和 npm。原始契约由 FastAPI 模型与路由生成。 [OpenAPI 3.1](contracts/openapi.json) · [TypeScript 类型](contracts/api.d.ts) · [请求和响应样例](contracts/examples.json)

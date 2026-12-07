@@ -1,0 +1,60 @@
+import json
+
+from fastapi.testclient import TestClient
+
+from .mock import CONTRACTS, MOCK_PASSWORD, mock_app
+
+PLACE_ID = "00000000-0000-4000-8000-000000000001"
+API = "/api/v1"
+
+
+def examples(client: TestClient) -> dict:
+    denied = client.get(f"{API}/places").json()
+    client.post(f"{API}/auth/login", json={"password": MOCK_PASSWORD}).raise_for_status()
+    location = {"lng": 106.568, "lat": 29.550, "coordinateSystem": "WGS84"}
+    pasted = {"text": "复制打开小红书，看看【示例渡口笔记】 https://example.com/notes"}
+    return {
+        "createPlaceRequest": {"name": "测试地图落针", "coordinate": location},
+        "updatePlaceRequest": {
+            "status": "visited",
+            "accessStatus": "allowed",
+            "accessInfoDate": "2026-11",
+        },
+        "listPlacesResponse": client.get(f"{API}/places").raise_for_status().json(),
+        "getPlaceResponse": client.get(f"{API}/places/{PLACE_ID}").raise_for_status().json(),
+        "getPlaceFiltersResponse": client.get(f"{API}/places/filters").raise_for_status().json(),
+        "getNearbyPlacesResponse": client.get(f"{API}/places/{PLACE_ID}/nearby")
+        .raise_for_status()
+        .json(),
+        "findDuplicatesResponse": client.get(f"{API}/places/duplicates", params=location)
+        .raise_for_status()
+        .json(),
+        "getBasketResponse": client.get(f"{API}/basket").raise_for_status().json(),
+        "getMapConfigResponse": client.get(f"{API}/map/config").raise_for_status().json(),
+        "searchAmapPoiResponse": client.get(f"{API}/map/poi", params={"q": "公园"})
+        .raise_for_status()
+        .json(),
+        "reverseGeocodeResponse": client.get(f"{API}/map/reverse-geocode", params=location)
+        .raise_for_status()
+        .json(),
+        "extractLinkRequest": pasted,
+        "extractLinkResponse": client.post(f"{API}/links/extract", json=pasted)
+        .raise_for_status()
+        .json(),
+        "unauthenticatedError": denied,
+    }
+
+
+def main() -> None:
+    with mock_app() as app, TestClient(app) as client:
+        files = {"openapi.json": app.openapi(), "examples.json": examples(client)}
+        for name, value in files.items():
+            (CONTRACTS / name).write_text(
+                json.dumps(value, ensure_ascii=False, indent=2) + "\n",
+                encoding="utf-8",
+                newline="\n",
+            )
+
+
+if __name__ == "__main__":
+    main()

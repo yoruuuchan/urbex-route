@@ -1,0 +1,117 @@
+{
+  "places": [
+    {
+      "id": "00000000-0000-4000-8000-000000000001",
+      "draft": {
+        "name": "雾岚旧泵房",
+        "coordinate": { "lng": 106.5678, "lat": 29.5502, "coordinateSystem": "WGS84" },
+        "address": "虚构的南岸西段",
+        "city": "重庆市",
+        "district": "南岸区",
+        "adcode": "500108",
+        "category": "工业遗址",
+        "tags": ["日落", "摄影"],
+        "accessStatus": "unknown",
+        "note": "这是联调用的虚构地点，包含普通备注、多个链接及五张参考图。",
+        "transportNote": "这里展示单独的交通备注。",
+        "links": [
+          { "url": "https://example.com/field-note", "title": "示例资料" },
+          { "url": "https://example.com/gallery" }
+        ]
+      },
+      "imageColors": ["#6d7c75", "#97896d", "#414f5a", "#a29a89", "#756363"]
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000002",
+      "draft": {
+        "name": "星河渡口观察台",
+        "coordinate": { "lng": 106.5684, "lat": 29.5509, "coordinateSystem": "WGS84" },
+        "category": "摄影点",
+        "tags": ["日落", "步行"],
+        "status": "visited",
+        "accessStatus": "allowed",
+        "accessInfoDate": "2026-11"
+      },
+      "imageColors": ["#64758b"]
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000003",
+      "draft": {
+        "name": "松风公园",
+        "coordinate": { "lng": 106.5812, "lat": 29.5542, "coordinateSystem": "WGS84" },
+        "address": "虚构的江边步道北侧",
+        "category": "公园",
+        "tags": ["步行"],
+        "accessStatus": "allowed",
+        "accessInfoDate": "2026-11-03"
+      },
+      "imageColors": ["#63785b", "#8e9b7e"]
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000004",
+      "draft": {
+        "name": "旧轨展间",
+        "coordinate": { "lng": 106.5347, "lat": 29.5692, "coordinateSystem": "WGS84" },
+        "category": "自定义展间",
+        "tags": ["室内", "摄影"],
+        "status": "on_hold",
+        "accessStatus": "blocked",
+        "accessInfoDate": "2026-10",
+        "note": "虚构的暂缓访问示例。"
+      },
+      "imageColors": []
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000005",
+      "draft": {
+        "name": "青石步道记录点",
+        "coordinate": { "lng": 106.5345, "lat": 29.5688, "coordinateSystem": "WGS84" }
+      },
+      "imageColors": []
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000006",
+      "draft": {
+        "name": "北岸云台",
+        "coordinate": { "lng": 106.6082, "lat": 29.5823, "coordinateSystem": "WGS84" },
+        "category": "自然景观",
+        "tags": ["夜景"],
+        "status": "visited"
+      },
+      "imageColors": ["#737889"]
+    }
+  ],
+  "basket": ["00000000-0000-4000-8000-000000000002", "00000000-0000-4000-8000-000000000001"],
+  "poi": [
+    {
+      "id": "mock-poi-1",
+      "name": "雾岚社区图书馆",
+      "location": "106.571240,29.548420",
+      "address": "虚构的雾岚路 16 号",
+      "pname": "重庆市",
+      "cityname": "重庆市",
+      "adname": "南岸区",
+      "adcode": "500108"
+    },
+    {
+      "id": "mock-poi-2",
+      "name": "松风公园东门",
+      "location": "106.584730,29.551810",
+      "address": "虚构的松风路东段",
+      "pname": "重庆市",
+      "cityname": "重庆市",
+      "adname": "南岸区",
+      "adcode": "500108"
+    },
+    {
+      "id": "mock-poi-3",
+      "name": "云台观景公园",
+      "location": "106.611160,29.579250",
+      "address": [],
+      "pname": "重庆市",
+      "cityname": "重庆市",
+      "adname": "江北区",
+      "adcode": "500105"
+    }
+  ]
+}
