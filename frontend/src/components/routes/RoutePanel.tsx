@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
-import { Check, Navigation, Pencil, Plus, Route, Trash2, X } from 'lucide-react';
+import { Check, Navigation, Pencil, Plus, Route, Share2, Trash2, X } from 'lucide-react';
 import { api, getFriendlyErrorMessage } from '../../api/client';
 import type {
   Basket, CoordinateInput, RouteDetail, RouteDraft, RouteLocation, RouteMode, RoutePlan, SavedRoute,
 } from '../../api/types';
 import {
   amapNavigationUrl, getCurrentRouteLocation, pinRouteLocation, placeRouteLocation,
-  ROUTE_MODE_LABELS, ROUTE_STOP_LIMIT,
+  ROUTE_MODE_LABELS, ROUTE_STOP_LIMIT, suggestStopOrder,
 } from '../../utils/routes';
+import { shareTrip } from '../../utils/sharing';
 import { OrderedRouteStops } from './OrderedRouteStops';
 import { RoutePointPicker } from './RoutePointPicker';
 import { RouteResults } from './RouteResults';
@@ -81,6 +82,8 @@ export function RoutePanel({ isMobile, basket, initialView, pickingOnMap, onPick
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [navigationFallback, setNavigationFallback] = useState<string | null>(null);
   const [error, setError] = useState('');
+  const [suggestedStops, setSuggestedStops] = useState<RouteLocation[] | null>(null);
+  const [shareFeedback, setShareFeedback] = useState<string | null>(null);
   const planAbort = useRef<AbortController | null>(null);
   const mounted = useRef(true);
 
@@ -122,6 +125,7 @@ export function RoutePanel({ isMobile, basket, initialView, pickingOnMap, onPick
     setPlanning(false);
     setRetrying(null);
     setError('');
+    setSuggestedStops(null);
   }
 
   function changeEditor(change: (current: Editor) => Editor) {
@@ -173,6 +177,7 @@ export function RoutePanel({ isMobile, basket, initialView, pickingOnMap, onPick
 
   function showSaved() {
     clearPlan();
+    setShareFeedback(null);
     setPick(null);
     setDeleteId(null);
     setNavigationFallback(null);
@@ -382,11 +387,35 @@ export function RoutePanel({ isMobile, basket, initialView, pickingOnMap, onPick
             </div>
             <div className="route-section-head">
               <h3>途经地点</h3>
-              <button type="button" className="ya-btn ya-btn-ghost ya-btn-sm" onClick={() => setPick({ kind: 'add' })}
-                disabled={editor.stops.length >= ROUTE_STOP_LIMIT}>
-                <Plus size={15} strokeWidth={1.75} /> 加地点
-              </button>
+              <div className="route-toolbar">
+                <button type="button" className="ya-btn ya-btn-ghost ya-btn-sm"
+                  disabled={!editor.origin?.amapCoordinate || editor.stops.filter((stop) => stop.amapCoordinate).length < 2}
+                  onClick={() => editor.origin && setSuggestedStops(suggestStopOrder(editor.origin, editor.stops))}>
+                  建议顺序
+                </button>
+                <button type="button" className="ya-btn ya-btn-ghost ya-btn-sm" onClick={() => setPick({ kind: 'add' })}
+                  disabled={editor.stops.length >= ROUTE_STOP_LIMIT}>
+                  <Plus size={15} strokeWidth={1.75} /> 加地点
+                </button>
+              </div>
             </div>
+            {suggestedStops && (
+              <section className="backup-well ya-sunken" aria-label="路线顺序建议">
+                <p className="route-muted">从起点按直线距离逐站推荐</p>
+                <ol className="route-order-preview">
+                  {suggestedStops.map((stop) => (
+                    <li key={stop.endpoint.kind === 'place' ? stop.endpoint.placeId : stop.name}>
+                      {stop.name}{!stop.amapCoordinate && '（已删除）'}
+                    </li>
+                  ))}
+                </ol>
+                <div className="route-toolbar">
+                  <button type="button" className="ya-btn ya-btn-primary ya-btn-sm"
+                    onClick={() => changeEditor((current) => ({ ...current, stops: suggestedStops }))}>应用顺序</button>
+                  <button type="button" className="ya-btn ya-btn-ghost ya-btn-sm" onClick={() => setSuggestedStops(null)}>取消</button>
+                </div>
+              </section>
+            )}
             {editor.stops.length > ROUTE_STOP_LIMIT &&
               <p className="route-muted">一条路线最多 {ROUTE_STOP_LIMIT} 站，请先移除多出的地点。</p>}
             {editor.stops.length > 0 && (
@@ -435,7 +464,13 @@ export function RoutePanel({ isMobile, basket, initialView, pickingOnMap, onPick
               <button type="button" className="ya-btn ya-btn-secondary ya-btn-sm" onClick={editTrip} disabled={busy}>
                 <Pencil size={14} strokeWidth={1.75} /> 编辑路线
               </button>
+              <button type="button" className="ya-btn ya-btn-secondary ya-btn-sm" onClick={() => {
+                void shareTrip(trip).then(setShareFeedback);
+              }}>
+                <Share2 size={14} strokeWidth={1.75} /> 分享路线
+              </button>
             </div>
+            {shareFeedback && <p className="route-muted" role="status">{shareFeedback}</p>}
             <p className="route-muted">{ROUTE_MODE_LABELS[trip.draft.mode]} · 计划起点 {trip.origin.name}
               {!trip.origin.amapCoordinate ? '（已删除）' : ''}</p>
             <ol className="basket-list ya-sunken">

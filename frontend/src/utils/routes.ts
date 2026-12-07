@@ -47,6 +47,34 @@ export function formatRouteDuration(seconds: number): string {
   return minutes % 60 ? `${hours} 小时 ${minutes % 60} 分钟` : `${hours} 小时`;
 }
 
+function distanceOrder(a: NonNullable<RouteLocation['amapCoordinate']>, b: NonNullable<RouteLocation['amapCoordinate']>) {
+  const rad = Math.PI / 180;
+  const lat = Math.sin((a.lat - b.lat) * rad / 2);
+  const lng = Math.sin((a.lng - b.lng) * rad / 2);
+  return lat * lat + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * lng * lng;
+}
+
+export function suggestStopOrder(origin: RouteLocation, stops: RouteLocation[]): RouteLocation[] {
+  let nextFrom = origin.amapCoordinate;
+  if (!nextFrom) return stops;
+  const available = stops.flatMap((stop) => stop.amapCoordinate
+    ? [{ stop, position: stop.amapCoordinate }]
+    : []);
+  const suggestion: RouteLocation[] = [];
+  while (available.length) {
+    let closest = 0;
+    for (let index = 1; index < available.length; index += 1) {
+      if (distanceOrder(nextFrom, available[index].position) <
+        distanceOrder(nextFrom, available[closest].position)) closest = index;
+    }
+    const [next] = available.splice(closest, 1);
+    suggestion.push(next.stop);
+    nextFrom = next.position;
+  }
+  let index = 0;
+  return stops.map((stop) => stop.amapCoordinate ? suggestion[index++] : stop);
+}
+
 export function amapNavigationUrl(
   origin: RouteLocation,
   destination: RouteLocation,

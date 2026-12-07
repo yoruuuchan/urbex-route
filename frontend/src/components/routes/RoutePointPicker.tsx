@@ -9,15 +9,16 @@ interface Props {
   stopOnly: boolean;
   excludedIds?: string[];
   allowLocation?: boolean;
+  allowSavedDepartures?: boolean;
   onMap: () => void;
   onChoose: (point: RouteLocation) => void;
   onCancel: () => void;
 }
 
 export function RoutePointPicker({
-  label, stopOnly, excludedIds, allowLocation = true, onMap, onChoose, onCancel,
+  label, stopOnly, excludedIds, allowLocation = true, allowSavedDepartures = true, onMap, onChoose, onCancel,
 }: Props) {
-  const [source, setSource] = useState<'saved' | 'poi'>('saved');
+  const [source, setSource] = useState<'saved' | 'poi' | 'departures'>('saved');
   const [query, setQuery] = useState('');
   const [matches, setMatches] = useState<RouteLocation[]>([]);
   const [loading, setLoading] = useState(false);
@@ -35,10 +36,17 @@ export function RoutePointPicker({
       setLoading(true);
       setError('');
       try {
-        const items = source === 'saved'
-          ? (await api.listPlaces({ q: term }, controller.signal)).items.map(placeRouteLocation)
-          : (await api.searchPoi({ q: term }, controller.signal)).items.map((poi) =>
+        let items: RouteLocation[];
+        if (source === 'saved') {
+          items = (await api.listPlaces({ q: term }, controller.signal)).items.map(placeRouteLocation);
+        } else if (source === 'departures') {
+          const points = await api.listDeparturePoints(controller.signal);
+          items = points.filter((point) => point.name.toLocaleLowerCase().includes(term.toLocaleLowerCase()))
+            .map((point) => pinRouteLocation(point.name, point.coordinate));
+        } else {
+          items = (await api.searchPoi({ q: term }, controller.signal)).items.map((poi) =>
             pinRouteLocation(poi.name, poi.coordinate));
+        }
         if (!controller.signal.aborted) setMatches(items);
       } catch (failure) {
         if (!controller.signal.aborted) setError(getFriendlyErrorMessage(failure, '地点搜索失败'));
@@ -69,7 +77,7 @@ export function RoutePointPicker({
   const visible = matches.filter((item) =>
     item.endpoint.kind !== 'place' || !excludedIds?.includes(item.endpoint.placeId)).slice(0, 10);
 
-  function changeSource(next: 'saved' | 'poi') {
+  function changeSource(next: typeof source) {
     if (next === source) return;
     setMatches([]);
     setLoading(false);
@@ -100,12 +108,18 @@ export function RoutePointPicker({
           <div className="route-options" aria-label="地点来源">
             <button type="button" aria-pressed={source === 'saved'} onClick={() => changeSource('saved')}>我的收藏</button>
             <button type="button" aria-pressed={source === 'poi'} onClick={() => changeSource('poi')}>搜高德地点</button>
+            {allowSavedDepartures && (
+              <button type="button" aria-pressed={source === 'departures'}
+                onClick={() => changeSource('departures')}>常用出发点</button>
+            )}
           </div>
         </>
       )}
       <input className="ya-input route-input" value={query}
-        aria-label={source === 'saved' ? '搜索路线中的收藏地点' : '搜索路线的高德地点'}
-        placeholder={source === 'saved' ? '搜索我的收藏' : '输入高德地点名称'}
+        aria-label={source === 'saved' ? '搜索路线中的收藏地点' :
+          source === 'poi' ? '搜索路线的高德地点' : '搜索常用出发点'}
+        placeholder={source === 'saved' ? '搜索我的收藏' :
+          source === 'poi' ? '输入高德地点名称' : '查找常用出发点'}
         onChange={(event) => {
           const value = event.target.value;
           if (value.trim() !== term) {
@@ -130,7 +144,7 @@ export function RoutePointPicker({
           ))}
         </ul>
       )}
-      {!loading && !error && !visible.length && (source === 'saved' || term) &&
+      {!loading && !error && !visible.length && (source !== 'poi' || term) &&
         <p className="route-muted">暂无可选地点</p>}
     </section>
   );

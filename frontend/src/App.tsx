@@ -6,6 +6,7 @@ import type {
   CoordinateInput,
   MapConfig,
   NearbyPlace,
+  PlaceCollection,
   PlaceDetail,
   PlaceFilters,
   PlaceStatus,
@@ -13,9 +14,10 @@ import type {
 } from './api/types';
 import { AuthGate } from './components/AuthGate';
 import { BasketPanel } from './components/BasketPanel';
-import { FilterPopover, type ActiveFilters } from './components/FilterPopover';
+import { FilterPopover, countActiveFilters, type ActiveFilters } from './components/FilterPopover';
 import { FloatingControls } from './components/FloatingControls';
 import { ImageLightbox } from './components/ImageLightbox';
+import { LibraryPanel, type LibrarySection } from './components/LibraryPanel';
 import type { MapCameraHandle } from './components/MapCanvas/FallbackCanvasMap';
 import { MapStage } from './components/MapCanvas/MapStage';
 import { PlaceDetailPanel, type MobileSheetSnap } from './components/PlaceDetailPanel';
@@ -31,6 +33,12 @@ const EMPTY_FILTERS: ActiveFilters = {
   category: [],
   tag: [],
   accessStatus: [],
+  city: [],
+  district: [],
+  collectionId: null,
+  updatedWithinDays: null,
+  radiusMeters: null,
+  distanceCenter: null,
 };
 
 type RightSurface =
@@ -39,6 +47,7 @@ type RightSurface =
   | { kind: 'create' }
   | { kind: 'edit'; place: PlaceDetail }
   | { kind: 'basket' }
+  | { kind: 'library'; section: LibrarySection }
   | { kind: 'routes'; initialView: 'edit' | 'saved' };
 
 export function App() {
@@ -57,8 +66,9 @@ export function App() {
   const [mapConfig, setMapConfig] = useState<MapConfig | null>(null);
   const [places, setPlaces] = useState<PlaceSummary[]>([]);
   const [loadingPlaces, setLoadingPlaces] = useState(false);
-  const [filterOptions, setFilterOptions] = useState<PlaceFilters>({ categories: [], tags: [] });
+  const [filterOptions, setFilterOptions] = useState<PlaceFilters>({ categories: [], tags: [], areas: [] });
   const [basket, setBasket] = useState<Basket>({ items: [], count: 0 });
+  const [collections, setCollections] = useState<PlaceCollection[]>([]);
 
   // Search & filter state
   const [searchText, setSearchText] = useState('');
@@ -85,8 +95,11 @@ export function App() {
   const [relocatingPlace, setRelocatingPlace] = useState<PlaceDetail | null>(null);
   const [draftPin, setDraftPin] = useState<{ lng: number; lat: number } | null>(null);
   const [pickedFormCoord, setPickedFormCoord] = useState<PlaceFormInitialCoord | null>(null);
-  const [routePicking, setRoutePicking] = useState(false);
-  const routePicker = useRef<((coordinate: CoordinateInput) => void) | null>(null);
+  const [mapPickLabel, setMapPickLabel] = useState<string | null>(null);
+  const mapPicker = useRef<{
+    accept: (coordinate: CoordinateInput) => void;
+    cancel?: () => void;
+  } | null>(null);
 
   // Toasts
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
@@ -139,8 +152,9 @@ export function App() {
       setSurface({ kind: 'none' });
       setPlaceDetail(null);
       setSettingsOpen(false);
-      routePicker.current = null;
-      setRoutePicking(false);
+      setFilterOpen(false);
+      mapPicker.current = null;
+      setMapPickLabel(null);
     });
     return () => setUnauthorizedListener(null);
   }, []);
@@ -173,16 +187,7 @@ export function App() {
       listAbortRef.current = controller;
       setLoadingPlaces(true);
       try {
-        const res = await api.listPlaces(
-          {
-            q: qVal,
-            status: filtersVal.status,
-            category: filtersVal.category,
-            tag: filtersVal.tag,
-            accessStatus: filtersVal.accessStatus,
-          },
-          controller.signal,
-        );
+        const res = await api.listPlaces({ ...filtersVal, q: qVal }, controller.signal);
         if (controller.signal.aborted) return null;
         setPlaces(res.items);
         return res.items;
@@ -199,14 +204,16 @@ export function App() {
 
   const refreshMetadata = useCallback(async () => {
     try {
-      const [cfg, flt, bsk] = await Promise.all([
+      const [cfg, flt, bsk, library] = await Promise.all([
         api.getMapConfig(),
         api.getPlaceFilters(),
         api.getBasket(),
+        api.listCollections(),
       ]);
       setMapConfig(cfg);
       setFilterOptions(flt);
       setBasket(bsk);
+      setCollections(library);
     } catch (err) {
       pushToast(getFriendlyErrorMessage(err, '初始化地图配置失败'), { tone: 'error' });
     }
@@ -292,11 +299,7 @@ export function App() {
 
   const basketIds = useMemo(() => new Set(basket.items.map((i) => i.id)), [basket.items]);
 
-  const activeFilterCount =
-    activeFilters.status.length +
-    activeFilters.category.length +
-    activeFilters.tag.length +
-    activeFilters.accessStatus.length;
+  const activeFilterCount = countActiveFilters(activeFilters);
 
   // Toggle basket item
   const handleToggleBasket = async (placeId: string) => {
@@ -524,27 +527,53 @@ export function App() {
       setSettingsOpen(false);
       setSurface({ kind: 'none' });
       setPlaceDetail(null);
+      setFilterOpen(false);
+      stopMapPick();
       setAuthState('unauthenticated');
     }
   };
 
-  // Compute map visual insets so map keeps focal point clear of side panel / bottom sheet
-  function stopRoutePick() {
-    routePicker.current = null;
-    setRoutePicking(false);
+  function startMapPick(
+    label: string,
+    accept: (coordinate: CoordinateInput) => void,
+    cancel?: () => void,
+  ) {
+    setFilterOpen(false);
+    setDraftPin(null);
+    mapPicker.current = { accept, cancel };
+    setMapPickLabel(label);
+  }
+
+  function stopMapPick() {
+    mapPicker.current = null;
+    setMapPickLabel(null);
   }
 
   function mapPick(coordinate: CoordinateInput) {
-    const onRoutePick = routePicker.current;
-    if (onRoutePick) {
-      stopRoutePick();
-      onRoutePick(coordinate);
-    } else if (!routePicking) {
-      void handleMapPick(coordinate);
+    const picker = mapPicker.current;
+    if (picker) {
+      stopMapPick();
+      picker.accept(coordinate);
+      return;
     }
+    void handleMapPick(coordinate);
   }
 
-  const desktopRightInset = !isMobile && !routePicking && surface.kind !== 'none' ? 404 : 0;
+  function pickFilterCenter() {
+    const openFilters = () => setFilterOpen(true);
+    startMapPick('点击地图选择距离筛选中心', (coordinate) => {
+      setActiveFilters((current) => ({
+        ...current,
+        radiusMeters: current.radiusMeters ?? 5000,
+        distanceCenter: coordinate,
+      }));
+      openFilters();
+    }, openFilters);
+  }
+
+  // Keep the active map point clear of the side panel and bottom sheet.
+  const pickingOnMap = mapPickLabel !== null;
+  const desktopRightInset = !isMobile && !pickingOnMap && surface.kind !== 'none' ? 404 : 0;
   const mobileBottomInset =
     isMobile && surface.kind === 'detail' ? (mobileSnap === 'half' ? 310 : 0) : 0;
 
@@ -579,11 +608,11 @@ export function App() {
         places={places}
         selectedPlaceId={selectedPlaceId}
         basketIds={basketIds}
-        pickMode={pickMode || routePicking}
+        pickMode={pickMode || pickingOnMap}
         pickBannerText={
-          routePicking ? '点击地图选择路线位置' : relocatingPlace
+          mapPickLabel ?? (relocatingPlace
             ? `点击地图新位置，更新「${relocatingPlace.name}」坐标`
-            : '点击地图任意位置落针'
+            : '点击地图任意位置落针')
         }
         draftPin={draftPin}
         theme={theme}
@@ -591,7 +620,7 @@ export function App() {
         rightInsetPx={desktopRightInset}
         bottomInsetPx={mobileBottomInset}
         onSelectPlace={(id) => {
-          if (routePicking) {
+          if (pickingOnMap) {
             const point = places.find((place) => place.id === id);
             if (point) mapPick(point.amapCoordinate);
           } else {
@@ -607,7 +636,9 @@ export function App() {
         }}
         onMapPick={mapPick}
         onCancelPickMode={() => {
-          stopRoutePick();
+          const onCancel = mapPicker.current?.cancel;
+          stopMapPick();
+          onCancel?.();
           setPickMode(false);
           setRelocatingPlace(null);
         }}
@@ -617,7 +648,7 @@ export function App() {
       />
 
       {/* Floating top controls */}
-      {!routePicking && <FloatingControls
+      {!pickingOnMap && <FloatingControls
         isMobile={isMobile}
         searchText={searchText}
         onSearchChange={setSearchText}
@@ -652,10 +683,12 @@ export function App() {
         <FilterPopover
           isMobile={isMobile}
           filters={filterOptions}
+          collections={collections}
           value={activeFilters}
           matchedCount={places.length}
           onChange={setActiveFilters}
           onReset={() => setActiveFilters(EMPTY_FILTERS)}
+          onChooseMapCenter={pickFilterCenter}
           onClose={() => setFilterOpen(false)}
         />
       )}
@@ -750,16 +783,41 @@ export function App() {
           isMobile={isMobile}
           basket={basket}
           initialView={surface.initialView}
-          pickingOnMap={routePicking}
-          onPickOnMap={(onPicked) => {
-            setFilterOpen(false);
-            setDraftPin(null);
-            routePicker.current = onPicked;
-            setRoutePicking(true);
-          }}
+          pickingOnMap={pickingOnMap}
+          onPickOnMap={(onPicked) => startMapPick('点击地图选择路线位置', onPicked)}
           onClose={() => {
-            stopRoutePick();
+            stopMapPick();
             setSurface({ kind: 'basket' });
+          }}
+        />
+      )}
+      {surface.kind === 'library' && (
+        <LibraryPanel
+          key={surface.section}
+          section={surface.section}
+          isMobile={isMobile}
+          pickingOnMap={pickingOnMap}
+          collections={collections}
+          onCollectionsChange={(next) => {
+            setCollections(next);
+            if (activeFilters.collectionId) {
+              if (next.some((item) => item.id === activeFilters.collectionId)) {
+                void fetchPlaces();
+              } else {
+                setActiveFilters((current) => ({ ...current, collectionId: null }));
+              }
+            }
+          }}
+          onBrowseCollection={(collectionId) => {
+            setSearchText('');
+            setDebouncedSearch('');
+            setActiveFilters({ ...EMPTY_FILTERS, collectionId });
+            setSurface({ kind: 'none' });
+          }}
+          onPickOnMap={(onPicked) => startMapPick('点击地图选择常用出发点', onPicked)}
+          onClose={() => {
+            stopMapPick();
+            setSurface({ kind: 'none' });
           }}
         />
       )}
@@ -771,6 +829,15 @@ export function App() {
           onThemeChange={setTheme}
           mapConfig={mapConfig}
           onRestored={handleRestored}
+          onOpenLibrary={(section) => {
+            setSettingsOpen(false);
+            setFilterOpen(false);
+            setPickMode(false);
+            setSurface({ kind: 'library', section });
+          }}
+          onGeoJsonImported={async () => {
+            await Promise.all([fetchPlaces(), api.getPlaceFilters().then(setFilterOptions)]);
+          }}
           onLogout={handleLogout}
           onClose={() => setSettingsOpen(false)}
         />

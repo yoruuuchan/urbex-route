@@ -2433,6 +2433,27 @@
   font-size: var(--text-md);
 }
 
+.route-order-preview {
+  margin: 0;
+  padding-inline-start: 24px;
+  color: var(--ink-2);
+}
+
+.library-members {
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+.extra-categories {
+  display: grid;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.extra-categories .chip-row:empty {
+  display: none;
+}
+
 .route-options button {
   flex: 1 1 auto;
   min-height: 36px;

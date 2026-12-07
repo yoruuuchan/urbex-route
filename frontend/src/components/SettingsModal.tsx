@@ -3,7 +3,9 @@ import {
   AlertTriangle,
   CheckCircle2,
   Download,
+  FolderOpen,
   LogOut,
+  MapPin,
   Moon,
   Sun,
   Upload,
@@ -12,12 +14,15 @@ import {
 import { api, getFriendlyErrorMessage } from '../api/client';
 import type { BackupSummary, MapConfig } from '../api/types';
 import { formatTimestamp } from '../utils/format';
+import type { LibrarySection } from './LibraryPanel';
 
 interface SettingsModalProps {
   theme: 'akari' | 'yoru';
   onThemeChange: (next: 'akari' | 'yoru') => void;
   mapConfig: MapConfig | null;
   onRestored: () => Promise<void>;
+  onOpenLibrary: (section: LibrarySection) => void;
+  onGeoJsonImported: () => Promise<void>;
   onLogout: () => Promise<void>;
   onClose: () => void;
 }
@@ -27,10 +32,15 @@ export function SettingsModal({
   onThemeChange,
   mapConfig,
   onRestored,
+  onOpenLibrary,
+  onGeoJsonImported,
   onLogout,
   onClose,
 }: SettingsModalProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const geoJsonInputRef = useRef<HTMLInputElement | null>(null);
+  const [importing, setImporting] = useState(false);
+  const [importResult, setImportResult] = useState<{ message: string; error: boolean } | null>(null);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [validating, setValidating] = useState(false);
   const [validation, setValidation] = useState<BackupSummary | null>(null);
@@ -68,7 +78,7 @@ export function SettingsModal({
       const result = await api.restoreBackup(selectedFile, validation.sha256);
       await onRestored();
       setRestoreSuccess(
-        `已恢复 ${result.places} 个地点、${result.images} 张图片、${result.basketItems} 个路线清单项和 ${result.savedRoutes} 条路线`,
+        `已恢复 ${result.places} 个地点、${result.images} 张图片、${result.basketItems} 个清单项、${result.savedRoutes} 条路线、${result.collections} 个合集和 ${result.departurePoints} 个常用出发点`,
       );
       setValidation(null);
       setSelectedFile(null);
@@ -80,13 +90,39 @@ export function SettingsModal({
     }
   };
 
+  const handleGeoJsonImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setImportResult(null);
+    if (file.size > 16 * 1024 * 1024) {
+      setImportResult({ message: 'GeoJSON 文件需小于 16 MiB', error: true });
+      return;
+    }
+
+    setImporting(true);
+    try {
+      const document: unknown = JSON.parse(await file.text());
+      const result = await api.importGeoJson(document);
+      setImportResult({ message: `已导入 ${result.created} 个地点，跳过 ${result.skipped} 个重复地点`, error: false });
+      await onGeoJsonImported();
+    } catch (err) {
+      setImportResult({
+        message: err instanceof SyntaxError ? '文件内容不是有效的 JSON' : getFriendlyErrorMessage(err, 'GeoJSON 导入失败'),
+        error: true,
+      });
+    } finally {
+      setImporting(false);
+    }
+  };
+
   return (
     <div className="modal-scrim center" onClick={onClose}>
       <div className="settings-modal ya-surface" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
         <div className="settings-head">
           <div>
             <h2 className="settings-title">设置与数据安全</h2>
-            <p className="settings-sub">外观、备份恢复与地图服务状态</p>
+            <p className="settings-sub">外观、地点管理、数据和地图服务</p>
           </div>
           <button type="button" className="ya-icon-btn" onClick={onClose} aria-label="关闭设置">
             <X size={18} strokeWidth={1.75} />
@@ -117,6 +153,44 @@ export function SettingsModal({
             </div>
           </section>
 
+          <section className="settings-block">
+            <div className="settings-block-title">地点管理</div>
+            <div className="route-toolbar">
+              <button type="button" className="ya-btn ya-btn-secondary ya-btn-sm" onClick={() => onOpenLibrary('collections')}>
+                <FolderOpen size={14} strokeWidth={1.85} /> 地点合集
+              </button>
+              <button type="button" className="ya-btn ya-btn-secondary ya-btn-sm" onClick={() => onOpenLibrary('departures')}>
+                <MapPin size={14} strokeWidth={1.85} /> 常用出发点
+              </button>
+            </div>
+          </section>
+
+          <section className="settings-block">
+            <div className="settings-block-title">GeoJSON 地点数据</div>
+            <div className="backup-well ya-sunken">
+              <div className="backup-row">
+                <div>
+                  <div className="backup-row-title">地点导入与导出</div>
+                  <div className="backup-row-sub">WGS84 点位及属性。导入会跳过重复地点。</div>
+                </div>
+              </div>
+              <div className="route-toolbar">
+                <a href={api.exportGeoJsonUrl()} download="urbex-places.geojson" className="ya-btn ya-btn-secondary ya-btn-sm">
+                  <Download size={14} strokeWidth={1.85} /> 导出 GeoJSON
+                </a>
+                <button type="button" className="ya-btn ya-btn-secondary ya-btn-sm"
+                  disabled={importing || restoring} onClick={() => geoJsonInputRef.current?.click()}>
+                  <Upload size={14} strokeWidth={1.85} /> {importing ? '导入中…' : '导入 GeoJSON'}
+                </button>
+                <input ref={geoJsonInputRef} type="file" accept=".geojson,.json,application/geo+json,application/json"
+                  aria-label="选择 GeoJSON 文件" hidden onChange={handleGeoJsonImport} />
+              </div>
+              {importResult && (
+                <div role="status" className={`backup-feedback ${importResult.error ? 'error' : 'ok'}`}>{importResult.message}</div>
+              )}
+            </div>
+          </section>
+
           {/* Backup & Restore */}
           <section className="settings-block">
             <div className="settings-block-title">完整备份与恢复</div>
@@ -125,7 +199,7 @@ export function SettingsModal({
                 <div>
                   <div className="backup-row-title">导出数据快照</div>
                   <div className="backup-row-sub">
-                    打包全部地点、图片、路线清单及软删除记录为 ZIP
+                    打包地点、图片、路线、合集、常用出发点和软删除记录为 ZIP
                   </div>
                 </div>
                 <a
@@ -189,6 +263,8 @@ export function SettingsModal({
                     <span>图片 {validation.images}</span>
                     <span>路线清单 {validation.basketItems}</span>
                     <span>已保存路线 {validation.savedRoutes}</span>
+                    <span>地点合集 {validation.collections}</span>
+                    <span>常用出发点 {validation.departurePoints}</span>
                   </div>
                   <div className="backup-meta ya-mono">
                     备份时间：{formatTimestamp(validation.createdAt)}
@@ -201,7 +277,7 @@ export function SettingsModal({
                       checked={confirmOverwrite}
                       onChange={(e) => setConfirmOverwrite(e.target.checked)}
                     />
-                    <span>我确认用这份备份整体覆盖当前资料库，包括地点、图片、路线清单和已保存路线</span>
+                    <span>我确认用这份备份整体覆盖当前资料库，包括地点、图片、路线、合集和常用出发点</span>
                   </label>
                   <div className="backup-preview-actions">
                     <button
@@ -218,7 +294,7 @@ export function SettingsModal({
                     <button
                       type="button"
                       className="ya-btn ya-btn-danger ya-btn-sm"
-                      disabled={!confirmOverwrite || restoring}
+                      disabled={!confirmOverwrite || restoring || importing}
                       onClick={handleRestore}
                     >
                       {restoring ? '恢复中…' : '确认覆盖恢复'}

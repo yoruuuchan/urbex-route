@@ -15,6 +15,7 @@ import {
   MoreHorizontal,
   Pencil,
   Plus,
+  Share2,
   ShieldAlert,
   ShieldCheck,
   ShieldQuestion,
@@ -40,6 +41,7 @@ import {
   getAccessBadgeTone,
   getStatusBadgeTone,
 } from '../utils/format';
+import { sharePlace } from '../utils/sharing';
 
 export type MobileSheetSnap = 'half' | 'expanded';
 
@@ -238,6 +240,11 @@ export function PlaceDetailPanel({
 
   const fullBody = place ? (
     <>
+      {place.additionalCategories.length > 0 && (
+        <div className="chip-row" aria-label="补充分类">
+          {place.additionalCategories.map((item) => <span key={item} className="detail-tag ya-sunken">{item}</span>)}
+        </div>
+      )}
       {/* Visited nudge prompt (PRD §11) */}
       {visitedPrompt && (
         <div className="detail-nudge ya-sunken">
@@ -662,6 +669,11 @@ export function PlaceDetailPanel({
           </div>
         )}
       </div>
+      <button type="button" className="ya-btn ya-btn-ghost ya-btn-sm" aria-label="分享地点" onClick={() => {
+        void sharePlace(place).then((result) => { if (result) onCopySuccess(result); });
+      }}>
+        <Share2 size={14} strokeWidth={1.75} /> 分享
+      </button>
     </div>
   ) : null;
 

@@ -36,6 +36,11 @@ export type RoutePlan = components['schemas']['RoutePlan'];
 export type RouteWrite = components['schemas']['RouteWrite'];
 export type RouteDetail = components['schemas']['RouteDetail'];
 export type SavedRoute = components['schemas']['SavedRoute'];
+export type PlaceCollection = components['schemas']['PlaceCollection'];
+export type CollectionDraft = components['schemas']['CollectionDraft'];
+export type DeparturePoint = components['schemas']['DeparturePoint'];
+export type DepartureDraft = components['schemas']['DepartureDraft'];
+export type GeoJsonImportResult = components['schemas']['GeoJsonImportResult'];
 
 export type PlaceCreatePayload = components['schemas']['PlaceCreate'];
 export type PlacePatchPayload = components['schemas']['PlacePatch'];
@@ -46,6 +51,12 @@ export interface PlaceQueryParams {
   category?: string[];
   tag?: string[];
   accessStatus?: AccessStatus[];
+  city?: string[];
+  district?: string[];
+  collectionId?: string | null;
+  updatedWithinDays?: number | null;
+  radiusMeters?: number | null;
+  distanceCenter?: CoordinateInput | null;
 }
 
 export const PLACE_STATUS_LABELS: Record<PlaceStatus, string> = {

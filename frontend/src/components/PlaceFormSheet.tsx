@@ -101,6 +101,8 @@ export function PlaceFormSheet({
   const [adcode, setAdcode] = useState<string | null>(editingPlace?.adcode ?? null);
   const [category, setCategory] = useState(editingPlace?.category ?? '');
   const [customCategoryMode, setCustomCategoryMode] = useState(false);
+  const [additionalCategories, setAdditionalCategories] = useState(editingPlace?.additionalCategories ?? []);
+  const [categoryInput, setCategoryInput] = useState('');
   const [tags, setTags] = useState<string[]>(editingPlace?.tags ?? []);
   const [tagInput, setTagInput] = useState('');
   const [status, setStatus] = useState<PlaceStatus>(editingPlace?.status ?? 'want_to_go');
@@ -411,6 +413,7 @@ export function PlaceFormSheet({
 
     setSaving(true);
     setFormError(null);
+    const chosenCategories = additionalCategories.filter((item) => item !== category.trim());
 
     try {
       if (mode === 'create') {
@@ -424,6 +427,7 @@ export function PlaceFormSheet({
           district: district || null,
           adcode: adcode || null,
           category: category.trim() || null,
+          additionalCategories: chosenCategories,
           tags,
           status,
           accessStatus,
@@ -484,6 +488,7 @@ export function PlaceFormSheet({
         if (adcode !== editingPlace.adcode) patch.adcode = adcode;
         const nextCat = category.trim() || null;
         if (nextCat !== editingPlace.category) patch.category = nextCat;
+        patch.additionalCategories = chosenCategories;
         patch.tags = tags;
         if (status !== editingPlace.status) patch.status = status;
         if (accessStatus !== editingPlace.accessStatus) patch.accessStatus = accessStatus;
@@ -509,6 +514,17 @@ export function PlaceFormSheet({
   const mergedCategories = Array.from(
     new Set([...DEFAULT_CATEGORIES, ...availableCategories]),
   );
+  const canAddCategory =
+    Boolean(categoryInput.trim()) &&
+    categoryInput.trim() !== category.trim() &&
+    !additionalCategories.includes(categoryInput.trim()) &&
+    additionalCategories.length < 16;
+
+  function addCategory() {
+    if (!canAddCategory) return;
+    setAdditionalCategories((current) => [...current, categoryInput.trim()]);
+    setCategoryInput('');
+  }
 
   // On mobile, minimize sheet while actively picking a pin on the map
   if (isMobile && pickMode) {
@@ -843,9 +859,40 @@ export function PlaceFormSheet({
               </div>
             )}
 
-            <div className="form-label" style={{ marginTop: 14 }}>
-              标签
+            <div className="tag-editor extra-categories">
+              <label className="form-label" htmlFor="place-extra-category">补充分类</label>
+              <div className="chip-row">
+                {additionalCategories.map((item) => (
+                  <span key={item} className="detail-tag ya-sunken">
+                    {item}
+                    <button type="button" className="detail-tag-x" aria-label={`移除分类 ${item}`}
+                      onClick={() => setAdditionalCategories((current) => current.filter((entry) => entry !== item))}>
+                      <X size={11} strokeWidth={2.2} />
+                    </button>
+                  </span>
+                ))}
+              </div>
+              <div className="tag-input-row">
+                <input
+                  id="place-extra-category" className="ya-input" type="text" list="place-categories"
+                  value={categoryInput} placeholder="选择已有类型或输入新类型" maxLength={64}
+                  onChange={(e) => setCategoryInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                      e.preventDefault();
+                      addCategory();
+                    }
+                  }}
+                />
+                <datalist id="place-categories">
+                  {mergedCategories.filter((item) => item !== category && !additionalCategories.includes(item))
+                    .map((item) => <option key={item} value={item} />)}
+                </datalist>
+                <button type="button" className="ya-btn ya-btn-secondary" disabled={!canAddCategory} onClick={addCategory}>添加分类</button>
+              </div>
             </div>
+
+            <div className="form-label" style={{ marginTop: 14 }}>标签</div>
             <div className="tag-editor">
               {tags.length > 0 && (
                 <div className="chip-row" style={{ marginBottom: 8 }}>

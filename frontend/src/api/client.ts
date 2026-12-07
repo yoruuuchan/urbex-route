@@ -2,13 +2,18 @@ import type {
   BackupSummary,
   Basket,
   CoordinateInput,
+  CollectionDraft,
+  DepartureDraft,
+  DeparturePoint,
   ErrorCode,
   ErrorField,
   ErrorResponse,
+  GeoJsonImportResult,
   LinkExtractResult,
   MapConfig,
   NearbyPlaces,
   PlaceCreatePayload,
+  PlaceCollection,
   PlaceDetail,
   PlaceFilters,
   PlaceImage,
@@ -216,6 +221,18 @@ export const api = {
     query.category?.forEach((v) => entries.push(['category', v]));
     query.tag?.forEach((v) => entries.push(['tag', v]));
     query.accessStatus?.forEach((v) => entries.push(['accessStatus', v]));
+    query.city?.forEach((v) => entries.push(['city', v]));
+    query.district?.forEach((v) => entries.push(['district', v]));
+    if (query.collectionId) entries.push(['collectionId', query.collectionId]);
+    if (query.updatedWithinDays) entries.push(['updatedWithinDays', String(query.updatedWithinDays)]);
+    if (query.radiusMeters && query.distanceCenter) {
+      entries.push(
+        ['radiusMeters', String(query.radiusMeters)],
+        ['centerLng', String(query.distanceCenter.lng)],
+        ['centerLat', String(query.distanceCenter.lat)],
+        ['centerCoordinateSystem', query.distanceCenter.coordinateSystem],
+      );
+    }
     return request<PlaceList>(`/api/v1/places${toQueryString(entries)}`, { signal });
   },
 
@@ -307,6 +324,32 @@ export const api = {
     request<Basket>(`/api/v1/basket/${placeId}`, {
       method: 'DELETE',
     }),
+
+  listCollections: (signal?: AbortSignal) => request<PlaceCollection[]>('/api/v1/collections', { signal }),
+
+  saveCollection: (body: CollectionDraft, id?: string) =>
+    request<PlaceCollection>(id ? `/api/v1/collections/${id}` : '/api/v1/collections', {
+      method: id ? 'PUT' : 'POST', body,
+    }),
+
+  deleteCollection: (id: string) =>
+    request<void>(`/api/v1/collections/${id}`, { method: 'DELETE' }),
+
+  listDeparturePoints: (signal?: AbortSignal) =>
+    request<DeparturePoint[]>('/api/v1/departure-points', { signal }),
+
+  saveDeparturePoint: (body: DepartureDraft, id?: string) =>
+    request<DeparturePoint>(id ? `/api/v1/departure-points/${id}` : '/api/v1/departure-points', {
+      method: id ? 'PUT' : 'POST', body,
+    }),
+
+  deleteDeparturePoint: (id: string) =>
+    request<void>(`/api/v1/departure-points/${id}`, { method: 'DELETE' }),
+
+  exportGeoJsonUrl: () => '/api/v1/geojson',
+
+  importGeoJson: (body: unknown) =>
+    request<GeoJsonImportResult>('/api/v1/geojson', { method: 'POST', body }),
 
   // Routes
   listSavedRoutes: (signal?: AbortSignal) => request<SavedRoute[]>('/api/v1/routes', { signal }),
