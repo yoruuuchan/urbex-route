@@ -1,4 +1,4 @@
-import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import type { AmapSdk, CoordinateInput, PlaceSummary } from '../../api/types';
 import type { MapCameraHandle, MapCanvasCommonProps } from './FallbackCanvasMap';
 import { buildMarkerSvgHtml, getMarkerVisual } from './markerStyle';
@@ -117,7 +117,7 @@ export const AmapView = forwardRef<MapCameraHandle, AmapViewProps>(function Amap
   ref,
 ) {
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const mapRef = useRef<any>(null);
+  const [map, setMap] = useState<any>(null);
   const clusterRef = useRef<any>(null);
   const selectedMarkerRef = useRef<any>(null);
   const draftMarkerRef = useRef<any>(null);
@@ -134,7 +134,6 @@ export const AmapView = forwardRef<MapCameraHandle, AmapViewProps>(function Amap
 
   useImperativeHandle(ref, () => ({
     flyTo: (lng: number, lat: number, zoom?: number) => {
-      const map = mapRef.current;
       if (!map) return;
       const targetZoom = zoom ?? Math.max(map.getZoom(), 14.2);
       map.setZoomAndCenter(targetZoom, [lng, lat], true);
@@ -146,13 +145,12 @@ export const AmapView = forwardRef<MapCameraHandle, AmapViewProps>(function Amap
       }
     },
     zoomIn: () => {
-      mapRef.current?.zoomIn();
+      map?.zoomIn();
     },
     zoomOut: () => {
-      mapRef.current?.zoomOut();
+      map?.zoomOut();
     },
     fitPlaces: (list: PlaceSummary[]) => {
-      const map = mapRef.current;
       const AMap = window.AMap;
       if (!map || !AMap || list.length === 0) return;
       if (list.length === 1) {
@@ -169,7 +167,6 @@ export const AmapView = forwardRef<MapCameraHandle, AmapViewProps>(function Amap
       map.setBounds(bounds, false, [90, 90, 90, 90]);
     },
     setUserDot: (lng: number, lat: number) => {
-      const map = mapRef.current;
       const AMap = window.AMap;
       if (!map || !AMap) return;
       if (userMarkerRef.current) {
@@ -191,6 +188,7 @@ export const AmapView = forwardRef<MapCameraHandle, AmapViewProps>(function Amap
   // Initialize Amap instance
   useEffect(() => {
     let cancelled = false;
+    let instance: any;
     let pressTimer: number | null = null;
     let pressMoved = false;
 
@@ -204,7 +202,8 @@ export const AmapView = forwardRef<MapCameraHandle, AmapViewProps>(function Amap
           mapStyle: theme === 'yoru' ? 'amap://styles/darkblue' : 'amap://styles/whitesmoke',
           showBuildingBlock: false,
         });
-        mapRef.current = map;
+        instance = map;
+        setMap(map);
 
         const updateScale = () => {
           callbacksRef.current.onScaleChange?.(computeScaleFromMap(map));
@@ -275,27 +274,30 @@ export const AmapView = forwardRef<MapCameraHandle, AmapViewProps>(function Amap
       if (pressTimer !== null) window.clearTimeout(pressTimer);
       clusterRef.current?.setMap(null);
       clusterRef.current = null;
-      if (mapRef.current) {
-        mapRef.current.destroy();
-        mapRef.current = null;
+      selectedMarkerRef.current = null;
+      draftMarkerRef.current = null;
+      userMarkerRef.current = null;
+      satelliteLayerRef.current = null;
+      hasFittedRef.current = false;
+      if (instance) {
+        instance.destroy();
+        setMap(null);
       }
     };
   }, [sdk, onSdkError]);
 
   // Sync map style with akari / yoru theme
   useEffect(() => {
-    const map = mapRef.current;
     if (!map) return;
     try {
       map.setMapStyle(theme === 'yoru' ? 'amap://styles/darkblue' : 'amap://styles/whitesmoke');
     } catch {
       // ignore if map is still booting
     }
-  }, [theme]);
+  }, [map, theme]);
 
   // Toggle optional satellite overlay when available
   useEffect(() => {
-    const map = mapRef.current;
     const AMap = window.AMap;
     if (!map || !AMap) return;
     if (mapLayerMode === 'satellite') {
@@ -308,11 +310,10 @@ export const AmapView = forwardRef<MapCameraHandle, AmapViewProps>(function Amap
     } else if (satelliteLayerRef.current) {
       map.remove(satelliteLayerRef.current);
     }
-  }, [mapLayerMode]);
+  }, [map, mapLayerMode]);
 
   // Sync markers and AMap.MarkerCluster
   useEffect(() => {
-    const map = mapRef.current;
     const AMap = window.AMap;
     if (!map || !AMap) return;
 
@@ -416,11 +417,10 @@ export const AmapView = forwardRef<MapCameraHandle, AmapViewProps>(function Amap
         map.setBounds(bounds, false, [90, 90, 90, 90]);
       }
     }
-  }, [places, selectedPlaceId, basketIds]);
+  }, [map, places, selectedPlaceId, basketIds]);
 
   // Sync draggable draft pin
   useEffect(() => {
-    const map = mapRef.current;
     const AMap = window.AMap;
     if (!map || !AMap) return;
 
@@ -460,7 +460,7 @@ export const AmapView = forwardRef<MapCameraHandle, AmapViewProps>(function Amap
       });
       map.add(draftMarkerRef.current);
     }
-  }, [draftPin]);
+  }, [map, draftPin]);
 
   return (
     <div
