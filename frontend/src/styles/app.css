@@ -141,6 +141,11 @@
   z-index: 1;
 }
 
+.app-shell:has(> .map-stage[data-map-layer='satellite']) :is(.top-controls, .map-controls) {
+  --glass-bg: var(--glass-panel-bg);
+  --glass-bg-strong: var(--glass-panel-bg);
+}
+
 .map-surface {
   position: absolute;
   inset: 0;

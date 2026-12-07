@@ -549,15 +549,17 @@ export function App() {
   const handleLogout = async () => {
     try {
       await api.logout();
-    } finally {
-      setSettingsOpen(false);
-      setSurface({ kind: 'none' });
-      setPlaceDetail(null);
-      setRouteOverlay(null);
-      setFilterOpen(false);
-      stopMapPick();
-      setAuthState('unauthenticated');
+    } catch (error) {
+      pushToast(`退出失败，${getFriendlyErrorMessage(error, '请重试')}`, { tone: 'error' });
+      return;
     }
+    setSettingsOpen(false);
+    setSurface({ kind: 'none' });
+    setPlaceDetail(null);
+    setRouteOverlay(null);
+    setFilterOpen(false);
+    stopMapPick();
+    setAuthState('unauthenticated');
   };
 
   function startMapPick(

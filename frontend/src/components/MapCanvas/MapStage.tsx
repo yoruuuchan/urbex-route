@@ -115,7 +115,7 @@ export const MapStage = forwardRef<MapCameraHandle, MapStageProps>(function MapS
 
 
   return (
-    <div className="map-stage">
+    <div className="map-stage" data-map-layer={useLiveAmap ? layerMode : 'vector'}>
       {useLiveAmap && mapConfig?.sdk ? (
         <AmapView
           ref={cameraRef}

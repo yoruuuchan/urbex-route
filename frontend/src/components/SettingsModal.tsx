@@ -12,7 +12,7 @@ import {
   Upload,
   X,
 } from 'lucide-react';
-import { api, getFriendlyErrorMessage } from '../api/client';
+import { ApiClientError, api, getFriendlyErrorMessage } from '../api/client';
 import type { BackupSummary, MapConfig } from '../api/types';
 import { formatTimestamp } from '../utils/format';
 import { LiquidSegmented } from './LiquidSegmented';
@@ -42,7 +42,8 @@ export function SettingsModal({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const geoJsonInputRef = useRef<HTMLInputElement | null>(null);
   const [importing, setImporting] = useState(false);
-  const [importResult, setImportResult] = useState<{ message: string; error: boolean } | null>(null);
+  const [exporting, setExporting] = useState(false);
+  const [geoJsonFeedback, setGeoJsonFeedback] = useState<{ message: string; error: boolean } | null>(null);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [validating, setValidating] = useState(false);
   const [validation, setValidation] = useState<BackupSummary | null>(null);
@@ -92,13 +93,34 @@ export function SettingsModal({
     }
   };
 
+  const handleGeoJsonExport = async () => {
+    setExporting(true);
+    setGeoJsonFeedback(null);
+    try {
+      const blob = await api.exportGeoJson();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'urbex-places.geojson';
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (err) {
+      const message = err instanceof ApiClientError && err.status === 413
+        ? '地点资料超过 GeoJSON 导出上限，可导出完整 ZIP'
+        : getFriendlyErrorMessage(err, 'GeoJSON 导出失败');
+      setGeoJsonFeedback({ message, error: true });
+    } finally {
+      setExporting(false);
+    }
+  };
+
   const handleGeoJsonImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
-    setImportResult(null);
+    setGeoJsonFeedback(null);
     if (file.size > 16 * 1024 * 1024) {
-      setImportResult({ message: 'GeoJSON 文件需小于 16 MiB', error: true });
+      setGeoJsonFeedback({ message: 'GeoJSON 文件上限为 16 MiB', error: true });
       return;
     }
 
@@ -106,10 +128,10 @@ export function SettingsModal({
     try {
       const document: unknown = JSON.parse(await file.text());
       const result = await api.importGeoJson(document);
-      setImportResult({ message: `已导入 ${result.created} 个地点，跳过 ${result.skipped} 个重复地点`, error: false });
+      setGeoJsonFeedback({ message: `已导入 ${result.created} 个地点，跳过 ${result.skipped} 个重复地点`, error: false });
       await onGeoJsonImported();
     } catch (err) {
-      setImportResult({
+      setGeoJsonFeedback({
         message: err instanceof SyntaxError ? '文件内容不是有效的 JSON' : getFriendlyErrorMessage(err, 'GeoJSON 导入失败'),
         error: true,
       });
@@ -208,18 +230,19 @@ export function SettingsModal({
                 </div>
               </div>
               <div className="route-toolbar">
-                <a href={api.exportGeoJsonUrl()} download="urbex-places.geojson" className="ya-btn ya-btn-secondary ya-btn-sm">
-                  <Download size={14} strokeWidth={1.85} /> 导出 GeoJSON
-                </a>
                 <button type="button" className="ya-btn ya-btn-secondary ya-btn-sm"
-                  disabled={importing || restoring} onClick={() => geoJsonInputRef.current?.click()}>
+                  disabled={exporting || importing || restoring} onClick={() => void handleGeoJsonExport()}>
+                  <Download size={14} strokeWidth={1.85} /> {exporting ? '导出中…' : '导出 GeoJSON'}
+                </button>
+                <button type="button" className="ya-btn ya-btn-secondary ya-btn-sm"
+                  disabled={importing || exporting || restoring} onClick={() => geoJsonInputRef.current?.click()}>
                   <Upload size={14} strokeWidth={1.85} /> {importing ? '导入中…' : '导入 GeoJSON'}
                 </button>
                 <input ref={geoJsonInputRef} type="file" accept=".geojson,.json,application/geo+json,application/json"
                   aria-label="选择 GeoJSON 文件" hidden onChange={handleGeoJsonImport} />
               </div>
-              {importResult && (
-                <div role="status" className={`backup-feedback ${importResult.error ? 'error' : 'ok'}`}>{importResult.message}</div>
+              {geoJsonFeedback && (
+                <div role="status" className={`backup-feedback ${geoJsonFeedback.error ? 'error' : 'ok'}`}>{geoJsonFeedback.message}</div>
               )}
             </div>
           </section>

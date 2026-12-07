@@ -346,7 +346,7 @@ export const api = {
   deleteDeparturePoint: (id: string) =>
     request<void>(`/api/v1/departure-points/${id}`, { method: 'DELETE' }),
 
-  exportGeoJsonUrl: () => '/api/v1/geojson',
+  exportGeoJson: () => request<Blob>('/api/v1/geojson'),
 
   importGeoJson: (body: unknown) =>
     request<GeoJsonImportResult>('/api/v1/geojson', { method: 'POST', body }),
