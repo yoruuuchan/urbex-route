@@ -833,7 +833,7 @@
   width: clamp(140px, calc(100% - 470px), 280px);
 }
 
-/* Translucent inset search field inside crystal liquid glass pill */
+/* Crystal-clear translucent search field inside refracting glass capsule */
 .search-inset {
   display: flex;
   align-items: center;
@@ -841,18 +841,18 @@
   height: 36px;
   padding: 0 12px;
   border-radius: var(--radius-pill);
-  background: rgba(255, 255, 255, 0.24);
+  background: rgba(255, 255, 255, 0.06);
   box-shadow:
-    inset 0 1.5px 4px rgba(14, 21, 37, 0.08),
+    inset 0 1px 3px rgba(14, 21, 37, 0.08),
     inset 0 -1px 0 rgba(255, 255, 255, 0.72);
   transition: box-shadow var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out);
 }
 
 [data-theme="yoru"] .search-inset {
-  background: rgba(8, 13, 27, 0.34);
+  background: rgba(8, 13, 27, 0.16);
   box-shadow:
     inset 0 1.5px 5px rgba(0, 0, 0, 0.34),
-    inset 0 -1px 0 rgba(255, 255, 255, 0.14);
+    inset 0 -1px 0 rgba(255, 255, 255, 0.16);
 }
 
 .top-controls.mobile .search-inset {
@@ -860,14 +860,14 @@
 }
 
 .search-inset.focused {
-  background: rgba(255, 255, 255, 0.44);
+  background: rgba(255, 255, 255, 0.28);
   box-shadow:
-    inset 0 1.5px 4px rgba(14, 21, 37, 0.08),
+    inset 0 1px 3px rgba(14, 21, 37, 0.08),
     var(--shadow-focus);
 }
 
 [data-theme="yoru"] .search-inset.focused {
-  background: rgba(12, 18, 36, 0.56);
+  background: rgba(12, 18, 36, 0.42);
 }
 
 .search-ico {
@@ -882,11 +882,14 @@
   outline: none;
   background: transparent;
   font-size: var(--text-base);
+  font-weight: var(--weight-medium);
   color: var(--ink-1);
+  text-shadow: var(--lg-text-halo);
 }
 
 .search-input::placeholder {
-  color: var(--ink-3);
+  color: var(--ink-2);
+  opacity: 0.76;
 }
 
 .search-clear {
@@ -1003,8 +1006,9 @@
   align-items: center;
   gap: 7px;
   font-size: var(--text-base);
-  font-weight: var(--weight-medium);
+  font-weight: var(--weight-semibold);
   color: var(--ink-1);
+  text-shadow: var(--lg-text-halo);
   cursor: pointer;
   background:
     radial-gradient(
@@ -1081,8 +1085,9 @@
   align-items: center;
   gap: 6px;
   font-size: var(--text-sm);
-  font-weight: var(--weight-medium);
+  font-weight: var(--weight-semibold);
   color: var(--ink-1);
+  text-shadow: var(--lg-text-halo);
   cursor: pointer;
   background:
     radial-gradient(
@@ -2690,8 +2695,8 @@
     ),
     var(--lg-lens-thumb);
   box-shadow: var(--lg-lens-shadow);
-  -webkit-backdrop-filter: blur(10px) saturate(210%) brightness(1.05);
-  backdrop-filter: blur(10px) saturate(210%) brightness(1.05);
+  -webkit-backdrop-filter: blur(1.5px) saturate(185%) brightness(1.04);
+  backdrop-filter: blur(1.5px) saturate(185%) brightness(1.04);
   opacity: 0;
 }
 
