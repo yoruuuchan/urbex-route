@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import NumberFlow from '@number-flow/react';
 import { Crosshair, MapPin, RotateCcw, X } from 'lucide-react';
 import {
   ACCESS_STATUS_LABELS,
@@ -124,7 +125,9 @@ export function FilterPopover({
       <div className="filter-header">
         <div>
           <h3 className="filter-title">筛选收藏</h3>
-          <p className="filter-sub">同组条件取并集，跨组条件取交集 · 命中 {matchedCount} 个</p>
+          <p className="filter-sub">
+            同组条件取并集，跨组条件取交集 · 命中 <NumberFlow value={matchedCount} className="ya-mono" /> 个
+          </p>
         </div>
         <div className="filter-head-actions">
           {totalSelected > 0 && (
@@ -383,7 +386,7 @@ export function FilterPopover({
             style={{ width: '100%' }}
             onClick={onClose}
           >
-            查看 {matchedCount} 个结果
+            查看 <NumberFlow value={matchedCount} className="ya-mono" /> 个结果
           </button>
         </div>
       )}

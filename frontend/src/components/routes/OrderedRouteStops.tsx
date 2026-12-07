@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { motion } from 'motion/react';
 import { AlertTriangle, GripVertical, Pencil, X } from 'lucide-react';
 import type { RouteLocation } from '../../api/types';
 
@@ -9,6 +10,13 @@ interface Props {
   onRemove: (index: number) => void;
   onFocusCoordinate?: (lng: number, lat: number) => void;
 }
+
+const FLIP_SPRING = {
+  type: 'spring' as const,
+  stiffness: 520,
+  damping: 36,
+  mass: 0.72,
+};
 
 export function OrderedRouteStops({
   places,
@@ -49,9 +57,17 @@ export function OrderedRouteStops({
     >
       {places.map((place, index) => {
         const deleted = !place.amapCoordinate;
+        const isDragging = draggingIndex === index;
         return (
-          <li
-            className={`basket-item route-stop ${draggingIndex === index ? 'dragging' : ''} ${deleted ? 'deleted' : ''}`}
+          <motion.li
+            layout="position"
+            animate={
+              isDragging
+                ? { scale: 1.03, y: -2, zIndex: 12 }
+                : { scale: 1, y: 0, zIndex: 1 }
+            }
+            transition={{ layout: FLIP_SPRING, scale: FLIP_SPRING, y: FLIP_SPRING }}
+            className={`basket-item route-stop ${isDragging ? 'dragging' : ''} ${deleted ? 'deleted' : ''}`}
             data-route-index={index}
             key={place.endpoint.kind === 'place' ? place.endpoint.placeId : `${place.name}-${index}`}
           >
@@ -123,7 +139,7 @@ export function OrderedRouteStops({
                 <X size={14} strokeWidth={1.75} />
               </button>
             </div>
-          </li>
+          </motion.li>
         );
       })}
     </ol>

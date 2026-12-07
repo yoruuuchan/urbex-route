@@ -1066,6 +1066,21 @@
   font-weight: var(--weight-regular);
 }
 
+.pill-inline-metric {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.basket-flow-num {
+  font-weight: var(--weight-semibold);
+  color: var(--ink-1);
+}
+
+.lg-pulse {
+  box-shadow: var(--lg-rim-shadow-hover), 0 0 0 2px rgba(79, 108, 232, 0.35);
+}
+
 .mobile-sub-row {
   position: relative;
   z-index: 1;
@@ -1907,13 +1922,22 @@
   right: 0;
   bottom: 0;
   background: var(--bg-surface);
-  border-radius: 24px 24px 0 0;
+  border-radius: 26px 26px 0 0;
   box-shadow: 0 -14px 40px rgba(20, 28, 51, 0.2);
   z-index: 34;
   display: flex;
   flex-direction: column;
-  transition: height var(--dur-base) var(--ease-out);
+  will-change: transform;
+  transition:
+    transform 360ms cubic-bezier(0.26, 1.18, 0.34, 1),
+    height 340ms cubic-bezier(0.26, 1.12, 0.34, 1),
+    border-radius 280ms var(--ease-out);
   animation: ya-slide-up var(--dur-base) var(--ease-out);
+}
+
+.mobile-detail-sheet.dragging {
+  transition: none;
+  user-select: none;
 }
 
 .mobile-detail-sheet.half {
@@ -1922,23 +1946,37 @@
 
 .mobile-detail-sheet.expanded {
   height: 88dvh;
+  border-radius: 18px 18px 0 0;
 }
 
 .sheet-drag-zone {
-  padding: 10px 0 6px;
+  padding: 12px 0 8px;
   display: grid;
   place-items: center;
-  cursor: ns-resize;
+  cursor: grab;
+  touch-action: none;
   flex-shrink: 0;
 }
 
+.sheet-drag-zone:active {
+  cursor: grabbing;
+}
+
 .sheet-handle {
-  width: 36px;
+  width: 38px;
   height: 4px;
   border-radius: var(--radius-pill);
   background: var(--ink-4);
   opacity: 0.55;
   margin: 0 auto 8px;
+  transition: width 220ms var(--ease-spring), background 180ms ease, opacity 180ms ease;
+}
+
+.mobile-detail-sheet.dragging .sheet-handle,
+.sheet-drag-zone:active .sheet-handle {
+  width: 50px;
+  background: var(--primary-500);
+  opacity: 0.9;
 }
 
 .sheet-drag-zone .sheet-handle {
@@ -2671,6 +2709,13 @@
   padding: 4px;
   border-radius: var(--radius-md);
   gap: 4px;
+  touch-action: pan-y;
+  user-select: none;
+  cursor: grab;
+}
+
+.ya-segmented.is-dragging {
+  cursor: grabbing;
 }
 
 .ya-segmented.surface-nested {
@@ -2698,17 +2743,45 @@
   -webkit-backdrop-filter: blur(1.5px) saturate(185%) brightness(1.04);
   backdrop-filter: blur(1.5px) saturate(185%) brightness(1.04);
   opacity: 0;
+  will-change: transform, width;
 }
 
 .ya-seg-thumb.ready {
   opacity: 1;
   transition:
-    transform 340ms cubic-bezier(0.3, 1.32, 0.38, 1),
-    width 340ms cubic-bezier(0.3, 1.32, 0.38, 1),
+    transform 360ms cubic-bezier(0.28, 1.32, 0.36, 1),
+    width 360ms cubic-bezier(0.28, 1.32, 0.36, 1),
     box-shadow 220ms var(--ease-out),
     filter 220ms var(--ease-out),
     top 220ms var(--ease-spring),
     bottom 220ms var(--ease-spring);
+}
+
+/* Instant 1:1 lens tracking while actively dragging (disables transition lag) */
+.ya-seg-thumb.dragging {
+  transition: box-shadow 140ms ease, filter 140ms ease;
+  top: 1px;
+  bottom: 1px;
+  filter: brightness(1.1) saturate(1.22);
+  box-shadow:
+    inset 0 2px 2px rgba(255, 255, 255, 1),
+    inset 0 -2px 3px rgba(79, 108, 232, 0.32),
+    0 12px 28px -4px rgba(14, 21, 37, 0.28),
+    0 0 0 1px rgba(255, 255, 255, 0.8);
+}
+
+[data-theme="yoru"] .ya-seg-thumb.dragging {
+  box-shadow:
+    inset 0 2px 2px rgba(255, 255, 255, 0.56),
+    inset 0 -2px 3px rgba(122, 149, 250, 0.42),
+    0 14px 32px -4px rgba(0, 0, 0, 0.72),
+    0 0 0 1px rgba(200, 218, 255, 0.42);
+}
+
+.ya-seg-thumb.pressing:not(.dragging) {
+  top: 2px;
+  bottom: 2px;
+  filter: brightness(1.06);
 }
 
 /* Mid-flight liquid glass droplet swell while sliding between options */
@@ -2937,14 +3010,17 @@
 }
 
 .route-stop {
+  position: relative;
   transition: background var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
 }
 
 .route-stop.dragging {
-  background: var(--bg-elevated);
-  box-shadow: var(--shadow-raised), 0 0 0 1.5px var(--primary-500);
-  position: relative;
-  z-index: 2;
+  background: var(--lg-btn-glass);
+  -webkit-backdrop-filter: blur(2px) saturate(180%);
+  backdrop-filter: blur(2px) saturate(180%);
+  box-shadow:
+    var(--lg-rim-shadow-hover),
+    0 0 0 1.5px var(--primary-500);
 }
 
 .route-stop.deleted {
@@ -4178,7 +4254,9 @@
   font-size: var(--text-sm);
   font-weight: var(--weight-medium);
   color: var(--ink-1);
-  animation: ya-slide-up var(--dur-base) var(--ease-out);
+  background: var(--lg-surface), var(--glass-panel-bg);
+  -webkit-backdrop-filter: blur(14px) saturate(200%);
+  backdrop-filter: blur(14px) saturate(200%);
   max-width: calc(100vw - 32px);
 }
 

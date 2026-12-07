@@ -16,9 +16,22 @@ interface LiquidSegmentedProps<T extends string> {
   disabled?: boolean;
 }
 
+interface SlotRect {
+  left: number;
+  width: number;
+}
+
+/** Authentic iOS rubber-band dampening when dragging past track bounds. */
+function rubberBand(overshoot: number, limit = 16): number {
+  const abs = Math.abs(overshoot);
+  return Math.sign(overshoot) * ((abs * limit) / (abs + limit));
+}
+
 /**
- * Tactile segmented control with a physically sliding translucent glass lens thumb.
- * Glides with spring overshoot and subtly swells mid-flight like a liquid droplet.
+ * Apple Liquid Glass tactile segmented control:
+ * - Click any option for spring-glide + mid-flight droplet swell
+ * - Press & drag the crystal lens directly across options with 1:1 tracking,
+ *   velocity stretch, edge rubber-banding, and spring snap to nearest option
  */
 export function LiquidSegmented<T extends string>({
   options,
@@ -31,14 +44,35 @@ export function LiquidSegmented<T extends string>({
 }: LiquidSegmentedProps<T>) {
   const trackRef = useRef<HTMLDivElement | null>(null);
   const btnRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const slotsRef = useRef<SlotRect[]>([]);
   const prevValueRef = useRef<T>(value);
   const glideTimerRef = useRef<number | null>(null);
+
   const [thumb, setThumb] = useState<{ left: number; width: number; ready: boolean }>({
     left: 4,
     width: 0,
     ready: false,
   });
   const [gliding, setGliding] = useState(false);
+  const [pressing, setPressing] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const [dragVisual, setDragVisual] = useState<{
+    left: number;
+    width: number;
+    scaleX: number;
+    scaleY: number;
+    hoverIndex: number;
+  } | null>(null);
+
+  const dragRef = useRef<{
+    pointerId: number;
+    startX: number;
+    lastX: number;
+    startLeft: number;
+    grabOffset: number;
+    moved: boolean;
+    hoverIndex: number;
+  } | null>(null);
 
   const activeIndex = Math.max(
     0,
@@ -46,25 +80,37 @@ export function LiquidSegmented<T extends string>({
   );
 
   const measure = () => {
-    const btn = btnRefs.current[activeIndex];
-    if (!btn) return;
+    const slots = options.map((_, i) => {
+      const btn = btnRefs.current[i];
+      return {
+        left: btn?.offsetLeft ?? 4,
+        width: btn?.offsetWidth ?? 0,
+      };
+    });
+    slotsRef.current = slots;
+    const active = slots[activeIndex];
+    if (!active || active.width <= 0) return;
     setThumb({
-      left: btn.offsetLeft,
-      width: btn.offsetWidth,
+      left: active.left,
+      width: active.width,
       ready: true,
     });
+  };
+
+  const triggerGlide = () => {
+    setGliding(true);
+    if (glideTimerRef.current !== null) window.clearTimeout(glideTimerRef.current);
+    glideTimerRef.current = window.setTimeout(() => {
+      setGliding(false);
+      glideTimerRef.current = null;
+    }, 300);
   };
 
   useLayoutEffect(() => {
     measure();
     if (prevValueRef.current !== value) {
       prevValueRef.current = value;
-      setGliding(true);
-      if (glideTimerRef.current !== null) window.clearTimeout(glideTimerRef.current);
-      glideTimerRef.current = window.setTimeout(() => {
-        setGliding(false);
-        glideTimerRef.current = null;
-      }, 280);
+      triggerGlide();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeIndex, options.length, value]);
@@ -81,23 +127,178 @@ export function LiquidSegmented<T extends string>({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeIndex, options.length]);
 
+  const findNearestEnabledSlot = (centerX: number): number => {
+    const slots = slotsRef.current;
+    let bestIdx = activeIndex;
+    let bestDist = Infinity;
+    for (let i = 0; i < slots.length; i += 1) {
+      if (options[i]?.disabled) continue;
+      const slotCenter = slots[i].left + slots[i].width / 2;
+      const dist = Math.abs(centerX - slotCenter);
+      if (dist < bestDist) {
+        bestDist = dist;
+        bestIdx = i;
+      }
+    }
+    return bestIdx;
+  };
+
+  const handlePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (disabled || !event.isPrimary || event.button !== 0) return;
+    const track = trackRef.current;
+    const slots = slotsRef.current;
+    if (!track || slots.length === 0) return;
+    const rect = track.getBoundingClientRect();
+    const localX = event.clientX - rect.left;
+    const currentSlot = slots[activeIndex];
+    if (!currentSlot) return;
+
+    const insideThumb =
+      localX >= currentSlot.left && localX <= currentSlot.left + currentSlot.width;
+    const grabOffset = insideThumb ? localX - currentSlot.left : currentSlot.width / 2;
+
+    dragRef.current = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      lastX: event.clientX,
+      startLeft: currentSlot.left,
+      grabOffset,
+      moved: false,
+      hoverIndex: activeIndex,
+    };
+    setPressing(true);
+    try {
+      track.setPointerCapture(event.pointerId);
+    } catch {
+      // ignore if capture is unavailable
+    }
+  };
+
+  const handlePointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    const drag = dragRef.current;
+    const track = trackRef.current;
+    const slots = slotsRef.current;
+    if (!drag || drag.pointerId !== event.pointerId || !track || slots.length === 0) return;
+
+    const dx = event.clientX - drag.startX;
+    if (!drag.moved && Math.abs(dx) < 5) return;
+
+    drag.moved = true;
+    setDragging(true);
+
+    const rect = track.getBoundingClientRect();
+    const localX = event.clientX - rect.left;
+    const minLeft = slots[0].left;
+    const lastSlot = slots[slots.length - 1];
+    const maxLeft = lastSlot.left;
+
+    const rawLeft = localX - drag.grabOffset;
+    let clampedLeft = rawLeft;
+    let overshoot = 0;
+    if (rawLeft < minLeft) {
+      overshoot = rawLeft - minLeft;
+      clampedLeft = minLeft + rubberBand(overshoot, 15);
+    } else if (rawLeft > maxLeft) {
+      overshoot = rawLeft - maxLeft;
+      clampedLeft = maxLeft + rubberBand(overshoot, 15);
+    }
+
+    const vx = event.clientX - drag.lastX;
+    drag.lastX = event.clientX;
+
+    const activeWidth = slots[activeIndex]?.width ?? thumb.width;
+    const nearestIdx = findNearestEnabledSlot(clampedLeft + activeWidth / 2);
+    drag.hoverIndex = nearestIdx;
+    const targetWidth = slots[nearestIdx]?.width ?? activeWidth;
+
+    const velocityStretch = Math.min(0.11, Math.abs(vx) * 0.0045);
+    const edgeCompress = Math.min(0.06, Math.abs(overshoot) * 0.0022);
+    const scaleX = 1.02 + velocityStretch - edgeCompress;
+    const scaleY = 1.07 - velocityStretch * 0.35 + edgeCompress * 0.5;
+
+    setDragVisual({
+      left: clampedLeft,
+      width: targetWidth,
+      scaleX,
+      scaleY,
+      hoverIndex: nearestIdx,
+    });
+  };
+
+  const finishPointer = (event: React.PointerEvent<HTMLDivElement>, cancelled: boolean) => {
+    const drag = dragRef.current;
+    const track = trackRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    dragRef.current = null;
+
+    if (track?.hasPointerCapture?.(event.pointerId)) {
+      try {
+        track.releasePointerCapture(event.pointerId);
+      } catch {
+        // ignore
+      }
+    }
+
+    const wasDragging = drag.moved;
+    const targetIdx = drag.hoverIndex;
+
+    setPressing(false);
+    setDragging(false);
+    setDragVisual(null);
+
+    if (cancelled) return;
+
+    if (wasDragging) {
+      const chosen = options[targetIdx];
+      triggerGlide();
+      if (chosen && !chosen.disabled && chosen.value !== value) {
+        onChange(chosen.value);
+      }
+      return;
+    }
+
+    // Crisp tap/click fallback (in case pointerCapture intercepted native button click)
+    if (track) {
+      const rect = track.getBoundingClientRect();
+      const localX = event.clientX - rect.left;
+      const clickedIdx = findNearestEnabledSlot(localX);
+      const chosen = options[clickedIdx];
+      if (chosen && !chosen.disabled && chosen.value !== value) {
+        onChange(chosen.value);
+      }
+    }
+  };
+
+  const displayedLeft = dragVisual ? dragVisual.left : thumb.left;
+  const displayedWidth = dragVisual ? dragVisual.width : thumb.width;
+  const highlightedIndex = dragVisual ? dragVisual.hoverIndex : activeIndex;
+
+  const thumbTransform = dragVisual
+    ? `translate3d(${displayedLeft}px, 0, 0) scale(${dragVisual.scaleX.toFixed(3)}, ${dragVisual.scaleY.toFixed(3)})`
+    : `translate3d(${displayedLeft}px, 0, 0)${pressing ? ' scale(1.03, 1.06)' : ''}`;
+
   return (
     <div
       ref={trackRef}
-      className={`ya-segmented ${className}`.trim()}
+      className={`ya-segmented ${dragging ? 'is-dragging' : ''} ${pressing ? 'is-pressing' : ''} ${className}`.trim()}
       role={roleMode}
       aria-label={ariaLabel}
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={(e) => finishPointer(e, false)}
+      onPointerCancel={(e) => finishPointer(e, true)}
     >
       <span
-        className={`ya-seg-thumb ${thumb.ready ? 'ready' : ''} ${gliding ? 'gliding' : ''}`}
+        className={`ya-seg-thumb ${thumb.ready ? 'ready' : ''} ${gliding ? 'gliding' : ''} ${dragging ? 'dragging' : ''} ${pressing ? 'pressing' : ''}`}
         style={{
-          width: thumb.width > 0 ? `${thumb.width}px` : undefined,
-          transform: `translate3d(${thumb.left}px, 0, 0)`,
+          width: displayedWidth > 0 ? `${displayedWidth}px` : undefined,
+          transform: thumbTransform,
         }}
         aria-hidden="true"
       />
       {options.map((opt, idx) => {
         const isActive = opt.value === value;
+        const isHighlighted = idx === highlightedIndex;
         const isDisabled = disabled || opt.disabled;
         return (
           <button
@@ -109,9 +310,10 @@ export function LiquidSegmented<T extends string>({
             role={roleMode === 'tablist' ? 'tab' : undefined}
             aria-selected={roleMode === 'tablist' ? isActive : undefined}
             aria-pressed={roleMode === 'group' ? isActive : undefined}
-            className={`ya-seg-btn ${isActive ? 'active' : ''}`}
+            className={`ya-seg-btn ${isHighlighted ? 'active' : ''}`}
             disabled={isDisabled}
             onClick={() => {
+              // Keyboard / assistive activation support
               if (!isDisabled && opt.value !== value) onChange(opt.value);
             }}
           >

@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import NumberFlow from '@number-flow/react';
+import { motion } from 'motion/react';
 import {
   ChevronRight,
   Flag,
@@ -30,6 +32,13 @@ interface FloatingControlsProps {
   rightInsetPx: number;
 }
 
+const PILL_SPRING = {
+  type: 'spring' as const,
+  stiffness: 460,
+  damping: 32,
+  mass: 0.8,
+};
+
 export function FloatingControls({
   isMobile,
   searchText,
@@ -48,6 +57,8 @@ export function FloatingControls({
   rightInsetPx,
 }: FloatingControlsProps) {
   const [searchFocused, setSearchFocused] = useState(false);
+  const [basketPulse, setBasketPulse] = useState(false);
+  const prevBasketRef = useRef(basketCount);
   const wrapRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -60,6 +71,15 @@ export function FloatingControls({
     return () => document.removeEventListener('pointerdown', onDocPointer);
   }, []);
 
+  // Trigger a Dynamic Island elastic pulse whenever basket count changes
+  useEffect(() => {
+    if (prevBasketRef.current === basketCount) return;
+    prevBasketRef.current = basketCount;
+    setBasketPulse(true);
+    const timer = window.setTimeout(() => setBasketPulse(false), 380);
+    return () => window.clearTimeout(timer);
+  }, [basketCount]);
+
   const showDropdown = searchFocused && (searchText.trim().length > 0 || places.length > 0);
 
   return (
@@ -68,7 +88,7 @@ export function FloatingControls({
       style={!isMobile && rightInsetPx > 0 ? { right: `${rightInsetPx + 18}px` } : undefined}
     >
       <div className="top-row">
-        {/* Recessed search box inside light glass frame — searches ONLY user's own places */}
+        {/* Crystal-clear refracting search box — searches ONLY user's own places */}
         <div className="search-shell ya-glass-strong" ref={wrapRef}>
           <div className={`search-inset ${searchFocused ? 'focused' : ''}`}>
             <Search size={16} strokeWidth={1.75} className="search-ico" />
@@ -139,8 +159,10 @@ export function FloatingControls({
           )}
         </div>
 
-        {/* Filter button */}
-        <button
+        {/* Filter button with morphing width & rolling filter counter */}
+        <motion.button
+          layout
+          transition={{ layout: PILL_SPRING }}
           type="button"
           className={`ctrl-pill ya-glass-strong ${filterOpen || activeFilterCount > 0 ? 'active' : ''} ${isMobile ? 'icon-only' : ''}`}
           onClick={onToggleFilter}
@@ -149,15 +171,27 @@ export function FloatingControls({
         >
           <SlidersHorizontal size={16} strokeWidth={1.75} />
           {!isMobile && (
-            <span>{activeFilterCount > 0 ? `筛选 · ${activeFilterCount}` : '筛选'}</span>
+            <span className="pill-inline-metric">
+              筛选
+              {activeFilterCount > 0 && (
+                <>
+                  <span>·</span>
+                  <NumberFlow value={activeFilterCount} className="ya-mono" />
+                </>
+              )}
+            </span>
           )}
           {isMobile && activeFilterCount > 0 && (
-            <span className="ctrl-count-dot">{activeFilterCount}</span>
+            <span className="ctrl-count-dot">
+              <NumberFlow value={activeFilterCount} />
+            </span>
           )}
-        </button>
+        </motion.button>
 
         {/* Add place button */}
-        <button
+        <motion.button
+          layout
+          transition={{ layout: PILL_SPRING }}
           type="button"
           className={`ctrl-pill ya-glass-strong ${isMobile ? 'icon-only' : ''}`}
           onClick={onOpenAdd}
@@ -165,26 +199,39 @@ export function FloatingControls({
         >
           <Plus size={17} strokeWidth={2} />
           {!isMobile && <span>新增地点</span>}
-        </button>
+        </motion.button>
 
-        {/* Desktop route basket pill */}
+        {/* Desktop Dynamic-Island-style morphing route basket pill */}
         {!isMobile && (
-          <button
+          <motion.button
+            layout
+            transition={{ layout: PILL_SPRING, scale: PILL_SPRING }}
+            animate={basketPulse ? { scale: [1, 1.07, 1] } : { scale: 1 }}
             type="button"
-            className={`ctrl-pill ya-glass-strong basket-pill ${basketOpen ? 'active' : ''}`}
+            className={`ctrl-pill ya-glass-strong basket-pill ${basketOpen ? 'active' : ''} ${basketPulse ? 'lg-pulse' : ''}`}
             onClick={onToggleBasket}
             aria-expanded={basketOpen}
           >
             <MapIcon size={16} strokeWidth={1.75} />
             <span className="basket-pill-label">路线清单</span>
-            <span className="basket-pill-count">
-              {basketCount > 0 ? `已选 ${basketCount} 个地点` : '空'}
+            <span className="basket-pill-count pill-inline-metric">
+              {basketCount > 0 ? (
+                <>
+                  <span>已选</span>
+                  <NumberFlow value={basketCount} className="ya-mono basket-flow-num" />
+                  <span>个地点</span>
+                </>
+              ) : (
+                '空'
+              )}
             </span>
-          </button>
+          </motion.button>
         )}
 
         {/* Settings / backup button */}
-        <button
+        <motion.button
+          layout
+          transition={{ layout: PILL_SPRING }}
           type="button"
           className="ctrl-pill ya-glass-strong icon-only"
           onClick={onOpenSettings}
@@ -192,23 +239,34 @@ export function FloatingControls({
           aria-label="设置与备份"
         >
           <Settings size={16} strokeWidth={1.75} />
-        </button>
+        </motion.button>
       </div>
 
-      {/* Mobile second row: floating route basket pill matching ref-2 */}
+      {/* Mobile second row: Dynamic-Island-style route basket pill */}
       {isMobile && (
         <div className="mobile-sub-row">
-          <button
+          <motion.button
+            layout
+            transition={{ layout: PILL_SPRING, scale: PILL_SPRING }}
+            animate={basketPulse ? { scale: [1, 1.08, 1] } : { scale: 1 }}
             type="button"
-            className={`mobile-basket-pill ya-glass-strong ${basketOpen ? 'active' : ''}`}
+            className={`mobile-basket-pill ya-glass-strong ${basketOpen ? 'active' : ''} ${basketPulse ? 'lg-pulse' : ''}`}
             onClick={onToggleBasket}
           >
             <Flag size={14} strokeWidth={1.85} />
-            <span>
-              {basketCount > 0 ? `已选 ${basketCount} 个地点` : '路线清单'}
+            <span className="pill-inline-metric">
+              {basketCount > 0 ? (
+                <>
+                  <span>已选</span>
+                  <NumberFlow value={basketCount} className="ya-mono basket-flow-num" />
+                  <span>个地点</span>
+                </>
+              ) : (
+                '路线清单'
+              )}
             </span>
             <ChevronRight size={14} strokeWidth={1.85} />
-          </button>
+          </motion.button>
         </div>
       )}
     </div>

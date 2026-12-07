@@ -112,10 +112,19 @@ export function PlaceDetailPanel({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [coverIndex, setCoverIndex] = useState(0);
+  const [sheetDragging, setSheetDragging] = useState(false);
+  const [sheetDragY, setSheetDragY] = useState(0);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
-  const dragStartYRef = useRef<number | null>(null);
+  const sheetDragRef = useRef<{
+    pointerId: number;
+    startY: number;
+    lastY: number;
+    lastTime: number;
+    velocityY: number;
+    moved: boolean;
+  } | null>(null);
 
   useEffect(() => {
     setMenuOpen(false);
@@ -214,20 +223,87 @@ export function PlaceDetailPanel({
   };
 
   const handleSheetPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    dragStartYRef.current = e.clientY;
+    if (!e.isPrimary || e.button !== 0) return;
+    sheetDragRef.current = {
+      pointerId: e.pointerId,
+      startY: e.clientY,
+      lastY: e.clientY,
+      lastTime: performance.now(),
+      velocityY: 0,
+      moved: false,
+    };
+    setSheetDragging(true);
+    setSheetDragY(0);
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // ignore if capture unavailable
+    }
   };
 
-  const handleSheetPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (dragStartYRef.current === null) return;
-    const dy = e.clientY - dragStartYRef.current;
-    dragStartYRef.current = null;
-    if (dy < -36 && mobileSnap === 'half') {
-      onMobileSnapChange('expanded');
-    } else if (dy > 44) {
-      if (mobileSnap === 'expanded') {
-        onMobileSnapChange('half');
-      } else {
+  const handleSheetPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const drag = sheetDragRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+    const rawDy = e.clientY - drag.startY;
+    if (!drag.moved && Math.abs(rawDy) > 4) {
+      drag.moved = true;
+    }
+    if (!drag.moved) return;
+
+    const now = performance.now();
+    const dt = Math.max(1, now - drag.lastTime);
+    const instantVy = (e.clientY - drag.lastY) / dt;
+    drag.velocityY = drag.velocityY * 0.55 + instantVy * 0.45;
+    drag.lastY = e.clientY;
+    drag.lastTime = now;
+
+    // 1:1 follow downward; rubber-band dampened upward past full expansion
+    let visualDy = rawDy;
+    if (rawDy < 0) {
+      const limit = mobileSnap === 'expanded' ? 38 : 140;
+      const abs = Math.abs(rawDy);
+      visualDy = -((abs * limit) / (abs + limit));
+    }
+    setSheetDragY(visualDy);
+  };
+
+  const finishSheetDrag = (e: React.PointerEvent<HTMLDivElement>, cancelled: boolean) => {
+    const drag = sheetDragRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+    sheetDragRef.current = null;
+
+    if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
+      try {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      } catch {
+        // ignore
+      }
+    }
+
+    const rawDy = e.clientY - drag.startY;
+    const vy = drag.velocityY;
+    const moved = drag.moved;
+
+    setSheetDragging(false);
+    setSheetDragY(0);
+
+    if (cancelled) return;
+    if (!moved) {
+      onMobileSnapChange(mobileSnap === 'expanded' ? 'half' : 'expanded');
+      return;
+    }
+
+    if (mobileSnap === 'half') {
+      if (vy < -0.42 || rawDy < -48) {
+        onMobileSnapChange('expanded');
+      } else if (vy > 0.48 || rawDy > 86) {
         onClose();
+      }
+    } else {
+      if ((vy > 0.85 && rawDy > 90) || rawDy > 240) {
+        onClose();
+      } else if (vy > 0.35 || rawDy > 64) {
+        onMobileSnapChange('half');
       }
     }
   };
@@ -706,18 +782,27 @@ export function PlaceDetailPanel({
     const isExpanded = mobileSnap === 'expanded';
     const activeCover = images[coverIndex] ?? images[0] ?? null;
 
+    const sheetStyle =
+      sheetDragY !== 0
+        ? {
+            transform: `translate3d(0, ${sheetDragY.toFixed(1)}px, 0)`,
+          }
+        : undefined;
+
     return (
       <>
         <aside
-          className={`mobile-detail-sheet ${isExpanded ? 'expanded' : 'half'}`}
+          className={`mobile-detail-sheet ${isExpanded ? 'expanded' : 'half'} ${sheetDragging ? 'dragging' : ''}`}
+          style={sheetStyle}
           aria-label="地点详情"
         >
-          {/* Draggable handle */}
+          {/* 1:1 physical drag handle */}
           <div
             className="sheet-drag-zone"
             onPointerDown={handleSheetPointerDown}
-            onPointerUp={handleSheetPointerUp}
-            onClick={() => onMobileSnapChange(isExpanded ? 'half' : 'expanded')}
+            onPointerMove={handleSheetPointerMove}
+            onPointerUp={(e) => finishSheetDrag(e, false)}
+            onPointerCancel={(e) => finishSheetDrag(e, true)}
           >
             <span className="sheet-handle" />
           </div>

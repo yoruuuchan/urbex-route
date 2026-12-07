@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import NumberFlow from '@number-flow/react';
 import {
   AlertTriangle,
   ArrowDownUp,
@@ -961,7 +962,7 @@ export function RoutePanel({
                     <span>{ROUTE_MODE_LABELS[trip.draft.mode]}</span>
                   </span>
                   <span className="trip-progress-text ya-mono">
-                    {completedCount} / {validTripStops.length} 站已完成
+                    <NumberFlow value={completedCount} /> / {validTripStops.length} 站已完成
                   </span>
                 </div>
                 <div className="trip-progress-track" aria-hidden="true">
