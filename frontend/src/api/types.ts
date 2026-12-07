@@ -28,27 +28,8 @@ export type PoiPage = components['schemas']['PoiPage'];
 export type ReverseGeocode = components['schemas']['ReverseGeocode'];
 export type Session = components['schemas']['Session'];
 
-/**
- * Contract note: backend accepts minimal { name, coordinate } on POST /places
- * and sparse partial payloads on PATCH /places/{id}.
- * We widen status/accessStatus to optional here so callers follow runtime rules
- * while keeping exact field names and value types from contracts/api.d.ts.
- */
-export type PlaceCreatePayload = Omit<
-  components['schemas']['PlaceCreate'],
-  'status' | 'accessStatus'
-> & {
-  status?: PlaceStatus;
-  accessStatus?: AccessStatus;
-};
-
-export type PlacePatchPayload = Omit<
-  components['schemas']['PlacePatch'],
-  'status' | 'accessStatus'
-> & {
-  status?: PlaceStatus;
-  accessStatus?: AccessStatus;
-};
+export type PlaceCreatePayload = components['schemas']['PlaceCreate'];
+export type PlacePatchPayload = components['schemas']['PlacePatch'];
 
 export interface PlaceQueryParams {
   q?: string;

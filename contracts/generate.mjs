@@ -4,6 +4,7 @@ import ts from "typescript";
 
 const schema = new URL("./openapi.json", import.meta.url);
 const ast = await openapiTS(schema, {
+  defaultNonNullable: false,
   transform(schemaObject) {
     if (schemaObject.format === "binary") {
       return ts.factory.createTypeReferenceNode("Blob");

@@ -24,6 +24,7 @@ from .errors import (
     handle_validation_error,
     responses,
 )
+from .frontend import FrontendFiles
 from .http_boundary import API_PREFIX, HttpBoundary
 from .maps import AMAP_PROXY_PATH, AmapProvider, MapProvider
 from .models import (
@@ -487,4 +488,6 @@ def create_app(
 
     app.include_router(public)
     app.include_router(private)
+    if (settings.frontend_dist / "index.html").is_file():
+        app.mount("/", FrontendFiles(directory=settings.frontend_dist, html=True), name="frontend")
     return app

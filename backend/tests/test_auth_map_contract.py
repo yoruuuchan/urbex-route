@@ -231,6 +231,10 @@ def test_openapi_and_mock_examples_match_the_running_contract():
     with mock_app() as app, TestClient(app) as client:
         schema = client.get("/openapi.json").raise_for_status().json()
         validate(schema)
+        models = schema["components"]["schemas"]
+        assert set(models["PlaceCreate"]["required"]) == {"name", "coordinate"}
+        assert not models["PlacePatch"].get("required")
+        assert {"status", "accessStatus"} <= set(models["PlaceSummary"]["required"])
         assert schema == json.loads((CONTRACTS / "openapi.json").read_text(encoding="utf-8"))
         assert examples(client) == json.loads(
             (CONTRACTS / "examples.json").read_text(encoding="utf-8")

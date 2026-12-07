@@ -5,6 +5,7 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 from .auth import COOKIE_NAME, Auth
 from .config import IMAGE_UPLOAD_BYTES, MIB, Settings
 from .errors import ApiError, ErrorCode, error_response
+from .maps import AMAP_PROXY_PATH
 
 API_PREFIX = "/api/v1"
 WRITE_METHODS = {"POST", "PATCH", "PUT", "DELETE"}
@@ -81,11 +82,12 @@ class HttpBoundary:
                     )
             return message
 
-        async def send_private(message):
+        async def send_with_headers(message):
             if message["type"] == "http.response.start":
                 output = MutableHeaders(scope=message)
-                output["Cache-Control"] = "private, no-store"
+                if path.startswith((f"{API_PREFIX}/", f"{AMAP_PROXY_PATH}/")):
+                    output["Cache-Control"] = "private, no-store"
                 output["X-Content-Type-Options"] = "nosniff"
             await send(message)
 
-        await self.app(scope, read, send_private)
+        await self.app(scope, read, send_with_headers)

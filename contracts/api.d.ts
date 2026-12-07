@@ -691,9 +691,9 @@ export interface components {
             /** Tags */
             tags?: string[];
             /** @default want_to_go */
-            status: components["schemas"]["PlaceStatus"];
+            status?: components["schemas"]["PlaceStatus"];
             /** @default unknown */
-            accessStatus: components["schemas"]["AccessStatus"];
+            accessStatus?: components["schemas"]["AccessStatus"];
             /**
              * Accessinfodate
              * @description YYYY-MM or YYYY-MM-DD
@@ -817,9 +817,9 @@ export interface components {
             /** Tags */
             tags?: string[];
             /** @default want_to_go */
-            status: components["schemas"]["PlaceStatus"];
+            status?: components["schemas"]["PlaceStatus"];
             /** @default unknown */
-            accessStatus: components["schemas"]["AccessStatus"];
+            accessStatus?: components["schemas"]["AccessStatus"];
             /**
              * Accessinfodate
              * @description YYYY-MM or YYYY-MM-DD

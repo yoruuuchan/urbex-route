@@ -13,6 +13,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="URBEX_", env_file=".env", extra="ignore")
 
     data_dir: Path = Path("data")
+    frontend_dist: Path = Path("frontend/dist")
     site_password: SecretStr = Field(min_length=12, max_length=256)
     session_secret: SecretStr = Field(min_length=32)
     cookie_secure: bool = True

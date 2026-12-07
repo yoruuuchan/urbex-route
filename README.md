@@ -1,6 +1,6 @@
-# 私人地点地图后端
+# 私人地点地图
 
-第一阶段提供地点收藏、参考图、地图服务适配、路线篮子、单密码登录与 ZIP 备份。后端是一个 FastAPI 进程，SQLite 和图片文件都保存在本机数据目录。
+第一阶段提供地点收藏、参考图、地图服务、路线清单、单密码登录与 ZIP 备份。后端是一个 FastAPI 进程，SQLite 和图片文件都保存在本机数据目录。
 
 ## 启动 Mock
 
@@ -23,7 +23,22 @@ Mock 在 `http://127.0.0.1:8001` 启动，测试密码为 `urbex-mock-only`。�
 uv run --locked uvicorn urbex.app:create_app --factory --host 127.0.0.1 --port 8000 --no-access-log
 ```
 
-地点、图片、路线篮子和备份可独立使用。高德 JS 底图需要 Web 端 Key 和对应安全密钥。POI 与逆地理编码需要另一把 Web 服务 Key。各变量的含义和上线前的核对项见架构说明与交接文档。 [后端架构](docs/backend-architecture.md) · [前端交接](docs/frontend-handoff.md)
+地点、图片、路线清单和备份可独立使用。高德 JS 底图需要 Web 端 Key 和对应安全密钥。POI 与逆地理编码需要另一把 Web 服务 Key。各变量的含义和上线前的核对项见架构说明与交接文档。 [后端架构](docs/backend-architecture.md) · [前端交接](docs/frontend-handoff.md)
+
+## 构建并同源运行整站
+
+在仓库根目录构建前端，再按上面的方式启动或重启 FastAPI。
+
+```powershell
+npm ci --prefix frontend
+npm run build --prefix frontend
+```
+
+FastAPI 找到 `frontend/dist/index.html` 时，会在 `http://127.0.0.1:8000/` 提供站点页面。同一地址也提供 `/api/v1` 与 `/_AMapService`。如果部署目录和仓库分开，用 `URBEX_FRONTEND_DIST` 指定构建目录。
+
+生产环境由 HTTPS 反代将整个站点转发给同一个 FastAPI 实例并保留原始 `Host`。将 `URBEX_WEB_ORIGIN` 设为站点的 HTTPS origin，`URBEX_COOKIE_SECURE` 设为 `true`。
+
+日常开发可以从 `frontend/` 运行 `npm run dev` 联调 Mock，或运行 `npm run dev:live` 联调本机真实后端。
 
 ## 验证与更新接口契约
 

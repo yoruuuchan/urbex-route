@@ -12,6 +12,7 @@ def settings(tmp_path):
     return Settings(
         _env_file=None,
         data_dir=tmp_path / "library",
+        frontend_dist=tmp_path / "frontend-dist",
         site_password=PASSWORD,
         session_secret="test-secret-is-only-for-automated-tests",
         cookie_secure=False,
