@@ -860,22 +860,43 @@ export function PlaceFormSheet({
             )}
 
             <div className="tag-editor extra-categories">
-              <label className="form-label" htmlFor="place-extra-category">补充分类</label>
-              <div className="chip-row">
-                {additionalCategories.map((item) => (
-                  <span key={item} className="detail-tag ya-sunken">
-                    {item}
-                    <button type="button" className="detail-tag-x" aria-label={`移除分类 ${item}`}
-                      onClick={() => setAdditionalCategories((current) => current.filter((entry) => entry !== item))}>
-                      <X size={11} strokeWidth={2.2} />
-                    </button>
-                  </span>
-                ))}
+              <div className="form-label-row">
+                <label className="form-label" htmlFor="place-extra-category">
+                  补充分类（可选）
+                </label>
+                {additionalCategories.length > 0 && (
+                  <span className="route-muted ya-mono">{additionalCategories.length} / 16</span>
+                )}
               </div>
+              {additionalCategories.length > 0 && (
+                <div className="chip-row">
+                  {additionalCategories.map((item) => (
+                    <span key={item} className="detail-tag ya-sunken">
+                      <span>{item}</span>
+                      <button
+                        type="button"
+                        className="detail-tag-x"
+                        aria-label={`移除分类 ${item}`}
+                        onClick={() =>
+                          setAdditionalCategories((current) =>
+                            current.filter((entry) => entry !== item),
+                          )
+                        }
+                      >
+                        <X size={11} strokeWidth={2.2} />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
               <div className="tag-input-row">
                 <input
-                  id="place-extra-category" className="ya-input" type="text" list="place-categories"
-                  value={categoryInput} placeholder="选择已有类型或输入新类型" maxLength={64}
+                  id="place-extra-category"
+                  className="ya-input"
+                  type="text"
+                  value={categoryInput}
+                  placeholder="输入补充分类后回车，或点下方快速选择"
+                  maxLength={64}
                   onChange={(e) => setCategoryInput(e.target.value)}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
@@ -884,12 +905,41 @@ export function PlaceFormSheet({
                     }
                   }}
                 />
-                <datalist id="place-categories">
-                  {mergedCategories.filter((item) => item !== category && !additionalCategories.includes(item))
-                    .map((item) => <option key={item} value={item} />)}
-                </datalist>
-                <button type="button" className="ya-btn ya-btn-secondary" disabled={!canAddCategory} onClick={addCategory}>添加分类</button>
+                <button
+                  type="button"
+                  className="ya-btn ya-btn-secondary"
+                  disabled={!canAddCategory}
+                  onClick={addCategory}
+                >
+                  添加
+                </button>
               </div>
+              {mergedCategories.filter(
+                (item) => item !== category.trim() && !additionalCategories.includes(item),
+              ).length > 0 && (
+                <div className="tag-suggest-row">
+                  {mergedCategories
+                    .filter((item) => item !== category.trim() && !additionalCategories.includes(item))
+                    .slice(0, 8)
+                    .map((item) => (
+                      <button
+                        key={`sug-cat-${item}`}
+                        type="button"
+                        className="tag-suggest-chip"
+                        disabled={additionalCategories.length >= 16}
+                        onClick={() =>
+                          setAdditionalCategories((current) =>
+                            current.includes(item) || current.length >= 16
+                              ? current
+                              : [...current, item],
+                          )
+                        }
+                      >
+                        + {item}
+                      </button>
+                    ))}
+                </div>
+              )}
             </div>
 
             <div className="form-label" style={{ marginTop: 14 }}>标签</div>

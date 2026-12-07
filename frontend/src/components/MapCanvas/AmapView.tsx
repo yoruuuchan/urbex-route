@@ -105,6 +105,8 @@ export const AmapView = forwardRef<MapCameraHandle, AmapViewProps>(function Amap
     pickMode,
     draftPin,
     userLocation,
+    routeOverlay,
+    distanceOverlay,
     theme,
     isMobile,
     rightInsetPx,
@@ -124,6 +126,8 @@ export const AmapView = forwardRef<MapCameraHandle, AmapViewProps>(function Amap
   const selectedMarkerRef = useRef<any>(null);
   const draftMarkerRef = useRef<any>(null);
   const userOverlaysRef = useRef<any[]>([]);
+  const routeOverlaysRef = useRef<any[]>([]);
+  const distanceOverlaysRef = useRef<any[]>([]);
   const satelliteLayerRef = useRef<any>(null);
   const hasFittedRef = useRef(false);
 
@@ -166,7 +170,24 @@ export const AmapView = forwardRef<MapCameraHandle, AmapViewProps>(function Amap
         [Math.min(...lngs), Math.min(...lats)],
         [Math.max(...lngs), Math.max(...lats)],
       );
-      map.setBounds(bounds, false, [90, 90, 90, 90]);
+      const { isMobile: mob, rightInsetPx: rIn, bottomInsetPx: bIn } = insetRef.current;
+      map.setBounds(bounds, false, [90, mob ? 72 : rIn + 90, mob ? bIn + 80 : 90, 90]);
+    },
+    fitCoordinates: (coords: Array<{ lng: number; lat: number }>) => {
+      const AMap = window.AMap;
+      if (!map || !AMap || coords.length === 0) return;
+      if (coords.length === 1) {
+        map.setZoomAndCenter(14.5, [coords[0].lng, coords[0].lat]);
+        return;
+      }
+      const lngs = coords.map((p) => p.lng);
+      const lats = coords.map((p) => p.lat);
+      const bounds = new AMap.Bounds(
+        [Math.min(...lngs), Math.min(...lats)],
+        [Math.max(...lngs), Math.max(...lats)],
+      );
+      const { isMobile: mob, rightInsetPx: rIn, bottomInsetPx: bIn } = insetRef.current;
+      map.setBounds(bounds, false, [90, mob ? 72 : rIn + 90, mob ? bIn + 80 : 90, 90]);
     },
   }));
 
@@ -262,6 +283,8 @@ export const AmapView = forwardRef<MapCameraHandle, AmapViewProps>(function Amap
       selectedMarkerRef.current = null;
       draftMarkerRef.current = null;
       userOverlaysRef.current = [];
+      routeOverlaysRef.current = [];
+      distanceOverlaysRef.current = [];
       satelliteLayerRef.current = null;
       hasFittedRef.current = false;
       if (instance) {
@@ -306,6 +329,109 @@ export const AmapView = forwardRef<MapCameraHandle, AmapViewProps>(function Amap
     map.add(userOverlaysRef.current);
     map.setZoomAndCenter(Math.max(map.getZoom(), 16), center);
   }, [map, userLocation]);
+
+  // Sync distance filter circle overlay
+  useEffect(() => {
+    const AMap = window.AMap;
+    if (!map || !AMap) return;
+    if (distanceOverlaysRef.current.length) {
+      map.remove(distanceOverlaysRef.current);
+      distanceOverlaysRef.current = [];
+    }
+    if (!distanceOverlay) return;
+    const center = [distanceOverlay.lng, distanceOverlay.lat];
+    const circle = new AMap.Circle({
+      center,
+      radius: distanceOverlay.radiusMeters,
+      fillColor: '#1ea8a0',
+      fillOpacity: 0.11,
+      strokeColor: '#188078',
+      strokeOpacity: 0.68,
+      strokeWeight: 1.75,
+      strokeStyle: 'dashed',
+      bubble: true,
+      zIndex: 65,
+    });
+    const anchor = new AMap.Marker({
+      position: center,
+      offset: new AMap.Pixel(-7, -7),
+      zIndex: 75,
+      content:
+        '<div class="map-distance-anchor-amap"><span class="map-distance-anchor-ring"></span><span class="map-distance-anchor-core"></span></div>',
+    });
+    distanceOverlaysRef.current = [circle, anchor];
+    map.add(distanceOverlaysRef.current);
+  }, [map, distanceOverlay]);
+
+  // Sync route preview polyline & ordered stop markers
+  useEffect(() => {
+    const AMap = window.AMap;
+    if (!map || !AMap) return;
+    if (routeOverlaysRef.current.length) {
+      map.remove(routeOverlaysRef.current);
+      routeOverlaysRef.current = [];
+    }
+    if (!routeOverlay || routeOverlay.points.length === 0) return;
+
+    const overlays: any[] = [];
+    if (routeOverlay.points.length >= 2 && AMap.Polyline) {
+      const path = routeOverlay.points.map((pt) => [pt.lng, pt.lat]);
+      const casing = new AMap.Polyline({
+        path,
+        strokeColor: theme === 'yoru' ? '#0b1020' : '#ffffff',
+        strokeOpacity: 0.85,
+        strokeWeight: 7,
+        lineJoin: 'round',
+        lineCap: 'round',
+        zIndex: 92,
+      });
+      const stroke = new AMap.Polyline({
+        path,
+        strokeColor: theme === 'yoru' ? '#7a95fa' : '#4f6ce8',
+        strokeOpacity: 0.92,
+        strokeWeight: 3.5,
+        strokeStyle: routeOverlay.mode === 'driving' ? 'solid' : 'dashed',
+        strokeDasharray: routeOverlay.mode === 'walking' ? [7, 7] : [12, 6],
+        lineJoin: 'round',
+        lineCap: 'round',
+        zIndex: 94,
+      });
+      overlays.push(casing, stroke);
+    }
+
+    const seen = new Set<string>();
+    for (const node of routeOverlay.points) {
+      if (seen.has(node.key)) continue;
+      seen.add(node.key);
+      const badge =
+        node.kind === 'origin'
+          ? '起'
+          : node.kind === 'destination'
+            ? '终'
+            : String(node.index ?? '');
+      const stateClass = node.completed ? 'done' : node.isNext ? 'next' : node.kind;
+      const el = document.createElement('div');
+      el.className = `map-route-pin amap ${stateClass}`;
+      el.innerHTML = `
+        ${node.isNext ? '<span class="map-route-pin-pulse"></span>' : ''}
+        <span class="map-route-pin-dot ya-mono">${escapeHtml(badge)}</span>
+        <span class="map-route-pin-label">${escapeHtml(node.name)}</span>
+      `;
+      const marker = new AMap.Marker({
+        position: [node.lng, node.lat],
+        offset: new AMap.Pixel(-14, -14),
+        zIndex: node.isNext ? 135 : node.kind === 'stop' ? 130 : 126,
+        content: el,
+      });
+      marker.on('click', () => {
+        map.setZoomAndCenter(Math.max(map.getZoom(), 14), [node.lng, node.lat], true);
+      });
+      overlays.push(marker);
+    }
+
+    routeOverlaysRef.current = overlays;
+    map.add(overlays);
+  }, [map, routeOverlay, theme]);
 
   // Toggle optional satellite overlay when available
   useEffect(() => {

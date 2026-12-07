@@ -7,7 +7,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import type { CoordinateInput, PlaceSummary } from '../../api/types';
+import type { CoordinateInput, PlaceSummary, RouteMode } from '../../api/types';
 import { getMarkerVisual } from './markerStyle';
 
 export interface MapCameraHandle {
@@ -15,12 +15,36 @@ export interface MapCameraHandle {
   zoomIn: () => void;
   zoomOut: () => void;
   fitPlaces: (places: PlaceSummary[]) => void;
+  fitCoordinates: (coords: Array<{ lng: number; lat: number }>) => void;
 }
 
 export interface MapUserLocation {
   lng: number;
   lat: number;
   accuracy: number;
+}
+
+export interface MapRoutePoint {
+  key: string;
+  kind: 'origin' | 'stop' | 'destination';
+  index?: number;
+  name: string;
+  lng: number;
+  lat: number;
+  completed?: boolean;
+  isNext?: boolean;
+  placeId?: string;
+}
+
+export interface MapRouteOverlay {
+  points: MapRoutePoint[];
+  mode: RouteMode;
+}
+
+export interface MapDistanceOverlay {
+  lng: number;
+  lat: number;
+  radiusMeters: number;
 }
 
 export interface MapCanvasCommonProps {
@@ -30,6 +54,8 @@ export interface MapCanvasCommonProps {
   pickMode: boolean;
   draftPin: { lng: number; lat: number } | null;
   userLocation: MapUserLocation | null;
+  routeOverlay?: MapRouteOverlay | null;
+  distanceOverlay?: MapDistanceOverlay | null;
   theme: 'akari' | 'yoru';
   isMobile: boolean;
   rightInsetPx: number;
@@ -201,6 +227,8 @@ export const FallbackCanvasMap = forwardRef<MapCameraHandle, MapCanvasCommonProp
       pickMode,
       draftPin,
       userLocation,
+      routeOverlay,
+      distanceOverlay,
       theme,
       isMobile,
       rightInsetPx,
@@ -290,24 +318,22 @@ export const FallbackCanvasMap = forwardRef<MapCameraHandle, MapCanvasCommonProp
       [camera, viewport, visualCenterOffset],
     );
 
-    const fitPlaces = useCallback(
-      (list: PlaceSummary[]) => {
-        if (list.length === 0) return;
-        if (list.length === 1) {
-          const p = list[0].amapCoordinate;
-          setCamera({ lng: p.lng, lat: p.lat, zoom: 14.5 });
+    const fitCoordinates = useCallback(
+      (coords: Array<{ lng: number; lat: number }>) => {
+        if (coords.length === 0) return;
+        if (coords.length === 1) {
+          setCamera({ lng: coords[0].lng, lat: coords[0].lat, zoom: 14.5 });
           return;
         }
         let minLng = Infinity;
         let maxLng = -Infinity;
         let minLat = Infinity;
         let maxLat = -Infinity;
-        for (const item of list) {
-          const { lng, lat } = item.amapCoordinate;
-          if (lng < minLng) minLng = lng;
-          if (lng > maxLng) maxLng = lng;
-          if (lat < minLat) minLat = lat;
-          if (lat > maxLat) maxLat = lat;
+        for (const item of coords) {
+          if (item.lng < minLng) minLng = item.lng;
+          if (item.lng > maxLng) maxLng = item.lng;
+          if (item.lat < minLat) minLat = item.lat;
+          if (item.lat > maxLat) maxLat = item.lat;
         }
         const centerLng = (minLng + maxLng) / 2;
         const centerLat = (minLat + maxLat) / 2;
@@ -325,6 +351,13 @@ export const FallbackCanvasMap = forwardRef<MapCameraHandle, MapCanvasCommonProp
         setCamera({ lng: centerLng, lat: centerLat, zoom: Math.max(5, Math.min(15.2, targetZoom)) });
       },
       [viewport, isMobile, rightInsetPx, bottomInsetPx],
+    );
+
+    const fitPlaces = useCallback(
+      (list: PlaceSummary[]) => {
+        fitCoordinates(list.map((item) => item.amapCoordinate));
+      },
+      [fitCoordinates],
     );
 
     // Auto fit once when places first load
@@ -352,8 +385,9 @@ export const FallbackCanvasMap = forwardRef<MapCameraHandle, MapCanvasCommonProp
           setCamera((prev) => ({ ...prev, zoom: Math.max(4, prev.zoom - 1) }));
         },
         fitPlaces,
+        fitCoordinates,
       }),
-      [fitPlaces],
+      [fitPlaces, fitCoordinates],
     );
 
     useEffect(() => {
@@ -547,8 +581,61 @@ export const FallbackCanvasMap = forwardRef<MapCameraHandle, MapCanvasCommonProp
         ctx.fillText(district.name, pt.x, pt.y);
       }
 
+      // Distance filter radius overlay
+      if (distanceOverlay) {
+        const center = project(distanceOverlay.lng, distanceOverlay.lat);
+        const metersPerPx =
+          (156543.03392 * Math.max(0.087, Math.cos((distanceOverlay.lat * Math.PI) / 180))) /
+          Math.pow(2, camera.zoom);
+        const radiusPx = distanceOverlay.radiusMeters / metersPerPx;
+        if (radiusPx > 4 && radiusPx < 6000) {
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(center.x, center.y, radiusPx, 0, Math.PI * 2);
+          ctx.fillStyle = isDark ? 'rgba(56, 200, 192, 0.12)' : 'rgba(30, 168, 160, 0.11)';
+          ctx.fill();
+          ctx.setLineDash([6, 6]);
+          ctx.lineWidth = 1.75;
+          ctx.strokeStyle = isDark ? 'rgba(120, 224, 216, 0.7)' : 'rgba(24, 128, 120, 0.68)';
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+
+      // Route preview polyline overlay
+      if (routeOverlay && routeOverlay.points.length >= 2) {
+        const projected = routeOverlay.points.map((pt) => project(pt.lng, pt.lat));
+        const tracePath = () => {
+          ctx.beginPath();
+          ctx.moveTo(projected[0].x, projected[0].y);
+          for (let i = 1; i < projected.length; i += 1) {
+            ctx.lineTo(projected[i].x, projected[i].y);
+          }
+        };
+        ctx.save();
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        // Soft casing so the route pops over roads and rivers
+        tracePath();
+        ctx.lineWidth = 7.5;
+        ctx.strokeStyle = isDark ? 'rgba(11, 16, 32, 0.72)' : 'rgba(255, 255, 255, 0.86)';
+        ctx.stroke();
+
+        // Main stroke
+        tracePath();
+        ctx.lineWidth = 3.5;
+        if (routeOverlay.mode === 'walking') {
+          ctx.setLineDash([7, 7]);
+        } else if (routeOverlay.mode === 'transit') {
+          ctx.setLineDash([12, 6]);
+        }
+        ctx.strokeStyle = isDark ? '#7a95fa' : '#4f6ce8';
+        ctx.stroke();
+        ctx.restore();
+      }
+
       ctx.restore();
-    }, [camera, viewport, theme, project, unproject]);
+    }, [camera, viewport, theme, project, unproject, routeOverlay, distanceOverlay]);
 
     // Screen-space clustering (selected place never gets swallowed into a cluster)
     const clusters = useMemo<ClusterNode[]>(() => {
@@ -754,6 +841,23 @@ export const FallbackCanvasMap = forwardRef<MapCameraHandle, MapCanvasCommonProp
     };
 
     const draftProjected = draftPin ? project(draftPin.lng, draftPin.lat) : null;
+    const distanceCenterProjected = distanceOverlay
+      ? project(distanceOverlay.lng, distanceOverlay.lat)
+      : null;
+    const routeNodesProjected = useMemo(() => {
+      if (!routeOverlay?.points.length) return [];
+      const seen = new Set<string>();
+      return routeOverlay.points
+        .filter((pt) => {
+          if (seen.has(pt.key)) return false;
+          seen.add(pt.key);
+          return true;
+        })
+        .map((pt) => ({
+          ...pt,
+          pos: project(pt.lng, pt.lat),
+        }));
+    }, [routeOverlay, project]);
     const userDotProjected = userLocation ? project(userLocation.lng, userLocation.lat) : null;
     const accuracyDiameter = userLocation
       ? 2 * userLocation.accuracy * 2 ** camera.zoom /
@@ -872,6 +976,60 @@ export const FallbackCanvasMap = forwardRef<MapCameraHandle, MapCanvasCommonProp
                   {place.name}
                 </span>
               )}
+            </button>
+          );
+        })}
+
+        {/* Distance filter center marker */}
+        {distanceCenterProjected && distanceOverlay && (
+          <div
+            className="map-distance-anchor"
+            style={{
+              transform: `translate(${distanceCenterProjected.x}px, ${distanceCenterProjected.y}px)`,
+            }}
+            aria-label={`距离筛选中心，半径 ${Math.round(distanceOverlay.radiusMeters / 1000)} 公里`}
+          >
+            <span className="map-distance-anchor-ring" />
+            <span className="map-distance-anchor-core" />
+          </div>
+        )}
+
+        {/* Route ordered stop markers */}
+        {routeNodesProjected.map((node) => {
+          const badge =
+            node.kind === 'origin'
+              ? '起'
+              : node.kind === 'destination'
+                ? '终'
+                : String(node.index ?? '');
+          const stateClass = node.completed
+            ? 'done'
+            : node.isNext
+              ? 'next'
+              : node.kind;
+          return (
+            <button
+              key={node.key}
+              type="button"
+              data-map-interactive="true"
+              className={`map-route-pin ${stateClass}`}
+              style={{
+                transform: `translate(${node.pos.x}px, ${node.pos.y}px)`,
+                zIndex: node.isNext ? 34 : node.kind === 'stop' ? 32 : 30,
+              }}
+              onClick={(e) => {
+                e.stopPropagation();
+                setCamera((prev) => ({
+                  lng: node.lng,
+                  lat: node.lat,
+                  zoom: Math.max(prev.zoom, 14),
+                }));
+              }}
+              aria-label={`路线节点：${node.name}`}
+            >
+              {node.isNext && <span className="map-route-pin-pulse" />}
+              <span className="map-route-pin-dot ya-mono">{badge}</span>
+              <span className="map-route-pin-label">{node.name}</span>
             </button>
           );
         })}

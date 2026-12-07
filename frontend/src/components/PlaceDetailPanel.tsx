@@ -240,11 +240,6 @@ export function PlaceDetailPanel({
 
   const fullBody = place ? (
     <>
-      {place.additionalCategories.length > 0 && (
-        <div className="chip-row" aria-label="补充分类">
-          {place.additionalCategories.map((item) => <span key={item} className="detail-tag ya-sunken">{item}</span>)}
-        </div>
-      )}
       {/* Visited nudge prompt (PRD §11) */}
       {visitedPrompt && (
         <div className="detail-nudge ya-sunken">
@@ -355,8 +350,13 @@ export function PlaceDetailPanel({
         </div>
       </div>
 
-      {/* Tags row */}
+      {/* Additional categories & Tags row (below photo collage to match ref-1) */}
       <div className="detail-tags-row">
+        {place.additionalCategories.map((cat) => (
+          <span key={`extra-${cat}`} className="ya-badge neutral detail-extra-cat">
+            {cat}
+          </span>
+        ))}
         {place.tags.map((tag) => (
           <span key={tag} className="detail-tag ya-sunken">
             <span># {tag}</span>
@@ -669,11 +669,6 @@ export function PlaceDetailPanel({
           </div>
         )}
       </div>
-      <button type="button" className="ya-btn ya-btn-ghost ya-btn-sm" aria-label="分享地点" onClick={() => {
-        void sharePlace(place).then((result) => { if (result) onCopySuccess(result); });
-      }}>
-        <Share2 size={14} strokeWidth={1.75} /> 分享
-      </button>
     </div>
   ) : null;
 
@@ -830,6 +825,21 @@ export function PlaceDetailPanel({
                 <div className="detail-head-top">
                   <h2 className="detail-name">{place?.name || '载入中…'}</h2>
                   <div className="detail-head-actions">
+                    {place && (
+                      <button
+                        type="button"
+                        className="ya-icon-btn"
+                        aria-label="分享地点"
+                        title="分享地点"
+                        onClick={() => {
+                          void sharePlace(place).then((result) => {
+                            if (result) onCopySuccess(result);
+                          });
+                        }}
+                      >
+                        <Share2 size={16} strokeWidth={1.75} />
+                      </button>
+                    )}
                     <button
                       type="button"
                       className="ya-icon-btn"
@@ -910,6 +920,21 @@ export function PlaceDetailPanel({
             <h2 className="detail-name">{place?.name || '载入中…'}</h2>
             <div className="detail-head-actions">
               {place && (
+                <button
+                  type="button"
+                  className="ya-icon-btn"
+                  aria-label="分享地点"
+                  title="分享地点"
+                  onClick={() => {
+                    void sharePlace(place).then((result) => {
+                      if (result) onCopySuccess(result);
+                    });
+                  }}
+                >
+                  <Share2 size={16} strokeWidth={1.75} />
+                </button>
+              )}
+              {place && (
                 <div className="pill-dropdown-wrap">
                   <button
                     type="button"
@@ -921,6 +946,19 @@ export function PlaceDetailPanel({
                   </button>
                   {menuOpen && (
                     <div className="inline-menu align-right ya-glass-strong">
+                      <button
+                        type="button"
+                        className="inline-menu-item"
+                        onClick={() => {
+                          setMenuOpen(false);
+                          void sharePlace(place).then((result) => {
+                            if (result) onCopySuccess(result);
+                          });
+                        }}
+                      >
+                        <Share2 size={14} strokeWidth={1.75} />
+                        <span>分享地点</span>
+                      </button>
                       <button
                         type="button"
                         className="inline-menu-item"

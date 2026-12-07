@@ -4,7 +4,13 @@ import type { CoordinateInput, MapConfig, PlaceSummary } from '../../api/types';
 import { wgs84ToGcj02Display } from '../../utils/format';
 import { getPreciseLocation } from '../../utils/location';
 import { AmapView } from './AmapView';
-import { FallbackCanvasMap, type MapCameraHandle, type MapUserLocation } from './FallbackCanvasMap';
+import {
+  FallbackCanvasMap,
+  type MapCameraHandle,
+  type MapDistanceOverlay,
+  type MapRouteOverlay,
+  type MapUserLocation,
+} from './FallbackCanvasMap';
 
 interface MapStageProps {
   mapConfig: MapConfig | null;
@@ -14,6 +20,8 @@ interface MapStageProps {
   pickMode: boolean;
   pickBannerText?: string;
   draftPin: { lng: number; lat: number } | null;
+  routeOverlay?: MapRouteOverlay | null;
+  distanceOverlay?: MapDistanceOverlay | null;
   theme: 'akari' | 'yoru';
   isMobile: boolean;
   rightInsetPx: number;
@@ -34,6 +42,8 @@ export const MapStage = forwardRef<MapCameraHandle, MapStageProps>(function MapS
     pickMode,
     pickBannerText,
     draftPin,
+    routeOverlay,
+    distanceOverlay,
     theme,
     isMobile,
     rightInsetPx,
@@ -68,6 +78,7 @@ export const MapStage = forwardRef<MapCameraHandle, MapStageProps>(function MapS
     zoomIn: () => cameraRef.current?.zoomIn(),
     zoomOut: () => cameraRef.current?.zoomOut(),
     fitPlaces: (list) => cameraRef.current?.fitPlaces(list),
+    fitCoordinates: (coords) => cameraRef.current?.fitCoordinates(coords),
   }));
 
   const handleLocate = useCallback(async () => {
@@ -116,6 +127,8 @@ export const MapStage = forwardRef<MapCameraHandle, MapStageProps>(function MapS
           pickMode={pickMode}
           draftPin={draftPin}
           userLocation={userLocation}
+          routeOverlay={routeOverlay}
+          distanceOverlay={distanceOverlay}
           theme={theme}
           isMobile={isMobile}
           rightInsetPx={rightInsetPx}
@@ -135,6 +148,8 @@ export const MapStage = forwardRef<MapCameraHandle, MapStageProps>(function MapS
           pickMode={pickMode}
           draftPin={draftPin}
           userLocation={userLocation}
+          routeOverlay={routeOverlay}
+          distanceOverlay={distanceOverlay}
           theme={theme}
           isMobile={isMobile}
           rightInsetPx={rightInsetPx}

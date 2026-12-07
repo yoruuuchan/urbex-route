@@ -70,19 +70,19 @@ a {
 
 /* ---------- Shared design primitives ---------- */
 .ya-glass {
-  background: var(--glass-bg);
+  background: var(--lg-surface), var(--glass-bg);
   -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
   backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
   border: 1px solid var(--glass-border);
-  box-shadow: var(--shadow-pop);
+  box-shadow: var(--lg-rim-shadow);
 }
 
 .ya-glass-strong {
-  background: var(--glass-bg-strong);
+  background: var(--lg-surface), var(--glass-bg-strong);
   -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
   backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
   border: 1px solid var(--glass-border);
-  box-shadow: var(--shadow-pop);
+  box-shadow: var(--lg-rim-shadow);
 }
 
 .ya-sunken {
@@ -119,7 +119,7 @@ a {
   transition:
     box-shadow var(--dur-fast) var(--ease-out),
     background var(--dur-fast) var(--ease-out),
-    transform var(--dur-fast) var(--ease-out),
+    transform var(--dur-base) var(--ease-spring),
     opacity var(--dur-fast) var(--ease-out);
 }
 
@@ -131,35 +131,64 @@ a {
 }
 
 .ya-btn-primary {
-  background: var(--primary-500);
+  background:
+    radial-gradient(
+      110px circle at var(--lg-x, 50%) var(--lg-y, 0%),
+      rgba(255, 255, 255, calc(0.28 * var(--lg-glow, 0))),
+      transparent 70%
+    ),
+    var(--lg-primary-sheen),
+    var(--primary-500);
   color: var(--ink-on-primary);
   box-shadow:
-    0 4px 14px rgba(79, 108, 232, 0.25),
-    inset 0 1px 0 rgba(255, 255, 255, 0.18);
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.44),
+    inset 0 -1px 0 rgba(16, 28, 86, 0.22),
+    0 6px 18px -4px rgba(79, 108, 232, 0.38);
 }
 
 .ya-btn-primary:hover:not(:disabled) {
-  background: var(--primary-600);
-  box-shadow: 0 6px 18px rgba(79, 108, 232, 0.34);
+  background:
+    radial-gradient(
+      120px circle at var(--lg-x, 50%) var(--lg-y, 0%),
+      rgba(255, 255, 255, calc(0.32 * var(--lg-glow, 0))),
+      transparent 70%
+    ),
+    var(--lg-primary-sheen),
+    var(--primary-600);
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.54),
+    inset 0 -1px 0 rgba(16, 28, 86, 0.24),
+    0 9px 22px -4px rgba(79, 108, 232, 0.44);
+  transform: translateY(-0.5px);
 }
 
 .ya-btn-primary:active:not(:disabled) {
-  transform: scale(0.985);
-  box-shadow: inset 2px 2px 5px rgba(0, 0, 0, 0.18);
+  transform: scale(0.975);
+  box-shadow: inset 2px 2px 6px rgba(0, 0, 0, 0.2);
 }
 
 .ya-btn-secondary {
-  background: var(--bg-surface);
+  background:
+    radial-gradient(
+      100px circle at var(--lg-x, 50%) var(--lg-y, 0%),
+      var(--lg-catchlight),
+      transparent calc(72% * var(--lg-glow, 0))
+    ),
+    var(--lg-lens-thumb);
   color: var(--ink-1);
-  box-shadow: var(--shadow-raised);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--lg-btn-shadow);
+  -webkit-backdrop-filter: blur(12px) saturate(150%);
+  backdrop-filter: blur(12px) saturate(150%);
 }
 
 .ya-btn-secondary:hover:not(:disabled) {
-  box-shadow: var(--shadow-lifted);
+  box-shadow: var(--lg-btn-shadow-hover);
+  transform: translateY(-0.5px);
 }
 
 .ya-btn-secondary:active:not(:disabled) {
-  transform: scale(0.985);
+  transform: scale(0.975);
   box-shadow: var(--shadow-inset);
 }
 
@@ -187,9 +216,19 @@ a {
 }
 
 .ya-btn-danger {
-  background: var(--error-500);
+  background:
+    radial-gradient(
+      100px circle at var(--lg-x, 50%) var(--lg-y, 0%),
+      rgba(255, 255, 255, calc(0.24 * var(--lg-glow, 0))),
+      transparent 70%
+    ),
+    var(--lg-primary-sheen),
+    var(--error-500);
   color: #ffffff;
-  box-shadow: 0 4px 12px rgba(212, 93, 93, 0.28);
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.36),
+    inset 0 -1px 0 rgba(102, 24, 24, 0.24),
+    0 5px 14px -3px rgba(212, 93, 93, 0.38);
 }
 
 .ya-btn-danger:hover:not(:disabled) {
@@ -313,21 +352,39 @@ a {
   transition:
     box-shadow var(--dur-fast) var(--ease-out),
     background var(--dur-fast) var(--ease-out),
-    color var(--dur-fast) var(--ease-out);
+    color var(--dur-fast) var(--ease-out),
+    transform var(--dur-base) var(--ease-spring);
 }
 
 .ya-chip:hover {
   background: var(--bg-tint);
 }
 
+.ya-chip:active {
+  transform: scale(0.96);
+}
+
 .ya-chip.selected {
-  background: var(--bg-sunken);
+  background:
+    radial-gradient(
+      76px circle at var(--lg-x, 50%) var(--lg-y, 0%),
+      var(--lg-catchlight),
+      transparent calc(72% * var(--lg-glow, 0))
+    ),
+    var(--lg-lens-thumb);
   color: var(--primary-700);
-  box-shadow: var(--shadow-inset), 0 0 0 1.5px var(--primary-500);
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.85),
+    0 0 0 1.5px var(--primary-500),
+    0 4px 12px -4px rgba(79, 108, 232, 0.28);
 }
 
 [data-theme="yoru"] .ya-chip.selected {
   color: var(--primary-700);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    0 0 0 1.5px var(--primary-500),
+    0 4px 14px -4px rgba(122, 149, 250, 0.32);
 }
 
 /* Status pills (semantic 100 bg + 700 text) */

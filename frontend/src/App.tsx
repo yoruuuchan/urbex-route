@@ -18,7 +18,11 @@ import { FilterPopover, countActiveFilters, type ActiveFilters } from './compone
 import { FloatingControls } from './components/FloatingControls';
 import { ImageLightbox } from './components/ImageLightbox';
 import { LibraryPanel, type LibrarySection } from './components/LibraryPanel';
-import type { MapCameraHandle } from './components/MapCanvas/FallbackCanvasMap';
+import type {
+  MapCameraHandle,
+  MapDistanceOverlay,
+  MapRouteOverlay,
+} from './components/MapCanvas/FallbackCanvasMap';
 import { MapStage } from './components/MapCanvas/MapStage';
 import { PlaceDetailPanel, type MobileSheetSnap } from './components/PlaceDetailPanel';
 import { PlaceFormSheet, type PlaceFormInitialCoord } from './components/PlaceFormSheet';
@@ -90,10 +94,11 @@ export function App() {
   const [uploadFeedback, setUploadFeedback] = useState<string | null>(null);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
 
-  // Pin picking & relocation
+  // Pin picking, relocation & map overlays
   const [pickMode, setPickMode] = useState(false);
   const [relocatingPlace, setRelocatingPlace] = useState<PlaceDetail | null>(null);
   const [draftPin, setDraftPin] = useState<{ lng: number; lat: number } | null>(null);
+  const [routeOverlay, setRouteOverlay] = useState<MapRouteOverlay | null>(null);
   const [pickedFormCoord, setPickedFormCoord] = useState<PlaceFormInitialCoord | null>(null);
   const [mapPickLabel, setMapPickLabel] = useState<string | null>(null);
   const mapPicker = useRef<{
@@ -151,6 +156,7 @@ export function App() {
       setAuthState('unauthenticated');
       setSurface({ kind: 'none' });
       setPlaceDetail(null);
+      setRouteOverlay(null);
       setSettingsOpen(false);
       setFilterOpen(false);
       mapPicker.current = null;
@@ -298,6 +304,26 @@ export function App() {
         : null;
 
   const basketIds = useMemo(() => new Set(basket.items.map((i) => i.id)), [basket.items]);
+
+  const focusCoordinate = useCallback((lng: number, lat: number) => {
+    mapRef.current?.flyTo(lng, lat);
+  }, []);
+
+  const fitCoordinates = useCallback((coords: Array<{ lng: number; lat: number }>) => {
+    mapRef.current?.fitCoordinates(coords);
+  }, []);
+
+  const distanceOverlay = useMemo<MapDistanceOverlay | null>(() => {
+    if (!activeFilters.radiusMeters || !activeFilters.distanceCenter) return null;
+    const { lng, lat, coordinateSystem } = activeFilters.distanceCenter;
+    const [displayLng, displayLat] =
+      coordinateSystem === 'WGS84' ? wgs84ToGcj02Display(lng, lat) : [lng, lat];
+    return {
+      lng: displayLng,
+      lat: displayLat,
+      radiusMeters: activeFilters.radiusMeters,
+    };
+  }, [activeFilters.radiusMeters, activeFilters.distanceCenter]);
 
   const activeFilterCount = countActiveFilters(activeFilters);
 
@@ -527,6 +553,7 @@ export function App() {
       setSettingsOpen(false);
       setSurface({ kind: 'none' });
       setPlaceDetail(null);
+      setRouteOverlay(null);
       setFilterOpen(false);
       stopMapPick();
       setAuthState('unauthenticated');
@@ -561,14 +588,23 @@ export function App() {
 
   function pickFilterCenter() {
     const openFilters = () => setFilterOpen(true);
-    startMapPick('点击地图选择距离筛选中心', (coordinate) => {
-      setActiveFilters((current) => ({
-        ...current,
-        radiusMeters: current.radiusMeters ?? 5000,
-        distanceCenter: coordinate,
-      }));
-      openFilters();
-    }, openFilters);
+    startMapPick(
+      '点击地图选择距离筛选中心',
+      (coordinate) => {
+        setActiveFilters((current) => ({
+          ...current,
+          radiusMeters: current.radiusMeters ?? 5000,
+          distanceCenter: coordinate,
+        }));
+        const [displayLng, displayLat] =
+          coordinate.coordinateSystem === 'WGS84'
+            ? wgs84ToGcj02Display(coordinate.lng, coordinate.lat)
+            : [coordinate.lng, coordinate.lat];
+        mapRef.current?.flyTo(displayLng, displayLat, 13.5);
+        openFilters();
+      },
+      openFilters,
+    );
   }
 
   // Keep the active map point clear of the side panel and bottom sheet.
@@ -615,6 +651,8 @@ export function App() {
             : '点击地图任意位置落针')
         }
         draftPin={draftPin}
+        routeOverlay={surface.kind === 'routes' ? routeOverlay : null}
+        distanceOverlay={distanceOverlay}
         theme={theme}
         isMobile={isMobile}
         rightInsetPx={desktopRightInset}
@@ -785,19 +823,24 @@ export function App() {
           initialView={surface.initialView}
           pickingOnMap={pickingOnMap}
           onPickOnMap={(onPicked) => startMapPick('点击地图选择路线位置', onPicked)}
+          onRoutePreviewChange={setRouteOverlay}
+          onFocusCoordinate={focusCoordinate}
+          onFitCoordinates={fitCoordinates}
+          onNotify={(msg, tone) => pushToast(msg, { tone: tone ?? 'ok' })}
           onClose={() => {
             stopMapPick();
+            setRouteOverlay(null);
             setSurface({ kind: 'basket' });
           }}
         />
       )}
       {surface.kind === 'library' && (
         <LibraryPanel
-          key={surface.section}
           section={surface.section}
           isMobile={isMobile}
           pickingOnMap={pickingOnMap}
           collections={collections}
+          onSectionChange={(section) => setSurface({ kind: 'library', section })}
           onCollectionsChange={(next) => {
             setCollections(next);
             if (activeFilters.collectionId) {
@@ -809,12 +852,20 @@ export function App() {
             }
           }}
           onBrowseCollection={(collectionId) => {
+            const target = collections.find((c) => c.id === collectionId);
             setSearchText('');
             setDebouncedSearch('');
-            setActiveFilters({ ...EMPTY_FILTERS, collectionId });
+            const nextFilters: ActiveFilters = { ...EMPTY_FILTERS, collectionId };
+            setActiveFilters(nextFilters);
             setSurface({ kind: 'none' });
+            if (target) pushToast(`已筛选合集「${target.name}」`, { tone: 'info' });
+            void fetchPlaces('', nextFilters).then((list) => {
+              if (list && list.length > 0) mapRef.current?.fitPlaces(list);
+            });
           }}
+          onFocusCoordinate={focusCoordinate}
           onPickOnMap={(onPicked) => startMapPick('点击地图选择常用出发点', onPicked)}
+          onNotify={(msg, tone) => pushToast(msg, { tone: tone ?? 'ok' })}
           onClose={() => {
             stopMapPick();
             setSurface({ kind: 'none' });

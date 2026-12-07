@@ -2,10 +2,11 @@ import { useRef, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
+  ChevronRight,
+  Compass,
   Download,
   FolderOpen,
   LogOut,
-  MapPin,
   Moon,
   Sun,
   Upload,
@@ -155,12 +156,35 @@ export function SettingsModal({
 
           <section className="settings-block">
             <div className="settings-block-title">地点管理</div>
-            <div className="route-toolbar">
-              <button type="button" className="ya-btn ya-btn-secondary ya-btn-sm" onClick={() => onOpenLibrary('collections')}>
-                <FolderOpen size={14} strokeWidth={1.85} /> 地点合集
+            <div className="backup-well ya-sunken settings-nav-list">
+              <button
+                type="button"
+                className="settings-nav-row"
+                onClick={() => onOpenLibrary('collections')}
+              >
+                <span className="settings-nav-ico">
+                  <FolderOpen size={15} strokeWidth={1.85} />
+                </span>
+                <div className="route-grow">
+                  <div className="backup-row-title">地点合集</div>
+                  <div className="backup-row-sub">按专题或片区分组整理收藏，地图一键切换</div>
+                </div>
+                <ChevronRight size={15} strokeWidth={1.75} className="route-row-chev" />
               </button>
-              <button type="button" className="ya-btn ya-btn-secondary ya-btn-sm" onClick={() => onOpenLibrary('departures')}>
-                <MapPin size={14} strokeWidth={1.85} /> 常用出发点
+              <div className="backup-divider" />
+              <button
+                type="button"
+                className="settings-nav-row"
+                onClick={() => onOpenLibrary('departures')}
+              >
+                <span className="settings-nav-ico">
+                  <Compass size={15} strokeWidth={1.85} />
+                </span>
+                <div className="route-grow">
+                  <div className="backup-row-title">常用出发点</div>
+                  <div className="backup-row-sub">保存家、公司或常住酒店，排路线时快捷选用</div>
+                </div>
+                <ChevronRight size={15} strokeWidth={1.75} className="route-row-chev" />
               </button>
             </div>
           </section>
@@ -259,12 +283,12 @@ export function SettingsModal({
                     校验通过 · {selectedFile.name}
                   </div>
                   <div className="backup-stats">
-                    <span>地点 {validation.places}</span>
-                    <span>图片 {validation.images}</span>
-                    <span>路线清单 {validation.basketItems}</span>
-                    <span>已保存路线 {validation.savedRoutes}</span>
-                    <span>地点合集 {validation.collections}</span>
-                    <span>常用出发点 {validation.departurePoints}</span>
+                    <span className="ya-badge primary">地点 {validation.places}</span>
+                    <span className="ya-badge primary">图片 {validation.images}</span>
+                    <span className="ya-badge neutral">路线清单 {validation.basketItems}</span>
+                    <span className="ya-badge neutral">已保存路线 {validation.savedRoutes}</span>
+                    <span className="ya-badge neutral">地点合集 {validation.collections}</span>
+                    <span className="ya-badge neutral">常用出发点 {validation.departurePoints}</span>
                   </div>
                   <div className="backup-meta ya-mono">
                     备份时间：{formatTimestamp(validation.createdAt)}
