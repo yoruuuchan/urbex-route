@@ -1,4 +1,4 @@
-# 第一阶段后端架构
+# 后端架构
 
 ## 技术选型与目录
 
@@ -35,6 +35,7 @@ FastAPI 从 `URBEX_FRONTEND_DIST` 托管前端构建产物，使页面、API 和
 | `place_links` | 地点 ID、顺序、URL、可空标题。编辑时随地点一次替换。 |
 | `images` | 图片 UUID、地点 ID、内容哈希、顺序、宽高、大小及创建时间。相同内容可由多条图片记录引用，图片 URL 使用 UUID。 |
 | `basket_items` | 地点 ID 唯一，按加入顺序取出。软删除后隐藏，撤销删除后回到原有位置。 |
+| `saved_routes` | UUID、名称、规划起终点、有序地点 ID、方式、已完成地点 ID 和时间戳。手工起终点统一保存为 WGS84。 |
 
 自定义类型随地点保存。筛选接口汇总默认类型和当前在用的自定义类型、标签。收藏列表按更新时间排序，用于渲染聚合点。附近和重复提醒在 WGS84 上计算直线距离，提交新建由用户决定。一次编辑由一个 SQLite 事务写完。软删除保留关联资料与恢复能力。
 
@@ -42,7 +43,7 @@ FastAPI 从 `URBEX_FRONTEND_DIST` 托管前端构建产物，使页面、API 和
 
 - 上传字段为 `file`，每次一张。JPEG、PNG、WebP、HEIC/HEIF、AVIF 输入上限 20 MiB 和 6400 万像素。服务器按 EXIF 方向旋转，最长边压到 2048 像素，存 WebP 并清除源元数据。每地最多 5 张，最早的剩余图片自动当封面。
 - 图片通过带站点会话的 `/api/v1/images/{image_id}` 读取。`data/images/` 保存的是压缩图。新增图片的处理结果与已保存的地点相互独立。
-- 备份以 `manifest.json` 记录 `formatVersion=1` 与 UTC `createdAt`。`data.json` 含 `places`、`images`、`basket`，地点记录内含标签和链接。`images/` 中每个哈希保存一份 WebP。备份包含软删除地点、图片和恢复所需 ID 与顺序。密码、高德密钥和部署设置仍由部署者在 `.env` 管理。
+- 备份以 `manifest.json` 记录 `formatVersion=2` 与 UTC `createdAt`。`data.json` 含 `places`、`images`、`basket`、`routes`，地点记录内含标签和链接，路线记录包含已完成站点。`images/` 中每个哈希保存一份 WebP。恢复兼容第一阶段导出的格式 1。密码、高德密钥和部署设置由部署者在 `.env` 管理。
 - `validate` 读取文件目录、版本、JSON、引用关系、图片哈希与图像元数据，返回计数及 SHA-256。`restore` 要求同一份 ZIP 和 SHA-256，并再次验证后才在事务里整体替换。写入异常时回滚旧数据库，同时清理未被引用的新图片。ZIP 的原始及展开体积都受 `URBEX_BACKUP_MAX_MIB` 约束。
 
 ## 地图服务适配
@@ -54,3 +55,9 @@ FastAPI 从 `URBEX_FRONTEND_DIST` 托管前端构建产物，使页面、API 和
 - 高德限额归一成 `429 MAP_QUOTA_EXCEEDED`，连接和上游响应异常为 `502` 或 `504`，缺密钥为 `503`。界面应按操作查询，账号实际配额、授权范围及超额行为以高德控制台为准。 [高德错误码](https://lbs.amap.com/api/webservice/guide/tools/info/) · [基础服务计费](https://lbs.amap.com/pages/base_service_price) · [高德服务协议](https://lbs.amap.com/pages/terms/)
 
 自动化测试覆盖高德请求路径、参数、签名、GCJ02 转换、响应字段、安全代理转发和错误映射。已在同源部署的站点实测高德矢量与卫星图层切换、重庆 POI 和逆地理编码。移动端高精度定位按对应功能验收。
+
+## 路线规划
+
+- 路线按手动排序的地点 ID 计算。公交和步行调用高德 2.0 API 逐段估算，公交起终点的 `citycode` 从逆地理编码获取，在一次算路请求内复用。驾车按相同顺序传入途经点，一条路线最多安排 16 个停靠点。 [高德路径规划 2.0](https://lbs.amap.com/api/webservice/guide/api/newroute)
+- 每段独立返回时长、距离或失败原因。重试时只请求这一段。路线打开时重新读取地点坐标，再向高德估算交通时间。软删除的站点继续显示提示，并从新计算中跳过。
+- 进度按路线和地点 ID 写入 SQLite。同一站点重复提交相同进度可安全重试。手机端从浏览器取得实时位置，或让使用者指定替代起点，再通过高德官方 URI 打开对应交通方式。 [高德导航交接](https://lbs.amap.com/api/uri-api/guide/travel/route)

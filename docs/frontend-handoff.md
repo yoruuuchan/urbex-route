@@ -57,7 +57,9 @@ server: {
 | 附近和重复提醒 | `GET /places/{place_id}/nearby`、`GET /places/duplicates` | 返回按直线距离排序的 `items` 和 `radiusMeters`。重复提醒传 `lng`、`lat`、`coordinateSystem`。两接口支持 `radiusMeters`、`limit`。 |
 | 图片 | `POST /places/{place_id}/images`、`GET /images/{image_id}`、`DELETE /places/{place_id}/images/{image_id}` | `FormData` 字段 `file`。上传返回 `201` 及图片对象，加载返回 WebP，删除返回 `204`。上传或删除后刷新详情以获得封面。 |
 | 分享文案 | `POST /links/extract` | 发 `{ text }`，成功返回 `link`，提取不到时返回 `fallbackNote`。 |
-| 路线清单 | `GET /basket`、`PUT/DELETE /basket/{place_id}` | `{ count, items }`，按首次加入顺序。重复添加保留原位。 |
+| 路线清单 | `GET /basket`、`PUT/DELETE /basket/{place_id}` | `{ count, items }`，按首次加入顺序。可将清单作为新路线的初始顺序。 |
+| 算路 | `POST /routes/plan`、`POST /routes/plan/leg` | 全量规划传有序 `stopIds`，返回 `legs` 和已跳过的 `omittedStopIds`。单段重试传该段的 `origin`、`destination` 和 `waypoints`。 |
+| 保存路线与进度 | `GET/POST /routes`、`GET/PUT/DELETE /routes/{route_id}`、`PATCH /routes/{route_id}/stops/{place_id}` | 保存 `{ name, draft }`，详情附带最新坐标及 `completedStopIds`。进度请求为 `{ completed: boolean }`。坐标为空的收藏地点已经删除。 |
 | 地图配置 | `GET /map/config` | `mode`、`baseMap`、`satelliteLayers`、`sdk` 和服务可用性。Mock 的 `mode` 为 `mock` 且 `sdk` 为空。 |
 | 高德搜索和地址 | `GET /map/poi`、`GET /map/reverse-geocode` | POI 传 `q`，可带 `region`、`page`、`pageSize`。逆地理传 `lng`、`lat`、`coordinateSystem`。空地址正常返回 `null` 字段。 |
 | 完整备份 | `GET /backups/export` | ZIP 下载，包含软删除记录。 |
@@ -78,4 +80,5 @@ server: {
 2. **保持坐标体系明确。** 高德 Marker、聚合点和地图定位展示使用 `amapCoordinate` 的 `[lng, lat]`。高德点击或长按的位置以 `GCJ02` 提交。浏览器原生 GPS 经度纬度以 `WGS84` 提交。取 `poi.coordinate` 可直接填入地点请求。避免再次偏移服务器返回的 GCJ02。
 3. **保持同源会话。** 使用相对 API 路径及站点 Cookie，生产前端与 API 通过同一 HTTPS origin 暴露。初始化真实底图前设置 `window._AMapSecurityConfig = { serviceHost: window.location.origin + sdk.securityProxyPath }`，随后用 `sdk.key` 加载高德 2.0。高德安全密钥与 Web 服务 Key 由服务器管理。 [高德 JS 安全代理](https://lbs.amap.com/api/javascript-api-v2/guide/abc/jscode)
 4. **按界面场景使用接口。** 首页搜索走收藏接口，“新增地点”走高德 POI。Marker 聚合与移动端 Bottom Sheet 由前端根据筛选后的地点摘要渲染。Mock 使用虚构点位测试交互。真实图层、定位与聚合用浏览器验收。 [高德点聚合](https://lbs.amap.com/api/javascript-api-v2/guide/amap-massmarker/marker-cluster) · [高德定位](https://lbs.amap.com/api/javascript-api-v2/guide/services/geolocation)
-5. **在各自目录提交。** Antigravity 改 `frontend/`，Codex 改 `backend/`、`contracts/`、数据库迁移及服务配置。接口、坐标、密码会话、图片访问或数据迁移需要变更时，先定新契约再动共享部分。第一阶段路线清单保存候选地点的加入顺序，图层配置保留卫星图源的接入位。
+5. **在各自目录提交。** Antigravity 改 `frontend/`，Codex 改 `backend/`、`contracts/`、数据库迁移及服务配置。接口、坐标、密码会话、图片访问或数据迁移需要变更时，先定新契约再动共享部分。现有路线清单使用 `/basket`，正式路线与进度使用 `/routes`。
+6. **使用服务端返回的计划结构。** 起终点支持收藏引用或带名称和坐标的地图点。计算时以用户排序为准，`estimate` 为空的路段展示错误与单独重试。去高德导航时使用当前定位、手动选择的起点或上一站。
