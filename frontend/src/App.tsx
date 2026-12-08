@@ -1,5 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { api, getFriendlyErrorMessage, setUnauthorizedListener } from './api/client';
+import { App as CapApp } from '@capacitor/app';
+import { StatusBar, Style as StatusBarStyle } from '@capacitor/status-bar';
+import {
+  api,
+  getFriendlyErrorMessage,
+  isLocalFirstMode,
+  setUnauthorizedListener,
+} from './api/client';
+import { isNativeApp } from './local/amapKeys';
 import type {
   AccessStatus,
   Basket,
@@ -76,9 +84,9 @@ export function App() {
     return saved === 'yoru' ? 'yoru' : 'akari';
   });
 
-  // Auth state
-  const [authState, setAuthState] = useState<'checking' | 'unauthenticated' | 'authenticated'>(
-    'checking',
+  // Auth state — local-first & Android APK boot straight to the map with zero password wall
+  const [authState, setAuthState] = useState<'checking' | 'unauthenticated' | 'authenticated'>(() =>
+    isLocalFirstMode() ? 'authenticated' : 'checking',
   );
 
   // Core data
@@ -140,10 +148,16 @@ export function App() {
   const listAbortRef = useRef<AbortController | null>(null);
   const detailAbortRef = useRef<AbortController | null>(null);
 
-  // Sync theme attribute
+  // Sync theme attribute & Android native StatusBar icon tone
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
     localStorage.setItem('urbex-theme', theme);
+    if (isNativeApp()) {
+      void StatusBar.setStyle({
+        style: theme === 'yoru' ? StatusBarStyle.Dark : StatusBarStyle.Light,
+      }).catch(() => {});
+      void StatusBar.setOverlaysWebView({ overlay: true }).catch(() => {});
+    }
   }, [theme]);
 
   // Toast helper
@@ -196,15 +210,18 @@ export function App() {
     return () => setUnauthorizedListener(null);
   }, []);
 
-  // Boot session check
+  // Boot session check (in local-first web demo, silently probes server map-config for Amap proxy)
   useEffect(() => {
     api
       .getSession()
       .then((res) => {
         setAuthState(res.authenticated ? 'authenticated' : 'unauthenticated');
+        if (isLocalFirstMode()) {
+          void api.getMapConfig().then(setMapConfig).catch(() => {});
+        }
       })
       .catch(() => {
-        setAuthState('unauthenticated');
+        setAuthState(isLocalFirstMode() ? 'authenticated' : 'unauthenticated');
       });
   }, []);
 
@@ -648,6 +665,58 @@ export function App() {
       { tone: options.imageSummary?.includes('失败') ? 'error' : 'ok' },
     );
   };
+
+  // Android hardware back button closes overlays gracefully before exiting app
+  const backStateRef = useRef({
+    lightboxIndex,
+    keyGuideOpen,
+    feedbackOpen,
+    settingsOpen,
+    mobileAddOpen,
+    filterOpen,
+    surfaceKind: surface.kind,
+    mobileHomeSnap,
+  });
+  backStateRef.current = {
+    lightboxIndex,
+    keyGuideOpen,
+    feedbackOpen,
+    settingsOpen,
+    mobileAddOpen,
+    filterOpen,
+    surfaceKind: surface.kind,
+    mobileHomeSnap,
+  };
+
+  useEffect(() => {
+    if (!isNativeApp()) return;
+    const handlePromise = CapApp.addListener('backButton', () => {
+      const s = backStateRef.current;
+      if (s.lightboxIndex !== null) {
+        setLightboxIndex(null);
+      } else if (s.keyGuideOpen) {
+        setKeyGuideOpen(false);
+      } else if (s.feedbackOpen) {
+        setFeedbackOpen(false);
+      } else if (s.settingsOpen) {
+        setSettingsOpen(false);
+      } else if (s.mobileAddOpen) {
+        setMobileAddOpen(false);
+      } else if (s.filterOpen) {
+        setFilterOpen(false);
+      } else if (s.surfaceKind !== 'none') {
+        setSurface({ kind: 'none' });
+        setPlaceDetail(null);
+      } else if (s.mobileHomeSnap !== 'collapsed') {
+        setMobileHomeSnap('collapsed');
+      } else {
+        void CapApp.exitApp();
+      }
+    });
+    return () => {
+      void handlePromise.then((listener) => listener.remove());
+    };
+  }, []);
 
   // Full refresh after backup restore
   const handleRestored = async () => {
@@ -1109,6 +1178,14 @@ export function App() {
           onGeoJsonImported={async () => {
             await Promise.all([fetchPlaces(), api.getPlaceFilters().then(setFilterOptions)]);
           }}
+          onResetDemo={
+            isLocalFirstMode()
+              ? async () => {
+                  await api.resetDemoData();
+                  await handleRestored();
+                }
+              : undefined
+          }
           onOpenKeyGuide={() => setKeyGuideOpen(true)}
           onOpenFeedback={() => {
             setFeedbackContext('设置页面');
@@ -1150,11 +1227,20 @@ export function App() {
         onClose={() => setFeedbackOpen(false)}
       />
 
-      {/* Amap Key Setup Guide Modal */}
+      {/* Amap Key Setup Guide & Local Config Modal */}
       <AmapKeyGuideModal
         open={keyGuideOpen}
         isMobile={isMobile}
         mapConfig={mapConfig}
+        onConfigSaved={() => {
+          void api.getMapConfig().then((cfg) => {
+            setMapConfig(cfg);
+            pushToast(
+              cfg.sdk ? '已切换至高德 2.0 实时底图' : '已切换至开源免费真地图（免 Key）',
+              { tone: 'ok' },
+            );
+          });
+        }}
         onClose={() => setKeyGuideOpen(false)}
       />
 

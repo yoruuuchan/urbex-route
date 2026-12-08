@@ -1,7 +1,13 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Check, Copy, ExternalLink, KeyRound, X } from 'lucide-react';
+import { Check, Copy, ExternalLink, KeyRound, Save, X } from 'lucide-react';
 import { GITHUB_REPO_URL, type MapConfig } from '../api/types';
+import {
+  isNativeApp,
+  loadLocalAmapConfig,
+  saveLocalAmapConfig,
+  type PreferredMapEngine,
+} from '../local/amapKeys';
 import { GLASS_SPRING } from '../utils/glassOptics';
 import { copyTextToClipboard } from '../utils/sharing';
 
@@ -9,6 +15,7 @@ interface AmapKeyGuideModalProps {
   open: boolean;
   isMobile: boolean;
   mapConfig: MapConfig | null;
+  onConfigSaved?: () => void;
   onClose: () => void;
 }
 
@@ -20,9 +27,54 @@ export function AmapKeyGuideModal({
   open,
   isMobile,
   mapConfig,
+  onConfigSaved,
   onClose,
 }: AmapKeyGuideModalProps) {
+  const [webJsKey, setWebJsKey] = useState('');
+  const [securityJsCode, setSecurityJsCode] = useState('');
+  const [webServiceKey, setWebServiceKey] = useState('');
+  const [preferredEngine, setPreferredEngine] = useState<PreferredMapEngine>('auto');
+  const [savedNotice, setSavedNotice] = useState(false);
   const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    const cfg = loadLocalAmapConfig();
+    setWebJsKey(cfg.webJsKey);
+    setSecurityJsCode(cfg.securityJsCode);
+    setWebServiceKey(cfg.webServiceKey);
+    setPreferredEngine(cfg.preferredEngine);
+    setSavedNotice(false);
+  }, [open]);
+
+  const handleSave = () => {
+    saveLocalAmapConfig({
+      webJsKey,
+      securityJsCode,
+      webServiceKey,
+      preferredEngine,
+    });
+    setSavedNotice(true);
+    onConfigSaved?.();
+    window.setTimeout(() => {
+      setSavedNotice(false);
+      onClose();
+    }, 650);
+  };
+
+  const handleClearKeys = () => {
+    setWebJsKey('');
+    setSecurityJsCode('');
+    setWebServiceKey('');
+    setPreferredEngine('auto');
+    saveLocalAmapConfig({
+      webJsKey: '',
+      securityJsCode: '',
+      webServiceKey: '',
+      preferredEngine: 'auto',
+    });
+    onConfigSaved?.();
+  };
 
   const handleCopySnippet = async () => {
     const ok = await copyTextToClipboard(ENV_SNIPPET);
@@ -45,7 +97,7 @@ export function AmapKeyGuideModal({
         >
           <motion.section
             className={`am-key-guide-sheet ${isMobile ? 'mobile' : 'desktop'}`}
-            aria-label="高德地图 Key 配置指引"
+            aria-label="地图源与高德 Key 配置"
             role="dialog"
             aria-modal="true"
             initial={isMobile ? { y: 48, opacity: 0 } : { scale: 0.96, opacity: 0 }}
@@ -60,8 +112,8 @@ export function AmapKeyGuideModal({
                   <KeyRound size={17} strokeWidth={2} />
                 </span>
                 <div>
-                  <h2 className="am-feedback-title">高德地图 Key 配置指引</h2>
-                  <p className="am-feedback-sub">自部署与安卓端用户 3 分钟免费开通</p>
+                  <h2 className="am-feedback-title">地图源与高德 Key 配置</h2>
+                  <p className="am-feedback-sub">默认免费开源真地图 · 填高德 Key 可解锁路况/POI</p>
                 </div>
               </div>
               <button
@@ -69,7 +121,7 @@ export function AmapKeyGuideModal({
                 className="am-circle-close"
                 data-glass-tier="dew"
                 onClick={onClose}
-                aria-label="关闭指引"
+                aria-label="关闭配置"
               >
                 <X size={18} strokeWidth={2.2} />
               </button>
@@ -78,18 +130,104 @@ export function AmapKeyGuideModal({
             <div className="am-key-guide-scroll">
               <div className="am-key-status-row">
                 <div className="am-key-status-pill">
-                  <span className={`ya-dot ${mapConfig?.sdk ? 'success' : 'warning'}`} />
-                  <span>JS 底图：{mapConfig?.sdk ? '已生效' : '未配置'}</span>
+                  <span className={`ya-dot ${mapConfig?.sdk ? 'success' : 'frost'}`} />
+                  <span>当前底图：{mapConfig?.sdk ? '高德 2.0' : '开源免费地图（免 Key）'}</span>
                 </div>
                 <div className="am-key-status-pill">
-                  <span className={`ya-dot ${mapConfig?.placeSearchAvailable ? 'success' : 'warning'}`} />
-                  <span>POI / 算路：{mapConfig?.placeSearchAvailable ? '已生效' : '未配置'}</span>
+                  <span
+                    className={`ya-dot ${mapConfig?.placeSearchAvailable ? 'success' : 'warning'}`}
+                  />
+                  <span>POI / 实时算路：{mapConfig?.placeSearchAvailable ? '已启用' : '离线估算'}</span>
                 </div>
+              </div>
+
+              {/* Interactive local Amap Key form */}
+              <div className="am-card am-key-form">
+                <div className="am-key-form-head">
+                  <strong>本机配置（仅存当前设备）</strong>
+                  {(webJsKey || securityJsCode || webServiceKey) && (
+                    <button
+                      type="button"
+                      className="am-link-blue-btn"
+                      onClick={handleClearKeys}
+                    >
+                      清空 Key
+                    </button>
+                  )}
+                </div>
+
+                <label className="am-feedback-field">
+                  <span>底图引擎偏好</span>
+                  <div className="am-engine-pills">
+                    {(
+                      [
+                        { id: 'auto', label: '自动优先' },
+                        { id: 'open', label: '开源免 Key' },
+                        { id: 'amap', label: '高德 2.0' },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        className={`ya-chip ${preferredEngine === opt.id ? 'selected' : ''}`}
+                        onClick={() => setPreferredEngine(opt.id)}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </label>
+
+                <label className="am-feedback-field">
+                  <span>高德 Web 端（JS API）Key</span>
+                  <input
+                    type="text"
+                    className="ya-input ya-mono"
+                    placeholder="用于加载高德矢量 / 实时路况 / 卫星图"
+                    value={webJsKey}
+                    onChange={(e) => setWebJsKey(e.target.value)}
+                  />
+                </label>
+
+                <label className="am-feedback-field">
+                  <span>高德 Web 端安全密钥（jscode）</span>
+                  <input
+                    type="password"
+                    className="ya-input ya-mono"
+                    placeholder="与上方 JS Key 配套的安全密钥"
+                    value={securityJsCode}
+                    onChange={(e) => setSecurityJsCode(e.target.value)}
+                  />
+                </label>
+
+                <label className="am-feedback-field">
+                  <span>高德 Web 服务 Key（可选）</span>
+                  <input
+                    type="text"
+                    className="ya-input ya-mono"
+                    placeholder={
+                      isNativeApp()
+                        ? '用于高德 POI 搜索、逆地理与精准公交算路'
+                        : '安卓 App 内直连生效；网页端无 Key 也可使用离线估算'
+                    }
+                    value={webServiceKey}
+                    onChange={(e) => setWebServiceKey(e.target.value)}
+                  />
+                </label>
+
+                <button
+                  type="button"
+                  className="am-detail-primary-cta compact"
+                  onClick={handleSave}
+                >
+                  {savedNotice ? <Check size={16} strokeWidth={2.4} /> : <Save size={15} strokeWidth={2.2} />}
+                  <span>{savedNotice ? '已保存，正在应用…' : '保存并立即生效'}</span>
+                </button>
               </div>
 
               <ol className="am-key-steps">
                 <li>
-                  <strong>注册高德开放平台</strong>
+                  <strong>如何免费申请高德个人 Key（约 3 分钟）</strong>
                   <p>
                     前往{' '}
                     <a
@@ -104,21 +242,21 @@ export function AmapKeyGuideModal({
                   </p>
                 </li>
                 <li>
-                  <strong>添加两把 Key</strong>
+                  <strong>在该应用下添加两把 Key</strong>
                   <p>
                     ① 平台选「<strong>Web 端（JS API）</strong>」→ 复制 <code>Key</code> 和{' '}
-                    <code>安全密钥 (jscode)</code>（用于矢量、路况、卫星底图）。
+                    <code>安全密钥 (jscode)</code> 填入上方输入框。
                   </p>
                   <p>
-                    ② 平台选「<strong>Web 服务</strong>」→ 复制 <code>Key</code>（用于 POI
-                    地点搜索、逆地理编码与路线耗时计算）。
+                    ② 平台选「<strong>Web 服务</strong>」→ 复制 <code>Key</code> 填入第三格，解锁高德
+                    POI 搜索与实时公交/步行/驾车算路。
                   </p>
                 </li>
                 <li>
-                  <strong>写入服务端 .env 并重启</strong>
+                  <strong>如果你是自部署网页服务端</strong>
                   <div className="am-code-card">
                     <div className="am-code-head">
-                      <span>.env 配置模板</span>
+                      <span>服务端 .env 参考模板</span>
                       <button
                         type="button"
                         className="am-code-copy"
@@ -130,12 +268,6 @@ export function AmapKeyGuideModal({
                     </div>
                     <pre className="am-code-pre ya-mono">{ENV_SNIPPET}</pre>
                   </div>
-                </li>
-                <li>
-                  <strong>安卓端同步生效</strong>
-                  <p>
-                    安全密钥由服务端通过 <code>/_AMapService</code> 同源代理注入，不会暴露在公开代码里；只要服务端填好，手机端登录即可直接使用。
-                  </p>
                 </li>
               </ol>
 
@@ -149,13 +281,6 @@ export function AmapKeyGuideModal({
                   <span>查看完整图文文档</span>
                   <ExternalLink size={14} strokeWidth={2} />
                 </a>
-                <button
-                  type="button"
-                  className="am-detail-primary-cta compact"
-                  onClick={onClose}
-                >
-                  我知道了
-                </button>
               </div>
             </div>
           </motion.section>

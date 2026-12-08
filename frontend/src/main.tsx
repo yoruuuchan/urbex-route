@@ -6,6 +6,7 @@ import './styles/global.css';
 import './styles/app.css';
 import './styles/mobile-apple-maps.css';
 import { App } from './App';
+import { isNativeApp } from './local/amapKeys';
 import { initLiquidGlassPointer } from './utils/liquidGlass';
 
 initLiquidGlassPointer();
@@ -18,7 +19,12 @@ createRoot(document.getElementById('root')!).render(
   </StrictMode>,
 );
 
-if (import.meta.env.PROD && window.isSecureContext && 'serviceWorker' in navigator) {
+if (
+  import.meta.env.PROD &&
+  !isNativeApp() &&
+  window.isSecureContext &&
+  'serviceWorker' in navigator
+) {
   window.addEventListener('load', () => {
     void navigator.serviceWorker.register('/sw.js').catch((failure: unknown) => {
       console.warn('Unable to register the offline page', failure);

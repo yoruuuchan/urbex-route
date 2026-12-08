@@ -1,5 +1,6 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import type { AmapSdk, CoordinateInput, MapLayerMode, PlaceSummary } from '../../api/types';
+import { loadLocalAmapConfig } from '../../local/amapKeys';
 import type { MapCameraHandle, MapCanvasCommonProps } from './FallbackCanvasMap';
 import { buildMarkerSvgHtml, getMarkerVisual } from './markerStyle';
 
@@ -23,7 +24,11 @@ interface AmapViewProps extends MapCanvasCommonProps {
 const sdkLoadCache = new Map<string, Promise<any>>();
 
 function loadAmapSdk(sdk: AmapSdk): Promise<any> {
-  const cacheKey = `${sdk.version}:${sdk.key}:${sdk.securityProxyPath}`;
+  const localCfg = loadLocalAmapConfig();
+  const useClientSecurityCode = Boolean(
+    localCfg.webJsKey && localCfg.securityJsCode && localCfg.webJsKey === sdk.key,
+  );
+  const cacheKey = `${sdk.version}:${sdk.key}:${useClientSecurityCode ? 'direct' : sdk.securityProxyPath}`;
   const existing = sdkLoadCache.get(cacheKey);
   if (existing) return existing;
 
@@ -33,10 +38,17 @@ function loadAmapSdk(sdk: AmapSdk): Promise<any> {
       return;
     }
 
-    // Must be set before loading Amap JS 2.0 script per docs/frontend-handoff.md
-    window._AMapSecurityConfig = {
-      serviceHost: `${window.location.origin}${sdk.securityProxyPath}`,
-    };
+    // Use direct client securityJsCode when user configured their own local Key (Android APK / local mode);
+    // otherwise use same-origin server security proxy (/_AMapService) for hosted Demo / self-host.
+    if (useClientSecurityCode) {
+      window._AMapSecurityConfig = {
+        securityJsCode: localCfg.securityJsCode,
+      };
+    } else if (sdk.securityProxyPath) {
+      window._AMapSecurityConfig = {
+        serviceHost: `${window.location.origin}${sdk.securityProxyPath}`,
+      };
+    }
 
     const script = document.createElement('script');
     const plugins = 'AMap.MarkerCluster';

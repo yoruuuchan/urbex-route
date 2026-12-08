@@ -1,14 +1,43 @@
+import { Geolocation } from '@capacitor/geolocation';
 import type { Wgs84 } from '../api/types';
+import { isNativeApp } from '../local/amapKeys';
 
-const USABLE_ACCURACY_METERS = 100;
-const LOCATION_TIMEOUT_MS = 9000;
+const USABLE_ACCURACY_METERS = 150;
+const LOCATION_TIMEOUT_MS = 10000;
 
 export interface DeviceLocation {
   coordinate: Wgs84;
   accuracy: number;
 }
 
-export function getPreciseLocation(): Promise<DeviceLocation> {
+export async function getPreciseLocation(): Promise<DeviceLocation> {
+  if (isNativeApp()) {
+    try {
+      const perms = await Geolocation.checkPermissions();
+      if (perms.location !== 'granted' && perms.coarseLocation !== 'granted') {
+        const req = await Geolocation.requestPermissions();
+        if (req.location !== 'granted' && req.coarseLocation !== 'granted') {
+          throw new Error('定位权限未授予，请在系统应用权限中开启位置权限，或在地图上选点');
+        }
+      }
+      const pos = await Geolocation.getCurrentPosition({
+        enableHighAccuracy: true,
+        timeout: LOCATION_TIMEOUT_MS,
+        maximumAge: 3000,
+      });
+      const { longitude, latitude, accuracy } = pos.coords;
+      return {
+        coordinate: { lng: longitude, lat: latitude, coordinateSystem: 'WGS84' },
+        accuracy: Number.isFinite(accuracy) && accuracy > 0 ? accuracy : 25,
+      };
+    } catch (err) {
+      if (err instanceof Error && err.message) {
+        throw err;
+      }
+      throw new Error('设备定位暂时不可用，请确认系统定位已开启，或在地图上选点');
+    }
+  }
+
   return new Promise((resolve, reject) => {
     if (!window.isSecureContext) {
       reject(new Error('定位需要通过 HTTPS 或本机地址访问，请在地图上选点'));
@@ -33,9 +62,10 @@ export function getPreciseLocation(): Promise<DeviceLocation> {
       if (best && best.accuracy <= USABLE_ACCURACY_METERS) {
         resolve(best);
       } else if (best) {
-        const radius = best.accuracy >= 1000
-          ? `${(best.accuracy / 1000).toFixed(1)} 公里`
-          : `${Math.ceil(best.accuracy)} 米`;
+        const radius =
+          best.accuracy >= 1000
+            ? `${(best.accuracy / 1000).toFixed(1)} 公里`
+            : `${Math.ceil(best.accuracy)} 米`;
         reject(new Error(`设备回报的定位精度约 ${radius}，请到开阔处重试或在地图上选点`));
       } else {
         reject(new Error(message ?? '设备暂时没有提供可用位置，请检查系统定位或在地图上选点'));
@@ -43,19 +73,33 @@ export function getPreciseLocation(): Promise<DeviceLocation> {
     }
 
     try {
-      watchId = geolocation.watchPosition(({ coords }) => {
-        const { accuracy, latitude, longitude } = coords;
-        if (!Number.isFinite(accuracy) || accuracy <= 0 ||
-          !Number.isFinite(latitude) || Math.abs(latitude) > 90 ||
-          !Number.isFinite(longitude) || Math.abs(longitude) > 180) return;
-        if (!best || accuracy < best.accuracy) {
-          best = { accuracy, coordinate: { lng: longitude, lat: latitude, coordinateSystem: 'WGS84' } };
-        }
-        if (accuracy <= USABLE_ACCURACY_METERS) finish();
-      }, (failure) => {
-        if (failure.code === 1) finish('定位权限不可用，请检查系统和站点权限，或在地图上选点');
-        if (failure.code === 3) finish();
-      }, { enableHighAccuracy: true, maximumAge: 0, timeout: LOCATION_TIMEOUT_MS });
+      watchId = geolocation.watchPosition(
+        ({ coords }) => {
+          const { accuracy, latitude, longitude } = coords;
+          if (
+            !Number.isFinite(accuracy) ||
+            accuracy <= 0 ||
+            !Number.isFinite(latitude) ||
+            Math.abs(latitude) > 90 ||
+            !Number.isFinite(longitude) ||
+            Math.abs(longitude) > 180
+          ) {
+            return;
+          }
+          if (!best || accuracy < best.accuracy) {
+            best = {
+              accuracy,
+              coordinate: { lng: longitude, lat: latitude, coordinateSystem: 'WGS84' },
+            };
+          }
+          if (accuracy <= USABLE_ACCURACY_METERS) finish();
+        },
+        (failure) => {
+          if (failure.code === 1) finish('定位权限不可用，请检查系统和站点权限，或在地图上选点');
+          if (failure.code === 3) finish();
+        },
+        { enableHighAccuracy: true, maximumAge: 0, timeout: LOCATION_TIMEOUT_MS },
+      );
       if (finished) geolocation.clearWatch(watchId);
     } catch {
       finish('设备定位未启动，请检查系统定位或在地图上选点');
