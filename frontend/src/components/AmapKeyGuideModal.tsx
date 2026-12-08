@@ -19,8 +19,8 @@ interface AmapKeyGuideModalProps {
   onClose: () => void;
 }
 
-const ENV_SNIPPET = `URBEX_AMAP_WEB_JS_KEY=你的_Web端_JS_API_Key
-URBEX_AMAP_WEB_JS_SECURITY_CODE=你的_Web端_安全密钥_jscode
+const ENV_SNIPPET = `URBEX_AMAP_JS_KEY=你的_Web端_JS_API_Key
+URBEX_AMAP_JS_SECURITY_CODE=你的_Web端_安全密钥_jscode
 URBEX_AMAP_WEB_SERVICE_KEY=你的_Web服务_Key`;
 
 export function AmapKeyGuideModal({

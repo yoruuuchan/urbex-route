@@ -27,8 +27,8 @@
 
 ```dotenv
 # Web 端（JS API）Key 与对应的安全密钥
-URBEX_AMAP_WEB_JS_KEY=你的_Web端_JS_API_Key
-URBEX_AMAP_WEB_JS_SECURITY_CODE=你的_Web端_安全密钥_jscode
+URBEX_AMAP_JS_KEY=你的_Web端_JS_API_Key
+URBEX_AMAP_JS_SECURITY_CODE=你的_Web端_安全密钥_jscode
 
 # Web 服务 Key（用于 POI 搜索、逆地理编码与算路）
 URBEX_AMAP_WEB_SERVICE_KEY=你的_Web服务_Key
