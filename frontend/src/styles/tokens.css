@@ -94,21 +94,19 @@
   --shadow-glass-md: 0 16px 38px -10px rgba(0, 0, 0, 0.42);
   --shadow-glass-lg: 0 28px 64px -14px rgba(0, 0, 0, 0.54);
 
+  /* Specular crystal rim recipes (aligned with GLASS showcase/glass-tiers: pure white Fresnel edges;
+     chromatic dispersion comes from real optical refraction in liquidGlass.ts, not painted side stripes) */
   --rim-dew:
     inset 0 1px 0 var(--rim-bright),
-    inset 0 -1px 0 rgba(0, 0, 0, 0.22),
-    inset 1.5px 0 0 var(--rim-prism-cool),
-    inset -1.5px 0 0 var(--rim-prism-warm);
+    inset 0 -1px 0 var(--rim-bottom);
 
   --rim-prism:
     inset 0 1.5px 0 var(--rim-bright),
-    inset 0 -1.5px 0 rgba(255, 255, 255, 0.22),
-    inset 2.5px 0 0 var(--rim-prism-cool),
-    inset -2.5px 0 0 var(--rim-prism-warm);
+    inset 0 -1px 0 var(--rim-bottom);
 
   --rim-veil:
     inset 0 1px 0 var(--rim-bright),
-    inset 0 -1px 0 rgba(0, 0, 0, 0.18);
+    inset 0 -1px 0 var(--rim-bottom);
 }
 
 /* ============================================================
@@ -122,12 +120,11 @@
   --bg-sunken: #dee3ec;
   --bg-tint: #f1f4fb;
 
-  /* GLASS daylight optical tokens + Console surface readability */
+  /* GLASS daylight optical tokens (aligned with GLASS showcase/glass-tiers daylight) */
   --glass-tint-rgb: 255, 255, 255;
-  --rim-bright: rgba(255, 255, 255, 0.94);
-  --rim-soft: rgba(255, 255, 255, 0.56);
-  --rim-prism-cool: rgba(14, 165, 233, 0.42);
-  --rim-prism-warm: rgba(244, 63, 94, 0.34);
+  --rim-bright: rgba(255, 255, 255, 0.96);
+  --rim-soft: rgba(255, 255, 255, 0.85);
+  --rim-bottom: rgba(15, 23, 42, 0.08);
   --ink-shadow: 0 1px 0 rgba(255, 255, 255, 0.72);
 
   --glass-bg: rgba(var(--glass-tint-rgb), var(--glass-dew-tint-alpha));
@@ -139,25 +136,25 @@
   --glass-sat: 118%;
   --lg-text-halo: var(--ink-shadow);
 
-  /* Crystal-clear GLASS specular sheen (0-blur optical center + curved edge dispersion) */
+  /* Crystal-clear GLASS specular sheen (pure neutral crystal, zero tinted edges) */
   --lg-surface: linear-gradient(
     var(--lg-angle, 155deg),
     rgba(255, 255, 255, 0.24) 0%,
     rgba(255, 255, 255, 0.02) 28%,
-    rgba(255, 255, 255, 0) 68%,
-    rgba(14, 165, 233, 0.1) 100%
+    rgba(255, 255, 255, 0) 70%,
+    rgba(255, 255, 255, 0.1) 100%
   );
   --lg-lens-thumb: linear-gradient(
     165deg,
-    rgba(255, 255, 255, 0.44) 0%,
-    rgba(255, 255, 255, 0.08) 44%,
-    rgba(14, 165, 233, 0.14) 100%
+    rgba(255, 255, 255, 0.46) 0%,
+    rgba(255, 255, 255, 0.1) 48%,
+    rgba(255, 255, 255, 0.18) 100%
   );
   --lg-btn-glass: linear-gradient(
     var(--lg-angle, 160deg),
-    rgba(255, 255, 255, 0.52) 0%,
-    rgba(255, 255, 255, 0.12) 48%,
-    rgba(14, 165, 233, 0.12) 100%
+    rgba(255, 255, 255, 0.56) 0%,
+    rgba(255, 255, 255, 0.14) 50%,
+    rgba(255, 255, 255, 0.22) 100%
   );
   --lg-primary-sheen: linear-gradient(
     var(--lg-angle, 165deg),
@@ -167,11 +164,11 @@
   );
   --lg-catchlight: rgba(255, 255, 255, 0.72);
   --lg-catchlight-strong: rgba(255, 255, 255, 0.46);
-  --lg-rim-shadow: var(--rim-dew), 0 10px 26px -10px rgba(14, 21, 37, 0.22), 0 2px 5px rgba(14, 21, 37, 0.07);
-  --lg-rim-shadow-hover: var(--rim-prism), 0 14px 34px -8px rgba(14, 21, 37, 0.26), 0 3px 8px rgba(14, 21, 37, 0.09);
-  --lg-lens-shadow: var(--rim-prism), 0 6px 18px -5px rgba(14, 21, 37, 0.18), 0 1px 3px rgba(14, 21, 37, 0.07);
-  --lg-btn-shadow: var(--rim-dew), 0 6px 16px -6px rgba(14, 21, 37, 0.16), 0 1px 3px rgba(14, 21, 37, 0.06);
-  --lg-btn-shadow-hover: var(--rim-prism), 0 10px 22px -6px rgba(14, 21, 37, 0.22), 0 2px 6px rgba(14, 21, 37, 0.08);
+  --lg-rim-shadow: var(--rim-dew), 0 12px 28px -12px rgba(15, 23, 42, 0.18), 0 2px 5px rgba(15, 23, 42, 0.06);
+  --lg-rim-shadow-hover: var(--rim-prism), 0 16px 36px -10px rgba(15, 23, 42, 0.22), 0 3px 8px rgba(15, 23, 42, 0.08);
+  --lg-lens-shadow: var(--rim-prism), 0 6px 18px -6px rgba(15, 23, 42, 0.16), 0 1px 3px rgba(15, 23, 42, 0.06);
+  --lg-btn-shadow: var(--rim-dew), 0 6px 16px -6px rgba(15, 23, 42, 0.14), 0 1px 3px rgba(15, 23, 42, 0.05);
+  --lg-btn-shadow-hover: var(--rim-prism), 0 10px 22px -6px rgba(15, 23, 42, 0.2), 0 2px 6px rgba(15, 23, 42, 0.07);
 
   --ink-1: #0e1525;
   --ink-2: #394560;
@@ -248,12 +245,11 @@
   --bg-sunken: #080d1b;
   --bg-tint: #182146;
 
-  /* GLASS nocturne optical tokens (dark obsidian stage) */
+  /* GLASS nocturne optical tokens (aligned with GLASS showcase/glass-tiers nocturne) */
   --glass-tint-rgb: 10, 15, 30;
-  --rim-bright: rgba(255, 255, 255, 0.78);
-  --rim-soft: rgba(255, 255, 255, 0.24);
-  --rim-prism-cool: rgba(56, 189, 248, 0.55);
-  --rim-prism-warm: rgba(251, 113, 133, 0.45);
+  --rim-bright: rgba(255, 255, 255, 0.62);
+  --rim-soft: rgba(255, 255, 255, 0.26);
+  --rim-bottom: rgba(255, 255, 255, 0.14);
   --ink-shadow: 0 1px 10px rgba(0, 0, 0, 0.58);
 
   --glass-bg: rgba(var(--glass-tint-rgb), var(--glass-dew-tint-alpha));
@@ -265,25 +261,25 @@
   --glass-sat: 118%;
   --lg-text-halo: var(--ink-shadow);
 
-  /* Crystal-clear GLASS nocturne sheen (0-blur optical center + cyan/rose chromatic rims) */
+  /* Crystal-clear GLASS nocturne sheen (neutral optical glass, dispersion from real refraction only) */
   --lg-surface: linear-gradient(
     var(--lg-angle, 155deg),
-    rgba(255, 255, 255, 0.16) 0%,
+    rgba(255, 255, 255, 0.14) 0%,
     rgba(255, 255, 255, 0.02) 30%,
-    rgba(56, 189, 248, 0) 68%,
-    rgba(56, 189, 248, 0.12) 100%
+    rgba(255, 255, 255, 0) 72%,
+    rgba(255, 255, 255, 0.06) 100%
   );
   --lg-lens-thumb: linear-gradient(
     165deg,
-    rgba(255, 255, 255, 0.22) 0%,
-    rgba(56, 189, 248, 0.07) 46%,
-    rgba(251, 113, 133, 0.1) 100%
+    rgba(255, 255, 255, 0.2) 0%,
+    rgba(255, 255, 255, 0.06) 48%,
+    rgba(255, 255, 255, 0.1) 100%
   );
   --lg-btn-glass: linear-gradient(
     var(--lg-angle, 160deg),
-    rgba(255, 255, 255, 0.16) 0%,
-    rgba(255, 255, 255, 0.03) 48%,
-    rgba(56, 189, 248, 0.1) 100%
+    rgba(255, 255, 255, 0.15) 0%,
+    rgba(255, 255, 255, 0.03) 50%,
+    rgba(255, 255, 255, 0.07) 100%
   );
   --lg-primary-sheen: linear-gradient(
     var(--lg-angle, 165deg),
@@ -291,13 +287,13 @@
     rgba(255, 255, 255, 0.05) 44%,
     rgba(11, 16, 32, 0.2) 100%
   );
-  --lg-catchlight: rgba(220, 234, 255, 0.36);
+  --lg-catchlight: rgba(220, 234, 255, 0.34);
   --lg-catchlight-strong: rgba(255, 255, 255, 0.38);
-  --lg-rim-shadow: var(--rim-dew), var(--shadow-glass-sm);
-  --lg-rim-shadow-hover: var(--rim-prism), var(--shadow-glass-md);
-  --lg-lens-shadow: var(--rim-prism), var(--shadow-glass-sm);
-  --lg-btn-shadow: var(--rim-dew), 0 6px 18px -6px rgba(0, 0, 0, 0.54), 0 1px 3px rgba(0, 0, 0, 0.34);
-  --lg-btn-shadow-hover: var(--rim-prism), 0 10px 24px -6px rgba(0, 0, 0, 0.65), 0 2px 6px rgba(0, 0, 0, 0.42);
+  --lg-rim-shadow: var(--rim-dew), 0 18px 40px -16px rgba(0, 0, 0, 0.52);
+  --lg-rim-shadow-hover: var(--rim-prism), 0 22px 48px -14px rgba(0, 0, 0, 0.58);
+  --lg-lens-shadow: var(--rim-prism), 0 8px 22px -6px rgba(0, 0, 0, 0.48);
+  --lg-btn-shadow: var(--rim-dew), 0 6px 18px -6px rgba(0, 0, 0, 0.5), 0 1px 3px rgba(0, 0, 0, 0.32);
+  --lg-btn-shadow-hover: var(--rim-prism), 0 10px 24px -6px rgba(0, 0, 0, 0.6), 0 2px 6px rgba(0, 0, 0, 0.4);
 
   --ink-1: #e6eaf6;
   --ink-2: #a8b2cc;

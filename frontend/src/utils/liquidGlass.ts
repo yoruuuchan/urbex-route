@@ -139,11 +139,12 @@ function getOrCreateRefractFilter(
   const h = Math.max(20, Math.round(rawH / quant) * quant);
   const r = Math.min(Math.round(rawR), Math.floor(Math.min(w, h) / 2));
 
-  const targetBevel = Math.round(
-    isCompact ? 6 + spec.bevelDepth * 6 : 8 + spec.bevelDepth * 9,
-  );
-  const bevel = Math.max(5, Math.min(targetBevel, Math.floor(Math.min(w, h) * 0.36)));
-  const scalePx = Math.round((isCompact ? 15 : 21) * spec.refraction);
+  // Match GLASS liquidGL bevelWidth ratio (dew: 0.145, prism: 0.163, veil: 0.118) of min dimension
+  const minDim = Math.min(w, h);
+  const bevelWidthRatio = tier === 'prism' ? 0.163 : tier === 'dew' ? 0.145 : 0.118;
+  const targetBevel = Math.round(minDim * bevelWidthRatio);
+  const bevel = Math.max(5, Math.min(targetBevel, isCompact ? 9 : 13));
+  const scalePx = Math.round((isCompact ? 11 : 15) * spec.refraction);
   const key = `${tier}-${w}x${h}r${r}b${bevel}s${scalePx}`;
 
   const cached = filterCache.get(key);
@@ -216,20 +217,21 @@ function getOrCreateRefractFilter(
         const nx = gx / gLen;
         const ny = gy / gLen;
 
-        // Smooth convex bevel slope: peaks near outer edge, reaches 0 cleanly at center plateau
+        // Match GLASS liquidGL optical profile: edge * refraction + pow(edge, 10) * bevelDepth
+        // Keeps lens center completely flat and focuses curved bending sharply along the outer lip
         const u = 1 - t;
         const smooth = u * u * (3 - 2 * u);
-        const mag = Math.pow(smooth, 1.3);
+        const mag = smooth * 0.4 + Math.pow(smooth, 4.5) * 0.6;
         rChan = Math.max(0, Math.min(255, Math.round(128 - nx * mag * 127)));
         gChan = Math.max(0, Math.min(255, Math.round(128 - ny * mag * 127)));
 
-        // Crisp Fresnel rim glint along top-left key light and opposite bottom-right bounce
+        // Subtle crisp Fresnel rim glint along top-left key light and bottom-right bounce
         if (inward < rimWidth) {
           const rimFade = 1 - inward / rimWidth;
           const topLeftLight = Math.max(0, -nx * 0.65 - ny * 0.76);
-          const bottomRightBounce = Math.max(0, nx * 0.55 + ny * 0.83) * 0.44;
-          const glint = Math.pow(topLeftLight, 1.75) + Math.pow(bottomRightBounce, 2.15);
-          specAlpha = Math.min(0.72, rimFade * rimFade * (0.12 + glint * 0.64) * specScale);
+          const bottomRightBounce = Math.max(0, nx * 0.55 + ny * 0.83) * 0.4;
+          const glint = Math.pow(topLeftLight, 1.8) + Math.pow(bottomRightBounce, 2.2);
+          specAlpha = Math.min(0.62, rimFade * rimFade * (0.1 + glint * 0.56) * specScale);
         }
       }
 
@@ -286,8 +288,10 @@ function getOrCreateRefractFilter(
     result: 'dispMap',
   });
 
-  // RGB chromatic dispersion spread scaled directly by GLASS_TIERS[tier].dispersion
-  const dispDelta = 0.14 * spec.dispersion;
+  // Physical RGB chromatic aberration aligned to GLASS liquidGL (prism: 0.28, dew: 0.18, veil: 0.06)
+  // Splits strictly where the curved bevel bends actual background contrast lines — zero artificial border color
+  const aberration = tier === 'prism' ? 0.28 : tier === 'dew' ? 0.18 : 0.06;
+  const dispDelta = aberration * 0.32;
   const rScale = (scalePx * (1 + dispDelta)).toFixed(1);
   const gScale = scalePx.toFixed(1);
   const bScale = (scalePx * (1 - dispDelta)).toFixed(1);
