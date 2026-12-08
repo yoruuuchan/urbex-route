@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   Check,
+  ChevronRight,
   Crosshair,
   Link2,
   MapPin,
@@ -111,7 +112,7 @@ export function MobileAddPlaceSheet({
           onClick={onClose}
         >
           <motion.section
-            className="am-add-sheet"
+            className="am-add-sheet am-sheet-full"
             aria-label="添加地点"
             initial={{ y: 64, opacity: 0 }}
             animate={{ y: 0, opacity: 1 }}
@@ -119,6 +120,7 @@ export function MobileAddPlaceSheet({
             transition={GLASS_SPRING}
             onClick={(e) => e.stopPropagation()}
           >
+            <div className="am-grabber-bar" style={{ marginTop: 8, marginBottom: 0 }} aria-hidden="true" />
             <div className="am-add-head">
               <button
                 type="button"
@@ -247,71 +249,77 @@ export function MobileAddPlaceSheet({
                 </div>
               ) : (
                 <div className="am-card am-link-guide-card">
-                  <div className="am-link-guide-ico">
+                  <span className="am-action-icon-circle">
                     <Sparkles size={18} strokeWidth={1.9} />
-                  </div>
+                  </span>
                   <div className="am-link-guide-body">
-                    <div className="am-link-guide-title">粘贴整段小红书 / 抖音 / 网页分享文案</div>
-                    <div className="am-link-guide-sub">
-                      自动扣出链接、标题与地点信息，一步带入收藏表单，省去来回复制。
+                    <div className="am-list-title">粘贴整段小红书 / 抖音 / 网页分享文案</div>
+                    <div className="am-list-sub am-wrap-sub">
+                      自动提取链接、标题与地点信息，一步带入收藏表单。
                     </div>
                   </div>
                 </div>
               )}
 
-              {/* Quick creation methods styled like Apple Maps 图5 rows */}
+              {/* Quick creation methods aligned to Mobile Design Spec v1 (single-tone blue icons + muted chevron) */}
               <div className="am-section-kicker">快捷落点方式</div>
               <div className="am-card am-grouped-list">
-                <button
-                  type="button"
-                  className="am-list-row"
-                  onClick={() => {
-                    onClose();
-                    onPickOnMap();
-                  }}
-                >
-                  <span className="cat-circle-badge" style={{ width: 38, height: 38, background: '#0A84FF' }}>
-                    <MapPin size={18} strokeWidth={2} />
-                  </span>
-                  <span className="am-list-main">
-                    <span className="am-list-title">在地图上点选落针</span>
-                    <span className="am-list-sub">回到地图点击任意位置精准定坐标</span>
-                  </span>
-                  <MapPin size={16} strokeWidth={2} className="am-row-trailing-blue" />
-                </button>
+                <div className="am-list-row-wrap">
+                  <button
+                    type="button"
+                    className="am-list-row"
+                    onClick={() => {
+                      onClose();
+                      onPickOnMap();
+                    }}
+                  >
+                    <span className="am-action-icon-circle">
+                      <MapPin size={18} strokeWidth={1.9} />
+                    </span>
+                    <span className="am-list-main">
+                      <span className="am-list-title">在地图上点选落针</span>
+                      <span className="am-list-sub">回到地图点击任意位置精准定坐标</span>
+                    </span>
+                    <ChevronRight size={16} strokeWidth={2} className="am-muted-chevron" />
+                  </button>
+                </div>
 
-                <button
-                  type="button"
-                  className="am-list-row"
-                  onClick={() => {
-                    onClose();
-                    onMarkCurrentLocation();
-                  }}
-                >
-                  <span className="cat-circle-badge" style={{ width: 38, height: 38, background: '#34B357' }}>
-                    <Crosshair size={18} strokeWidth={2} />
-                  </span>
-                  <span className="am-list-main">
-                    <span className="am-list-title">标记我当前的位置</span>
-                    <span className="am-list-sub">读取当前 GPS 坐标并立刻创建地点</span>
-                  </span>
-                  <Crosshair size={16} strokeWidth={2} className="am-row-trailing-blue" />
-                </button>
+                <div className="am-list-row-wrap">
+                  <button
+                    type="button"
+                    className="am-list-row"
+                    onClick={() => {
+                      onClose();
+                      onMarkCurrentLocation();
+                    }}
+                  >
+                    <span className="am-action-icon-circle">
+                      <Crosshair size={18} strokeWidth={1.9} />
+                    </span>
+                    <span className="am-list-main">
+                      <span className="am-list-title">标记我当前的位置</span>
+                      <span className="am-list-sub">读取当前 GPS 坐标并立刻创建地点</span>
+                    </span>
+                    <ChevronRight size={16} strokeWidth={2} className="am-muted-chevron" />
+                  </button>
+                </div>
 
-                <button
-                  type="button"
-                  className="am-list-row"
-                  onClick={handleConfirm}
-                >
-                  <span className="cat-circle-badge" style={{ width: 38, height: 38, background: '#E87A24' }}>
-                    <PenLine size={18} strokeWidth={2} />
-                  </span>
-                  <span className="am-list-main">
-                    <span className="am-list-title">手动填写完整地点资料</span>
-                    <span className="am-list-sub">支持搜索高德 POI、上传参考图、打标签</span>
-                  </span>
-                  <PenLine size={16} strokeWidth={2} className="am-row-trailing-blue" />
-                </button>
+                <div className="am-list-row-wrap">
+                  <button
+                    type="button"
+                    className="am-list-row"
+                    onClick={handleConfirm}
+                  >
+                    <span className="am-action-icon-circle">
+                      <PenLine size={18} strokeWidth={1.9} />
+                    </span>
+                    <span className="am-list-main">
+                      <span className="am-list-title">手动填写完整地点资料</span>
+                      <span className="am-list-sub">支持搜索高德 POI、上传参考图、打标签</span>
+                    </span>
+                    <ChevronRight size={16} strokeWidth={2} className="am-muted-chevron" />
+                  </button>
+                </div>
               </div>
             </div>
           </motion.section>

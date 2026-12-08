@@ -234,15 +234,15 @@ export const OpenMapView = forwardRef<MapCameraHandle, OpenMapViewProps>(functio
     if (mapLayerMode === 'satellite') {
       const sat = L.tileLayer(
         'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-        { maxZoom: 19, maxNativeZoom: 18, crossOrigin: true },
+        { maxZoom: 19, maxNativeZoom: 17, crossOrigin: true },
       ).addTo(map);
       const roads = L.tileLayer(
         'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}',
-        { maxZoom: 19, maxNativeZoom: 18, opacity: 0.72, crossOrigin: true },
+        { maxZoom: 19, maxNativeZoom: 15, opacity: 0.72, crossOrigin: true },
       ).addTo(map);
       const placesRef = L.tileLayer(
         'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
-        { maxZoom: 19, maxNativeZoom: 18, opacity: 0.92, crossOrigin: true },
+        { maxZoom: 19, maxNativeZoom: 15, opacity: 0.92, crossOrigin: true },
       ).addTo(map);
       tileLayersRef.current = [sat, roads, placesRef];
       return;
@@ -261,11 +261,15 @@ export const OpenMapView = forwardRef<MapCameraHandle, OpenMapViewProps>(functio
       return;
     }
 
-    const street = L.tileLayer(
-      'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
-      { maxZoom: 19, maxNativeZoom: 18, crossOrigin: true },
+    const lightBase = L.tileLayer(
+      'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+      { maxZoom: 19, maxNativeZoom: 16, crossOrigin: true },
     ).addTo(map);
-    tileLayersRef.current = [street];
+    const lightRef = L.tileLayer(
+      'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}',
+      { maxZoom: 19, maxNativeZoom: 16, opacity: 0.94, crossOrigin: true },
+    ).addTo(map);
+    tileLayersRef.current = [lightBase, lightRef];
   }, [mapLayerMode, theme]);
 
   // Camera imperative handle (incoming lng/lat from App are GCJ-02 display coords -> convert to WGS84)

@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
+  ChevronLeft,
   ChevronRight,
-  Compass,
   FolderOpen,
   LayoutGrid,
   MapPin,
   MessageSquareWarning,
   MoreHorizontal,
+  Pin,
   Plus,
   RefreshCw,
   Route,
@@ -29,10 +30,11 @@ import {
 } from '../../api/types';
 import { applyRubberBand } from '../../utils/glassOptics';
 import { isTodayTimestamp, type RecentPlaceEntry } from '../../utils/recentSearches';
+import { useUserProfile } from '../../utils/userProfile';
 import { CategoryBadge } from '../CategoryBadge';
 
 export type MobileHomeSnap = 'collapsed' | 'half' | 'expanded';
-type HomeSubview = 'home' | 'recents' | 'routes';
+type HomeSubview = 'home' | 'places' | 'places-pinned' | 'places-saved' | 'recents' | 'routes';
 
 interface MobileHomeSheetProps {
   snap: MobileHomeSnap;
@@ -72,7 +74,7 @@ function clamp(value: number, min: number, max: number): number {
 function getSnapHeights(viewportH: number) {
   const collapsed = 74;
   const half = Math.max(320, Math.round(viewportH * 0.52));
-  const expanded = Math.max(half + 140, Math.round(viewportH * 0.91));
+  const expanded = Math.max(half + 140, Math.round(viewportH * 0.92));
   return { collapsed, half, expanded };
 }
 
@@ -107,6 +109,7 @@ export function MobileHomeSheet({
   onVisualStateChange,
 }: MobileHomeSheetProps) {
   const [subview, setSubview] = useState<HomeSubview>('home');
+  const { avatarUrl, pinnedIds, togglePin } = useUserProfile();
   const [viewportH, setViewportH] = useState(() =>
     typeof window !== 'undefined' ? window.innerHeight : 844,
   );
@@ -181,8 +184,35 @@ export function MobileHomeSheet({
     return map;
   }, [places, basket.items]);
 
+  // Filter out stale recent entries whose place no longer exists in the library
+  const activePlaceIds = useMemo(() => new Set(places.map((p) => p.id)), [places]);
+  const validRecentPlaces = useMemo(
+    () =>
+      activePlaceIds.size > 0
+        ? recentPlaces.filter((entry) => activePlaceIds.has(entry.placeId))
+        : recentPlaces,
+    [recentPlaces, activePlaceIds],
+  );
+
+  const pinnedPlaces = useMemo(() => {
+    const byId = new Map(places.map((p) => [p.id, p]));
+    return pinnedIds.map((id) => byId.get(id)).filter((p): p is PlaceSummary => Boolean(p));
+  }, [places, pinnedIds]);
+
+  const collectionNamesByPlaceId = useMemo(() => {
+    const map = new Map<string, string[]>();
+    for (const col of collections) {
+      for (const pid of col.placeIds ?? []) {
+        const list = map.get(pid) ?? [];
+        list.push(col.name);
+        map.set(pid, list);
+      }
+    }
+    return map;
+  }, [collections]);
+
   const previewRecents: RecentPlaceEntry[] = useMemo(() => {
-    if (recentPlaces.length > 0) return recentPlaces.slice(0, 3);
+    if (validRecentPlaces.length > 0) return validRecentPlaces.slice(0, 3);
     return places.slice(0, 3).map((place) => ({
       id: `fallback-${place.id}`,
       placeId: place.id,
@@ -192,15 +222,15 @@ export function MobileHomeSheet({
       status: place.status,
       timestamp: Date.now(),
     }));
-  }, [recentPlaces, places]);
+  }, [validRecentPlaces, places]);
 
   const todayRecents = useMemo(
-    () => recentPlaces.filter((item) => isTodayTimestamp(item.timestamp)),
-    [recentPlaces],
+    () => validRecentPlaces.filter((item) => isTodayTimestamp(item.timestamp)),
+    [validRecentPlaces],
   );
   const earlierRecents = useMemo(
-    () => recentPlaces.filter((item) => !isTodayTimestamp(item.timestamp)),
-    [recentPlaces],
+    () => validRecentPlaces.filter((item) => !isTodayTimestamp(item.timestamp)),
+    [validRecentPlaces],
   );
 
   // Build route list cards (candidate basket + saved routes)
@@ -415,10 +445,12 @@ export function MobileHomeSheet({
       subtitle: string;
       category: string | null;
       status?: PlaceSummary['status'];
+      collectionTag?: string | null;
       removableRecentId?: string;
     },
   ) => {
     const inBasket = basketIds.has(item.placeId);
+    const isPinned = pinnedIds.includes(item.placeId);
     const menuOpen = openMenuId === item.menuKey;
     return (
       <div key={item.menuKey} className="am-list-row-wrap">
@@ -434,6 +466,12 @@ export function MobileHomeSheet({
           <span className="am-list-main">
             <span className="am-list-title">{item.name}</span>
             <span className="am-list-sub">{item.subtitle}</span>
+            {item.collectionTag && (
+              <span className="am-list-collection-tag">
+                <Check size={12} strokeWidth={2.4} />
+                <span>{item.collectionTag}</span>
+              </span>
+            )}
           </span>
         </button>
 
@@ -453,6 +491,18 @@ export function MobileHomeSheet({
 
           {menuOpen && (
             <div className="am-popover-menu" data-glass-tier="veil" role="menu">
+              <button
+                type="button"
+                className="am-popover-item"
+                onClick={() => {
+                  setOpenMenuId(null);
+                  const pinned = togglePin(item.placeId);
+                  onToast(pinned ? `已置顶「${item.name}」` : `已取消置顶「${item.name}」`, 'ok');
+                }}
+              >
+                <Pin size={15} strokeWidth={2} />
+                <span>{isPinned ? '取消置顶' : '置顶到主页'}</span>
+              </button>
               <button
                 type="button"
                 className="am-popover-item"
@@ -571,17 +621,47 @@ export function MobileHomeSheet({
 
             <button
               type="button"
-              className="am-avatar-btn"
+              className={`am-avatar-btn ${avatarUrl ? 'has-photo' : ''}`}
               onClick={onOpenSettings}
-              aria-label="设置与备份"
-              title="设置与备份"
+              aria-label="设置与个人头像"
+              title="设置与个人头像"
             >
-              <span className="brand-mark am-avatar-mark" aria-hidden="true" />
+              {avatarUrl ? (
+                <img src={avatarUrl} alt="我的头像" className="am-avatar-img" />
+              ) : (
+                <span className="brand-mark am-avatar-mark" aria-hidden="true" />
+              )}
             </button>
           </div>
         ) : (
           <div className="am-subview-header">
-            <h2>{subview === 'recents' ? '最近搜索' : '你的路线清单'}</h2>
+            <div className="am-subview-title-group">
+              {(subview === 'places-pinned' || subview === 'places-saved') && (
+                <button
+                  type="button"
+                  className="am-circle-close"
+                  data-glass-tier="dew"
+                  onClick={() => {
+                    setOpenMenuId(null);
+                    setSubview('places');
+                  }}
+                  aria-label="返回地点"
+                >
+                  <ChevronLeft size={19} strokeWidth={2.2} />
+                </button>
+              )}
+              <h2>
+                {subview === 'places'
+                  ? '地点'
+                  : subview === 'places-pinned'
+                    ? '已置顶'
+                    : subview === 'places-saved'
+                      ? '已存地点'
+                      : subview === 'recents'
+                        ? '最近搜索'
+                        : '你的路线清单'}
+              </h2>
+            </div>
             <button
               type="button"
               className="am-circle-close"
@@ -601,10 +681,127 @@ export function MobileHomeSheet({
       {/* Sheet Scrollable Content (visible once expanded past collapsed) */}
       {!isCollapsed && (
         <div className="am-sheet-scroll">
-          {subview === 'recents' ? (
+          {subview === 'places' ? (
+            /* ==================== 图8：地点完整子页（目录卡片 + 最近添加） ==================== */
+            <div className="am-subview-body">
+              <div className="am-card am-grouped-list am-dir-list">
+                <button
+                  type="button"
+                  className="am-dir-row"
+                  onClick={() => setSubview('places-pinned')}
+                >
+                  <Pin size={20} strokeWidth={1.9} className="am-dir-icon" />
+                  <span className="am-dir-label">已置顶</span>
+                  <span className="am-dir-count ya-mono">{pinnedPlaces.length} 个</span>
+                  <ChevronRight size={16} strokeWidth={2} className="am-muted-chevron" />
+                </button>
+
+                <button
+                  type="button"
+                  className="am-dir-row"
+                  onClick={() => setSubview('places-saved')}
+                >
+                  <MapPin size={20} strokeWidth={1.9} className="am-dir-icon" />
+                  <span className="am-dir-label">已存地点</span>
+                  <span className="am-dir-count ya-mono">{places.length} 个</span>
+                  <ChevronRight size={16} strokeWidth={2} className="am-muted-chevron" />
+                </button>
+
+                <button
+                  type="button"
+                  className="am-dir-row"
+                  onClick={() => onOpenLibrary('collections')}
+                >
+                  <FolderOpen size={20} strokeWidth={1.9} className="am-dir-icon" />
+                  <span className="am-dir-label">合集与出发点</span>
+                  <span className="am-dir-count ya-mono">{collections.length} 个合集</span>
+                  <ChevronRight size={16} strokeWidth={2} className="am-muted-chevron" />
+                </button>
+
+                <button
+                  type="button"
+                  className="am-dir-row"
+                  onClick={() => setSubview('routes')}
+                >
+                  <Route size={20} strokeWidth={1.9} className="am-dir-icon" />
+                  <span className="am-dir-label">路线</span>
+                  <span className="am-dir-count ya-mono">{savedRoutes.length} 条</span>
+                  <ChevronRight size={16} strokeWidth={2} className="am-muted-chevron" />
+                </button>
+              </div>
+
+              <section className="am-section">
+                <h3 className="am-section-heading">最近添加</h3>
+                {places.length === 0 ? (
+                  <div className="am-card am-empty-card">
+                    <p>还没有收藏任何地点，点击主页「+ 添加」开始记录。</p>
+                  </div>
+                ) : (
+                  <div className="am-card am-grouped-list">
+                    {places.slice(0, 20).map((place) => {
+                      const cols = collectionNamesByPlaceId.get(place.id);
+                      return renderPlaceRow({
+                        menuKey: `recent-added-${place.id}`,
+                        placeId: place.id,
+                        name: place.name,
+                        subtitle: [place.category || '未分类', place.address].filter(Boolean).join(' · '),
+                        category: place.category ?? null,
+                        status: place.status,
+                        collectionTag: cols?.[0] ?? null,
+                      });
+                    })}
+                  </div>
+                )}
+              </section>
+            </div>
+          ) : subview === 'places-pinned' ? (
+            <div className="am-subview-body">
+              {pinnedPlaces.length === 0 ? (
+                <div className="am-card am-empty-card">
+                  <p>还没有置顶地点。在地点详情底部或列表右侧「•••」里点「置顶」即可快速固定到这里和主页。</p>
+                </div>
+              ) : (
+                <div className="am-card am-grouped-list">
+                  {pinnedPlaces.map((place) =>
+                    renderPlaceRow({
+                      menuKey: `pinned-${place.id}`,
+                      placeId: place.id,
+                      name: place.name,
+                      subtitle: [place.category || '未分类', place.address].filter(Boolean).join(' · '),
+                      category: place.category ?? null,
+                      status: place.status,
+                      collectionTag: collectionNamesByPlaceId.get(place.id)?.[0] ?? null,
+                    }),
+                  )}
+                </div>
+              )}
+            </div>
+          ) : subview === 'places-saved' ? (
+            <div className="am-subview-body">
+              {places.length === 0 ? (
+                <div className="am-card am-empty-card">
+                  <p>暂无已存地点。</p>
+                </div>
+              ) : (
+                <div className="am-card am-grouped-list">
+                  {places.map((place) =>
+                    renderPlaceRow({
+                      menuKey: `saved-${place.id}`,
+                      placeId: place.id,
+                      name: place.name,
+                      subtitle: [place.category || '未分类', place.address].filter(Boolean).join(' · '),
+                      category: place.category ?? null,
+                      status: place.status,
+                      collectionTag: collectionNamesByPlaceId.get(place.id)?.[0] ?? null,
+                    }),
+                  )}
+                </div>
+              )}
+            </div>
+          ) : subview === 'recents' ? (
             /* ==================== 图6：最近搜索完整页 ==================== */
             <div className="am-subview-body">
-              {recentPlaces.length === 0 ? (
+              {validRecentPlaces.length === 0 ? (
                 places.length > 0 ? (
                   <div className="am-group-block">
                     <div className="am-group-head">
@@ -761,17 +958,32 @@ export function MobileHomeSheet({
           ) : (
             /* ==================== 图3 / 图4 / 图9：主页内容 ==================== */
             <div className="am-home-sections">
-              {/* 1. 地点 > （大号圆形 + 添加 & 快捷圆形入口） */}
+              {/* 1. 地点 > （图7：仅保留 + 添加 及已置顶地点圆钮，点击标题进图8） */}
               <section className="am-section">
                 <button
                   type="button"
                   className="am-section-title-btn"
-                  onClick={onOpenFilter}
+                  onClick={() => {
+                    onSnapChange('expanded');
+                    setSubview('places');
+                  }}
                 >
                   <span>地点</span>
-                  <ChevronRight size={17} strokeWidth={2.4} />
+                  <ChevronRight size={17} strokeWidth={2.2} className="am-muted-chevron" />
                 </button>
                 <div className="am-quick-circles">
+                  {pinnedPlaces.map((place) => (
+                    <button
+                      key={`pin-circle-${place.id}`}
+                      type="button"
+                      className="am-quick-circle-item"
+                      onClick={() => onSelectPlace(place.id)}
+                    >
+                      <CategoryBadge category={place.category} status={place.status} size={64} />
+                      <span className="am-quick-circle-label">{place.name}</span>
+                    </button>
+                  ))}
+
                   <button
                     type="button"
                     className="am-quick-circle-item"
@@ -781,44 +993,6 @@ export function MobileHomeSheet({
                       <Plus size={26} strokeWidth={2.2} />
                     </span>
                     <span className="am-quick-circle-label">添加</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    className="am-quick-circle-item"
-                    onClick={onOpenFilter}
-                  >
-                    <span className={`am-quick-circle ${activeFilterCount > 0 ? 'active' : ''}`}>
-                      <SlidersHorizontal size={20} strokeWidth={2} />
-                      {activeFilterCount > 0 && (
-                        <span className="am-circle-badge-num ya-mono">{activeFilterCount}</span>
-                      )}
-                    </span>
-                    <span className="am-quick-circle-label">筛选</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    className="am-quick-circle-item"
-                    onClick={() => onOpenLibrary('collections')}
-                  >
-                    <span className="am-quick-circle">
-                      <FolderOpen size={20} strokeWidth={1.9} />
-                    </span>
-                    <span className="am-quick-circle-label">
-                      合集{collections.length > 0 ? ` (${collections.length})` : ''}
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    className="am-quick-circle-item"
-                    onClick={() => onOpenLibrary('departures')}
-                  >
-                    <span className="am-quick-circle">
-                      <Compass size={20} strokeWidth={1.9} />
-                    </span>
-                    <span className="am-quick-circle-label">出发点</span>
                   </button>
                 </div>
               </section>
@@ -834,7 +1008,7 @@ export function MobileHomeSheet({
                   }}
                 >
                   <span>最近搜索</span>
-                  <ChevronRight size={17} strokeWidth={2.4} />
+                  <ChevronRight size={17} strokeWidth={2.2} className="am-muted-chevron" />
                 </button>
 
                 {previewRecents.length === 0 ? (
@@ -867,7 +1041,7 @@ export function MobileHomeSheet({
                   }}
                 >
                   <span>你的路线清单</span>
-                  <ChevronRight size={17} strokeWidth={2.4} />
+                  <ChevronRight size={17} strokeWidth={2.2} className="am-muted-chevron" />
                 </button>
 
                 <div className="am-guide-carousel">

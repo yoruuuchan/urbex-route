@@ -1,9 +1,9 @@
 import { useRef, useState } from 'react';
 import {
   AlertTriangle,
+  Camera,
   CheckCircle2,
   ChevronRight,
-  Compass,
   Download,
   FolderOpen,
   KeyRound,
@@ -25,6 +25,7 @@ import {
 import type { BackupSummary, MapConfig } from '../api/types';
 import { formatTimestamp } from '../utils/format';
 import { shareOrDownloadBlob } from '../utils/sharing';
+import { useUserProfile } from '../utils/userProfile';
 import { LiquidSegmented } from './LiquidSegmented';
 import type { LibrarySection } from './LibraryPanel';
 
@@ -57,8 +58,11 @@ export function SettingsModal({
 }: SettingsModalProps) {
   const runtimeMode = getStorageRuntimeMode();
   const localFirst = isLocalFirstMode();
+  const { avatarUrl, uploadAvatar, resetAvatar } = useUserProfile();
+  const avatarInputRef = useRef<HTMLInputElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const geoJsonInputRef = useRef<HTMLInputElement | null>(null);
+  const [avatarFeedback, setAvatarFeedback] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [exportingZip, setExportingZip] = useState(false);
@@ -71,6 +75,18 @@ export function SettingsModal({
   const [confirmOverwrite, setConfirmOverwrite] = useState(false);
   const [restoring, setRestoring] = useState(false);
   const [restoreSuccess, setRestoreSuccess] = useState<string | null>(null);
+
+  const handleAvatarChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      await uploadAvatar(file);
+      setAvatarFeedback('头像已更新，主页与备注同步生效');
+    } catch (err) {
+      setAvatarFeedback(getFriendlyErrorMessage(err, '头像处理失败'));
+    }
+  };
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -200,6 +216,62 @@ export function SettingsModal({
         </div>
 
         <div className="settings-scroll">
+          {/* Custom User Avatar (图1) */}
+          <section className="settings-block">
+            <div className="settings-block-title">个人头像</div>
+            <div className="backup-well ya-sunken am-avatar-settings-card">
+              <div className="am-avatar-settings-row">
+                <div className="am-avatar-preview">
+                  {avatarUrl ? (
+                    <img src={avatarUrl} alt="当前头像" className="am-avatar-img" />
+                  ) : (
+                    <span className="brand-mark am-avatar-preview-orb" aria-hidden="true" />
+                  )}
+                </div>
+                <div className="route-grow">
+                  <div className="backup-row-title">自定义头像</div>
+                  <div className="backup-row-sub">
+                    同步显示在主页右下角与地点详情「个人备注」旁
+                  </div>
+                </div>
+              </div>
+              <div className="route-toolbar">
+                <button
+                  type="button"
+                  className="ya-btn ya-btn-secondary ya-btn-sm"
+                  onClick={() => avatarInputRef.current?.click()}
+                >
+                  <Camera size={14} strokeWidth={1.85} />
+                  <span>{avatarUrl ? '更换头像' : '上传头像'}</span>
+                </button>
+                {avatarUrl && (
+                  <button
+                    type="button"
+                    className="ya-btn ya-btn-ghost ya-btn-sm"
+                    onClick={() => {
+                      resetAvatar();
+                      setAvatarFeedback('已恢复默认头像');
+                    }}
+                  >
+                    恢复默认
+                  </button>
+                )}
+                <input
+                  ref={avatarInputRef}
+                  type="file"
+                  accept="image/*"
+                  hidden
+                  onChange={handleAvatarChange}
+                />
+              </div>
+              {avatarFeedback && (
+                <div role="status" className="backup-feedback ok">
+                  {avatarFeedback}
+                </div>
+              )}
+            </div>
+          </section>
+
           {/* Theme */}
           <section className="settings-block">
             <div className="settings-block-title">外观主题</div>
@@ -243,23 +315,8 @@ export function SettingsModal({
                   <FolderOpen size={15} strokeWidth={1.85} />
                 </span>
                 <div className="route-grow">
-                  <div className="backup-row-title">地点合集</div>
-                  <div className="backup-row-sub">按专题或片区分组整理收藏，地图一键切换</div>
-                </div>
-                <ChevronRight size={15} strokeWidth={1.75} className="route-row-chev" />
-              </button>
-              <div className="backup-divider" />
-              <button
-                type="button"
-                className="settings-nav-row"
-                onClick={() => onOpenLibrary('departures')}
-              >
-                <span className="settings-nav-ico">
-                  <Compass size={15} strokeWidth={1.85} />
-                </span>
-                <div className="route-grow">
-                  <div className="backup-row-title">常用出发点</div>
-                  <div className="backup-row-sub">保存家、公司或常住酒店，排路线时快捷选用</div>
+                  <div className="backup-row-title">合集与常用出发点</div>
+                  <div className="backup-row-sub">同页管理地点合集与路线常用起点</div>
                 </div>
                 <ChevronRight size={15} strokeWidth={1.75} className="route-row-chev" />
               </button>

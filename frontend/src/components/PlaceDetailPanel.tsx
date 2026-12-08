@@ -15,6 +15,7 @@ import {
   MoreHorizontal,
   Navigation,
   Pencil,
+  Pin,
   Plus,
   Route,
   Share,
@@ -48,6 +49,7 @@ import {
 } from '../utils/format';
 import { applyRubberBand } from '../utils/glassOptics';
 import { sharePlace } from '../utils/sharing';
+import { useUserProfile } from '../utils/userProfile';
 import { CategoryBadge } from './CategoryBadge';
 import { TextMorph } from './glass/TextMorph';
 
@@ -155,6 +157,7 @@ export function PlaceDetailPanel({
   const [sheetDragging, setSheetDragging] = useState(false);
   const [sheetDragY, setSheetDragY] = useState(0);
   const [mobileScrolled, setMobileScrolled] = useState(false);
+  const { avatarUrl, pinnedIds, togglePin } = useUserProfile();
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -1049,13 +1052,17 @@ export function PlaceDetailPanel({
                   </div>
                 )}
 
-                {/* Personal Note Card (图11 / 图12 white rounded card) */}
+                {/* Personal Note Card (图11 / 图12 white rounded card — synced with user custom avatar) */}
                 <button
                   type="button"
                   className="am-card am-note-card"
                   onClick={() => onEdit(place)}
                 >
-                  <span className="brand-mark am-note-avatar" aria-hidden="true" />
+                  {avatarUrl ? (
+                    <img src={avatarUrl} alt="我的头像" className="am-note-avatar-img" />
+                  ) : (
+                    <span className="brand-mark am-note-avatar" aria-hidden="true" />
+                  )}
                   <span className="am-note-card-main">
                     <span className="am-note-card-title">
                       {place.note || place.transportNote ? '个人备注' : '添加备注'}
@@ -1130,39 +1137,36 @@ export function PlaceDetailPanel({
                     <h3>在你的路线与合集中</h3>
                   </div>
                   <div className="am-card am-grouped-list">
-                    <button
-                      type="button"
-                      className="am-list-row"
-                      onClick={() => (inBasket && onOpenRoutes ? onOpenRoutes() : onToggleBasket(place.id))}
-                    >
-                      <span
-                        className="cat-circle-badge"
-                        style={{
-                          width: 38,
-                          height: 38,
-                          background: inBasket ? '#0A84FF' : '#64748B',
-                        }}
+                    <div className="am-list-row-wrap">
+                      <button
+                        type="button"
+                        className="am-list-row"
+                        onClick={() => (inBasket && onOpenRoutes ? onOpenRoutes() : onToggleBasket(place.id))}
                       >
-                        <Route size={18} strokeWidth={2} />
-                      </span>
-                      <span className="am-list-main">
-                        <span className="am-list-title">
-                          {inBasket ? '已在待规划路线清单中' : '加入待规划路线清单'}
+                        <span className="am-action-icon-circle">
+                          <Route size={18} strokeWidth={1.9} />
                         </span>
-                        <span className="am-list-sub">
-                          {inBasket ? '点击查看并计算交通时间 / 快捷导出' : '一键加入，稍后统一排线算路'}
+                        <span className="am-list-main">
+                          <span className="am-list-title">
+                            {inBasket ? '已在待规划路线清单中' : '加入待规划路线清单'}
+                          </span>
+                          <span className="am-list-sub">
+                            {inBasket ? '点击查看并计算交通时间 / 快捷导出' : '一键加入，稍后统一排线算路'}
+                          </span>
                         </span>
-                      </span>
-                      <ChevronRight size={16} strokeWidth={2} className="am-muted-chevron" />
-                    </button>
+                        <ChevronRight size={16} strokeWidth={2} className="am-muted-chevron" />
+                      </button>
+                    </div>
 
                     {matchedCollections.map((col) => (
-                      <div key={col.id} className="am-list-row static">
-                        <CategoryBadge category={place.category} size={38} />
-                        <span className="am-list-main">
-                          <span className="am-list-title">{col.name}</span>
-                          <span className="am-list-sub">地点合集 · {col.placeIds.length} 个地点</span>
-                        </span>
+                      <div key={col.id} className="am-list-row-wrap">
+                        <div className="am-list-row static">
+                          <CategoryBadge category={place.category} size={38} />
+                          <span className="am-list-main">
+                            <span className="am-list-title">{col.name}</span>
+                            <span className="am-list-sub">地点合集 · {col.placeIds.length} 个地点</span>
+                          </span>
+                        </div>
                       </div>
                     ))}
                   </div>
@@ -1341,8 +1345,21 @@ export function PlaceDetailPanel({
                   </div>
                 </section>
 
-                {/* 图14：底部两个淡蓝操作横条 */}
+                {/* 图14：底部淡蓝操作横条（置顶 / 修改坐标 / 报告问题） */}
                 <div className="am-detail-bottom-pills">
+                  <button
+                    type="button"
+                    className="am-soft-pill-btn"
+                    onClick={() => {
+                      const pinned = togglePin(place.id);
+                      onCopySuccess(
+                        pinned ? `已置顶「${place.name}」到主页` : `已取消置顶「${place.name}」`,
+                      );
+                    }}
+                  >
+                    <Pin size={16} strokeWidth={2} />
+                    <span>{pinnedIds.includes(place.id) ? '取消置顶' : '置顶'}</span>
+                  </button>
                   <button
                     type="button"
                     className="am-soft-pill-btn"

@@ -22,7 +22,6 @@ import {
 } from '../api/types';
 import { formatCoordPair, wgs84ToGcj02Display } from '../utils/format';
 import { pinRouteLocation } from '../utils/routes';
-import { LiquidSegmented } from './LiquidSegmented';
 import { RoutePointPicker } from './routes/RoutePointPicker';
 
 export type LibrarySection = 'collections' | 'departures';
@@ -43,12 +42,15 @@ interface Props {
   onClose: () => void;
 }
 
+/**
+ * Unified Place Library (图5 / 图6):
+ * - Merges 「地点合集」 and 「常用出发点」 onto ONE clean scrollable page (no redundant tabs)
+ * - Full 92dvh Apple Maps sheet on mobile with zero nested rounded containers
+ */
 export function LibraryPanel({
-  section,
   isMobile,
   pickingOnMap,
   collections,
-  onSectionChange,
   onCollectionsChange,
   onBrowseCollection,
   onFocusCoordinate,
@@ -56,96 +58,78 @@ export function LibraryPanel({
   onNotify,
   onClose,
 }: Props) {
-  const title = section === 'collections' ? '地点合集' : '常用出发点';
-
-  const panel = (
-    <div className={`basket-panel route-panel ${isMobile ? 'mobile-sheet-body' : 'desktop-side-panel'}`}>
-      {isMobile && <div className="sheet-handle" />}
-      <div className="basket-head">
-        <div>
-          <h2 className="basket-title">地点管理</h2>
-          <p className="basket-sub">
-            {section === 'collections'
-              ? '把专题或片区地点整理成合集，在地图一键筛选'
-              : '保存家、公司或酒店位置，规划路线时一键选为起点'}
-          </p>
-        </div>
-        <button type="button" className="ya-icon-btn" onClick={onClose} aria-label="关闭资料库">
-          <X size={18} strokeWidth={1.75} />
-        </button>
-      </div>
-
-      <div className="library-tab-bar">
-        <LiquidSegmented
-          className="ya-sunken"
-          roleMode="tablist"
-          ariaLabel="地点管理分类"
-          value={section}
-          onChange={onSectionChange}
-          options={[
-            {
-              value: 'collections',
-              label: (
-                <>
-                  <FolderOpen size={14} strokeWidth={1.85} />
-                  <span>地点合集 ({collections.length})</span>
-                </>
-              ),
-            },
-            {
-              value: 'departures',
-              label: (
-                <>
-                  <Compass size={14} strokeWidth={1.85} />
-                  <span>常用出发点</span>
-                </>
-              ),
-            },
-          ]}
-        />
-      </div>
-
-      <div className="basket-scroll">
-        {section === 'collections' ? (
-          <Collections
-            collections={collections}
-            onChange={onCollectionsChange}
-            onBrowse={onBrowseCollection}
-            onNotify={onNotify}
-          />
-        ) : (
-          <DeparturePoints
-            onPickOnMap={onPickOnMap}
-            onFocusCoordinate={onFocusCoordinate}
-            onNotify={onNotify}
-          />
-        )}
-      </div>
+  const body = (
+    <div className="am-library-sections">
+      <CollectionsSection
+        collections={collections}
+        onChange={onCollectionsChange}
+        onBrowse={onBrowseCollection}
+        onNotify={onNotify}
+      />
+      <DeparturePointsSection
+        onPickOnMap={onPickOnMap}
+        onFocusCoordinate={onFocusCoordinate}
+        onNotify={onNotify}
+      />
     </div>
   );
 
-  return (
-    <div hidden={pickingOnMap}>
-      {isMobile ? (
+  if (isMobile) {
+    return (
+      <div hidden={pickingOnMap}>
         <div className="modal-scrim bottom" onClick={onClose}>
-          <div
-            className="mobile-overlay-sheet"
+          <section
+            className="am-sheet-full am-library-sheet"
             role="dialog"
-            aria-label={title}
+            aria-label="地点管理"
             aria-modal="true"
             onClick={(event) => event.stopPropagation()}
           >
-            {panel}
-          </div>
+            <div className="am-full-sheet-head">
+              <div className="am-grabber-bar" onClick={onClose} aria-hidden="true" />
+              <div className="am-subview-header">
+                <div>
+                  <h2>合集与出发点</h2>
+                  <p className="am-sheet-subtitle">统一管理地点合集与常用路线起点</p>
+                </div>
+                <button
+                  type="button"
+                  className="am-circle-close"
+                  data-glass-tier="dew"
+                  onClick={onClose}
+                  aria-label="关闭合集与出发点"
+                >
+                  <X size={18} strokeWidth={2.2} />
+                </button>
+              </div>
+            </div>
+
+            <div className="am-full-sheet-scroll">{body}</div>
+          </section>
         </div>
-      ) : (
-        panel
-      )}
+      </div>
+    );
+  }
+
+  return (
+    <div hidden={pickingOnMap}>
+      <div className="basket-panel route-panel desktop-side-panel">
+        <div className="basket-head">
+          <div>
+            <h2 className="basket-title">合集与出发点</h2>
+            <p className="basket-sub">地点合集与常用路线起点同页管理</p>
+          </div>
+          <button type="button" className="ya-icon-btn" onClick={onClose} aria-label="关闭资料库">
+            <X size={18} strokeWidth={1.75} />
+          </button>
+        </div>
+        <div className="basket-scroll">{body}</div>
+      </div>
     </div>
   );
 }
 
-function Collections({
+function CollectionsSection({
   collections,
   onChange,
   onBrowse,
@@ -242,7 +226,22 @@ function Collections({
   const placeNames = new Map(places.map((place) => [place.id, place.name]));
 
   return (
-    <>
+    <section className="am-section">
+      <div className="am-detail-sec-head">
+        <h3>地点合集 ({collections.length})</h3>
+        {!draft && (
+          <button
+            type="button"
+            className="am-link-blue-btn am-inline-add-btn"
+            disabled={busy}
+            onClick={() => begin()}
+          >
+            <Plus size={15} strokeWidth={2.2} />
+            <span>新建合集</span>
+          </button>
+        )}
+      </div>
+
       {error && (
         <p className="form-error-banner" role="alert">
           <AlertTriangle size={14} strokeWidth={2} />
@@ -251,14 +250,12 @@ function Collections({
       )}
 
       {draft ? (
-        <fieldset className="route-fields" disabled={busy}>
-          <div className="route-field">
-            <label className="form-label" htmlFor="collection-name-input">
-              合集名称
-            </label>
+        <fieldset className="am-card am-flat-editor" disabled={busy}>
+          <div className="am-feedback-field">
+            <span>合集名称</span>
             <input
               id="collection-name-input"
-              className="ya-input"
+              className="am-flat-input"
               value={draft.name}
               maxLength={160}
               placeholder="如：重庆废墟清单、海边摄影点"
@@ -266,18 +263,18 @@ function Collections({
             />
           </div>
 
-          <div className="route-section-head">
-            <h3>选择收藏地点</h3>
-            <span className="ya-badge primary ya-mono">已选 {draft.placeIds.length} 个</span>
+          <div className="am-filter-block-head">
+            <span className="am-filter-block-title">选择收藏地点</span>
+            <span className="am-detail-sec-meta ya-mono">已选 {draft.placeIds.length} 个</span>
           </div>
 
           {draft.placeIds.length > 0 && (
-            <div className="filter-chips" aria-label="已加入的地点">
+            <div className="am-chip-flow" aria-label="已加入的地点">
               {draft.placeIds.map((id) => (
                 <button
                   key={id}
                   type="button"
-                  className="ya-chip selected"
+                  className="am-chip selected"
                   aria-label={`移出${placeNames.get(id) ?? '已删除的地点'}`}
                   onClick={() =>
                     setDraft({
@@ -293,10 +290,10 @@ function Collections({
             </div>
           )}
 
-          <div className="picker-search-wrap">
-            <Search size={14} strokeWidth={1.75} className="picker-search-ico" />
+          <div className="am-flat-search-pill">
+            <Search size={15} strokeWidth={2} className="am-search-ico" />
             <input
-              className="ya-input picker-search-input"
+              className="am-search-input"
               placeholder="按名称、地址或标签筛选收藏…"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
@@ -311,14 +308,11 @@ function Collections({
           )}
 
           {visible.length > 0 && (
-            <div className="basket-list ya-sunken library-members">
+            <div className="am-flat-check-list">
               {visible.map((place) => {
                 const checked = draft.placeIds.includes(place.id);
                 return (
-                  <label
-                    className={`basket-item library-member-row ${checked ? 'checked' : ''}`}
-                    key={place.id}
-                  >
+                  <label className="am-flat-check-row" key={place.id}>
                     <input
                       type="checkbox"
                       checked={checked}
@@ -329,99 +323,82 @@ function Collections({
                         setDraft({ ...draft, placeIds });
                       }}
                     />
-                    <div className="route-grow">
-                      <div className="basket-item-name">{place.name}</div>
-                      <div className="basket-item-sub">
+                    <span className="am-list-main">
+                      <span className="am-list-title">{place.name}</span>
+                      <span className="am-list-sub">
                         {place.category || '未分类'} · {PLACE_STATUS_LABELS[place.status]}
-                      </div>
-                    </div>
+                      </span>
+                    </span>
                   </label>
                 );
               })}
             </div>
           )}
 
-          {!loading && !visible.length && <p className="route-muted">没有匹配的收藏地点</p>}
+          {!loading && !visible.length && <p className="am-muted-caption">没有匹配的收藏地点</p>}
 
-          <div className="route-toolbar">
+          <div className="am-split-pill-row">
             <button
               type="button"
-              className="ya-btn ya-btn-primary"
+              className="am-soft-pill-btn half compact"
+              onClick={() => setDraft(null)}
+            >
+              取消
+            </button>
+            <button
+              type="button"
+              className="am-detail-primary-cta compact"
               disabled={!draft.name.trim()}
               onClick={() => void save()}
             >
               {busy ? '保存中…' : '保存合集'}
             </button>
-            <button type="button" className="ya-btn ya-btn-ghost" onClick={() => setDraft(null)}>
-              取消
-            </button>
           </div>
         </fieldset>
+      ) : collections.length === 0 ? (
+        <div className="am-card am-empty-card">
+          <p>还没有地点合集，点右上角「+ 新建合集」按专题整理收藏。</p>
+        </div>
       ) : (
-        <>
-          <button
-            type="button"
-            className="ya-btn ya-btn-primary"
-            disabled={busy}
-            onClick={() => begin()}
-          >
-            <Plus size={15} strokeWidth={2} />
-            <span>新建合集</span>
-          </button>
-
-          {collections.length === 0 ? (
-            <div className="basket-empty ya-sunken">
-              <FolderOpen size={24} strokeWidth={1.6} />
-              <div className="basket-empty-title">还没有地点合集</div>
-              <div className="basket-empty-sub">
-                可以按主题、城市或周末计划把地点分组，之后在地图上直接切换查看。
+        <div className="am-card am-grouped-list">
+          {collections.map((item) => (
+            <div className="am-list-row-wrap" key={item.id}>
+              <button
+                type="button"
+                className="am-list-row"
+                onClick={() => onBrowse(item.id)}
+              >
+                <span className="am-action-icon-circle">
+                  <FolderOpen size={18} strokeWidth={1.9} />
+                </span>
+                <span className="am-list-main">
+                  <span className="am-list-title">{item.name}</span>
+                  <span className="am-list-sub">{item.placeIds.length} 个地点 · 点击筛选地图</span>
+                </span>
+              </button>
+              <div className="am-row-icon-actions">
+                <button
+                  type="button"
+                  className="am-row-more-btn"
+                  aria-label={`编辑合集「${item.name}」`}
+                  disabled={busy}
+                  onClick={() => begin(item)}
+                >
+                  <Pencil size={16} strokeWidth={1.9} />
+                </button>
+                <button
+                  type="button"
+                  className="am-row-more-btn danger"
+                  aria-label={`删除合集「${item.name}」`}
+                  disabled={busy}
+                  onClick={() => setConfirmDelete(item)}
+                >
+                  <Trash2 size={16} strokeWidth={1.9} />
+                </button>
               </div>
             </div>
-          ) : (
-            <ul className="basket-list ya-sunken">
-              {collections.map((item) => (
-                <li className="basket-item" key={item.id}>
-                  <button
-                    type="button"
-                    className="basket-item-main"
-                    onClick={() => onBrowse(item.id)}
-                  >
-                    <span className="route-saved-icon">
-                      <FolderOpen size={15} strokeWidth={1.75} />
-                    </span>
-                    <div className="route-grow">
-                      <div className="basket-item-name">{item.name}</div>
-                      <span className="basket-item-sub">
-                        {item.placeIds.length} 个地点 · 点击在地图筛选查看
-                      </span>
-                    </div>
-                    <ChevronRight size={15} strokeWidth={1.75} className="route-row-chev" />
-                  </button>
-                  <button
-                    type="button"
-                    className="ya-icon-btn compact"
-                    aria-label={`编辑合集「${item.name}」`}
-                    title="编辑合集"
-                    disabled={busy}
-                    onClick={() => begin(item)}
-                  >
-                    <Pencil size={14} strokeWidth={1.75} />
-                  </button>
-                  <button
-                    type="button"
-                    className="ya-icon-btn compact"
-                    aria-label={`删除合集「${item.name}」`}
-                    title="删除合集"
-                    disabled={busy}
-                    onClick={() => setConfirmDelete(item)}
-                  >
-                    <Trash2 size={14} strokeWidth={1.75} />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </>
+          ))}
+        </div>
       )}
 
       {confirmDelete && (
@@ -451,11 +428,11 @@ function Collections({
           </div>
         </div>
       )}
-    </>
+    </section>
   );
 }
 
-function DeparturePoints({
+function DeparturePointsSection({
   onPickOnMap,
   onFocusCoordinate,
   onNotify,
@@ -543,7 +520,25 @@ function DeparturePoints({
   }
 
   return (
-    <>
+    <section className="am-section">
+      <div className="am-detail-sec-head">
+        <h3>常用出发点 ({points.length})</h3>
+        {!draft && (
+          <button
+            type="button"
+            className="am-link-blue-btn am-inline-add-btn"
+            disabled={busy}
+            onClick={() => {
+              setError('');
+              setDraft({ name: '', coordinate: null });
+            }}
+          >
+            <Plus size={15} strokeWidth={2.2} />
+            <span>新建出发点</span>
+          </button>
+        )}
+      </div>
+
       {error && (
         <p className="form-error-banner" role="alert">
           <AlertTriangle size={14} strokeWidth={2} />
@@ -564,14 +559,12 @@ function DeparturePoints({
             }
           />
         ) : (
-          <fieldset className="route-fields" disabled={busy}>
-            <div className="route-field">
-              <label className="form-label" htmlFor="departure-name-input">
-                出发点名称
-              </label>
+          <fieldset className="am-card am-flat-editor" disabled={busy}>
+            <div className="am-feedback-field">
+              <span>出发点名称</span>
               <input
                 id="departure-name-input"
-                className="ya-input"
+                className="am-flat-input"
                 value={draft.name}
                 maxLength={160}
                 placeholder="如：家、公司、茶园地铁站、酒店"
@@ -579,123 +572,98 @@ function DeparturePoints({
               />
             </div>
 
-            <div className="route-field">
-              <span className="form-label">坐标位置</span>
+            <div className="am-feedback-field">
+              <span>坐标位置</span>
               <button
                 type="button"
-                className={`route-endpoint-trigger ya-sunken ${draft.coordinate ? 'filled' : ''}`}
+                className="am-flat-select-row"
                 onClick={() => setChoosing(true)}
               >
-                <span className="route-endpoint-badge origin">
-                  <MapPin size={12} strokeWidth={2.2} />
-                </span>
-                <span className="route-grow">
+                <MapPin size={17} strokeWidth={1.9} className="am-dir-icon" />
+                <span className="am-flat-select-val">
                   {draft.coordinate
                     ? formatCoordPair(draft.coordinate.lng, draft.coordinate.lat)
-                    : '点击通过定位、搜索或地图选点设置位置'}
+                    : '点击通过定位、搜索或地图选点'}
                 </span>
-                <ChevronRight size={15} strokeWidth={1.75} className="route-row-chev" />
+                <ChevronRight size={16} strokeWidth={2} className="am-muted-chevron" />
               </button>
             </div>
 
-            <div className="route-toolbar">
+            <div className="am-split-pill-row">
               <button
                 type="button"
-                className="ya-btn ya-btn-primary"
+                className="am-soft-pill-btn half compact"
+                onClick={() => setDraft(null)}
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                className="am-detail-primary-cta compact"
                 disabled={!draft.name.trim() || !draft.coordinate}
                 onClick={() => void save()}
               >
                 {busy ? '保存中…' : '保存出发点'}
               </button>
-              <button type="button" className="ya-btn ya-btn-ghost" onClick={() => setDraft(null)}>
-                取消
-              </button>
             </div>
           </fieldset>
         )
+      ) : loading ? (
+        <div className="am-card am-empty-card">
+          <p>正在读取常用出发点…</p>
+        </div>
+      ) : points.length === 0 ? (
+        <div className="am-card am-empty-card">
+          <p>把家、公司或常住酒店存下来，排路线选起点时不用每次重复找。</p>
+        </div>
       ) : (
-        <>
-          <button
-            type="button"
-            className="ya-btn ya-btn-primary"
-            disabled={busy}
-            onClick={() => {
-              setError('');
-              setDraft({ name: '', coordinate: null });
-            }}
-          >
-            <Plus size={15} strokeWidth={2} />
-            <span>新建出发点</span>
-          </button>
-
-          {loading && (
-            <div className="route-status-row" role="status">
-              <span className="ya-breathe" />
-              <span>正在读取常用出发点…</span>
-            </div>
-          )}
-
-          {!loading && !points.length && (
-            <div className="basket-empty ya-sunken">
-              <Compass size={24} strokeWidth={1.6} />
-              <div className="basket-empty-title">还没有常用出发点</div>
-              <div className="basket-empty-sub">
-                把家、公司或常住酒店存下来，排路线选起点时不用每次重复搜索。
+        <div className="am-card am-grouped-list">
+          {points.map((point) => (
+            <div className="am-list-row-wrap" key={point.id}>
+              <button
+                type="button"
+                className="am-list-row"
+                onClick={() => {
+                  const [lng, lat] = wgs84ToGcj02Display(
+                    point.coordinate.lng,
+                    point.coordinate.lat,
+                  );
+                  onFocusCoordinate?.(lng, lat);
+                }}
+              >
+                <span className="am-action-icon-circle">
+                  <Compass size={18} strokeWidth={1.9} />
+                </span>
+                <span className="am-list-main">
+                  <span className="am-list-title">{point.name}</span>
+                  <span className="am-list-sub ya-mono">
+                    {formatCoordPair(point.coordinate.lng, point.coordinate.lat)}
+                  </span>
+                </span>
+              </button>
+              <div className="am-row-icon-actions">
+                <button
+                  type="button"
+                  className="am-row-more-btn"
+                  aria-label={`编辑出发点「${point.name}」`}
+                  disabled={busy}
+                  onClick={() => setDraft(point)}
+                >
+                  <Pencil size={16} strokeWidth={1.9} />
+                </button>
+                <button
+                  type="button"
+                  className="am-row-more-btn danger"
+                  aria-label={`删除出发点「${point.name}」`}
+                  disabled={busy}
+                  onClick={() => setConfirmDelete(point)}
+                >
+                  <Trash2 size={16} strokeWidth={1.9} />
+                </button>
               </div>
             </div>
-          )}
-
-          {points.length > 0 && (
-            <ul className="basket-list ya-sunken">
-              {points.map((point) => (
-                <li className="basket-item" key={point.id}>
-                  <button
-                    type="button"
-                    className="basket-item-main"
-                    onClick={() => {
-                      const [lng, lat] = wgs84ToGcj02Display(
-                        point.coordinate.lng,
-                        point.coordinate.lat,
-                      );
-                      onFocusCoordinate?.(lng, lat);
-                    }}
-                    title="在地图预览该出发点"
-                  >
-                    <span className="route-saved-icon">
-                      <Compass size={15} strokeWidth={1.75} />
-                    </span>
-                    <div className="route-grow">
-                      <div className="basket-item-name">{point.name}</div>
-                      <span className="basket-item-sub ya-mono">
-                        {formatCoordPair(point.coordinate.lng, point.coordinate.lat)}
-                      </span>
-                    </div>
-                  </button>
-                  <button
-                    type="button"
-                    className="ya-icon-btn compact"
-                    aria-label={`编辑出发点「${point.name}」`}
-                    title="编辑出发点"
-                    disabled={busy}
-                    onClick={() => setDraft(point)}
-                  >
-                    <Pencil size={14} strokeWidth={1.75} />
-                  </button>
-                  <button
-                    type="button"
-                    className="ya-icon-btn compact"
-                    aria-label={`删除出发点「${point.name}」`}
-                    title="删除出发点"
-                    disabled={busy}
-                    onClick={() => setConfirmDelete(point)}
-                  >
-                    <Trash2 size={14} strokeWidth={1.75} />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </>
+          ))}
+        </div>
       )}
 
       {confirmDelete && (
@@ -725,6 +693,6 @@ function DeparturePoints({
           </div>
         </div>
       )}
-    </>
+    </section>
   );
 }

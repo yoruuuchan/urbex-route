@@ -142,8 +142,8 @@ export const DEMO_SEED_PLACES: DemoSeedPlace[] = [
  */
 export async function generateDemoCoverBlob(
   palette: [string, string, string],
-  title: string,
-  subtitle: string,
+  _title: string,
+  _subtitle: string,
 ): Promise<{ blob: Blob; width: number; height: number }> {
   const width = 640;
   const height = 480;
@@ -157,35 +157,44 @@ export async function generateDemoCoverBlob(
   if (ctx) {
     const grad = ctx.createLinearGradient(0, 0, width, height);
     grad.addColorStop(0, palette[0]);
-    grad.addColorStop(0.58, palette[1]);
+    grad.addColorStop(0.55, palette[1]);
     grad.addColorStop(1, palette[2]);
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, width, height);
 
-    // Subtle atmospheric glow + horizon ridge silhouette
-    const glow = ctx.createRadialGradient(width * 0.72, height * 0.28, 12, width * 0.72, height * 0.28, 220);
-    glow.addColorStop(0, 'rgba(255, 255, 255, 0.28)');
+    // Atmospheric twilight glow + layered mountain / river ridge silhouettes (zero text clutter)
+    const glow = ctx.createRadialGradient(
+      width * 0.72,
+      height * 0.26,
+      14,
+      width * 0.72,
+      height * 0.26,
+      230,
+    );
+    glow.addColorStop(0, 'rgba(255, 255, 255, 0.34)');
     glow.addColorStop(1, 'rgba(255, 255, 255, 0)');
     ctx.fillStyle = glow;
     ctx.fillRect(0, 0, width, height);
 
-    ctx.fillStyle = 'rgba(10, 14, 24, 0.24)';
+    ctx.fillStyle = 'rgba(12, 18, 32, 0.18)';
     ctx.beginPath();
-    ctx.moveTo(0, height * 0.72);
-    ctx.quadraticCurveTo(width * 0.28, height * 0.56, width * 0.55, height * 0.68);
-    ctx.quadraticCurveTo(width * 0.82, height * 0.78, width, height * 0.6);
+    ctx.moveTo(0, height * 0.62);
+    ctx.quadraticCurveTo(width * 0.24, height * 0.44, width * 0.52, height * 0.56);
+    ctx.quadraticCurveTo(width * 0.8, height * 0.68, width, height * 0.48);
     ctx.lineTo(width, height);
     ctx.lineTo(0, height);
     ctx.closePath();
     ctx.fill();
 
-    // Subtle label badge
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
-    ctx.font = '600 22px system-ui, -apple-system, sans-serif';
-    ctx.fillText(title, 34, height - 66);
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.68)';
-    ctx.font = '500 15px system-ui, -apple-system, sans-serif';
-    ctx.fillText(subtitle, 34, height - 36);
+    ctx.fillStyle = 'rgba(10, 14, 24, 0.28)';
+    ctx.beginPath();
+    ctx.moveTo(0, height * 0.76);
+    ctx.quadraticCurveTo(width * 0.32, height * 0.62, width * 0.62, height * 0.74);
+    ctx.quadraticCurveTo(width * 0.86, height * 0.82, width, height * 0.68);
+    ctx.lineTo(width, height);
+    ctx.lineTo(0, height);
+    ctx.closePath();
+    ctx.fill();
   }
 
   const blob = await new Promise<Blob>((resolve) => {

@@ -119,12 +119,335 @@ export function FilterPopover({
     }
   }
 
+  const handleReset = () => {
+    attempt.current += 1;
+    setLocating(false);
+    setLocationError('');
+    onReset();
+  };
+
+  // ==================== MOBILE FULL-HEIGHT APPLE MAPS FILTER SHEET (图3 / 图4) ====================
+  if (isMobile) {
+    const hasRegionOrCollection = collections.length > 0 || cities.length > 0 || districts.length > 0;
+    return (
+      <div className="modal-scrim bottom" onClick={onClose}>
+        <section
+          className="am-sheet-full am-filter-sheet"
+          role="dialog"
+          aria-modal="true"
+          aria-label="筛选收藏"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="am-full-sheet-head">
+            <div className="am-grabber-bar" onClick={onClose} aria-hidden="true" />
+            <div className="am-subview-header">
+              <div>
+                <h2>筛选收藏</h2>
+                <p className="am-sheet-subtitle">
+                  同组取并集，跨组取交集 · 命中{' '}
+                  <span className="am-inline-num ya-mono">{matchedCount}</span> 个
+                </p>
+              </div>
+              <div className="am-head-right-group">
+                {totalSelected > 0 && (
+                  <button type="button" className="am-link-blue-btn" onClick={handleReset}>
+                    重置
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="am-circle-close"
+                  data-glass-tier="dew"
+                  onClick={onClose}
+                  aria-label="关闭筛选"
+                >
+                  <X size={18} strokeWidth={2.2} />
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div className="am-full-sheet-scroll">
+            {/* Group 1: Status & Access */}
+            <div className="am-filter-section-wrap">
+              <h3 className="am-section-kicker">状态与通行</h3>
+              <div className="am-card am-filter-card">
+                <div className="am-filter-block">
+                  <div className="am-filter-block-title">个人状态</div>
+                  <div className="am-chip-flow">
+                    {PLACE_STATUS_ORDER.map((st) => (
+                      <button
+                        key={st}
+                        type="button"
+                        aria-pressed={value.status.includes(st)}
+                        className={`am-chip ${value.status.includes(st) ? 'selected' : ''}`}
+                        onClick={() => onChange({ ...value, status: toggleItem(value.status, st) })}
+                      >
+                        {PLACE_STATUS_LABELS[st]}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="am-filter-block">
+                  <div className="am-filter-block-title">能不能进</div>
+                  <div className="am-chip-flow">
+                    {ACCESS_STATUS_ORDER.map((acc) => (
+                      <button
+                        key={acc}
+                        type="button"
+                        aria-pressed={value.accessStatus.includes(acc)}
+                        className={`am-chip ${value.accessStatus.includes(acc) ? 'selected' : ''}`}
+                        onClick={() =>
+                          onChange({ ...value, accessStatus: toggleItem(value.accessStatus, acc) })
+                        }
+                      >
+                        {ACCESS_STATUS_LABELS[acc]}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Group 2: Categories & Tags */}
+            <div className="am-filter-section-wrap">
+              <h3 className="am-section-kicker">分类与标签</h3>
+              <div className="am-card am-filter-card">
+                <div className="am-filter-block">
+                  <div className="am-filter-block-title">地点类型</div>
+                  <div className="am-chip-flow">
+                    {filters.categories.map((cat) => (
+                      <button
+                        key={cat}
+                        type="button"
+                        aria-pressed={value.category.includes(cat)}
+                        className={`am-chip ${value.category.includes(cat) ? 'selected' : ''}`}
+                        onClick={() => onChange({ ...value, category: toggleItem(value.category, cat) })}
+                      >
+                        {cat}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="am-filter-block">
+                  <div className="am-filter-block-title">标签</div>
+                  {filters.tags.length === 0 ? (
+                    <p className="am-muted-caption">还没有标签，添加地点后会自动汇总到这里</p>
+                  ) : (
+                    <div className="am-chip-flow">
+                      {filters.tags.map((tag) => (
+                        <button
+                          key={tag}
+                          type="button"
+                          aria-pressed={value.tag.includes(tag)}
+                          className={`am-chip ${value.tag.includes(tag) ? 'selected' : ''}`}
+                          onClick={() => onChange({ ...value, tag: toggleItem(value.tag, tag) })}
+                        >
+                          # {tag}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* Group 3: Collections & Areas */}
+            {hasRegionOrCollection && (
+              <div className="am-filter-section-wrap">
+                <h3 className="am-section-kicker">合集与区域</h3>
+                <div className="am-card am-filter-card">
+                  {collections.length > 0 && (
+                    <div className="am-filter-block">
+                      <div className="am-filter-block-title">地点合集</div>
+                      <div className="am-chip-flow">
+                        {collections.map((collection) => (
+                          <button
+                            type="button"
+                            key={collection.id}
+                            className={`am-chip ${value.collectionId === collection.id ? 'selected' : ''}`}
+                            aria-pressed={value.collectionId === collection.id}
+                            onClick={() =>
+                              onChange({
+                                ...value,
+                                collectionId:
+                                  value.collectionId === collection.id ? null : collection.id,
+                              })
+                            }
+                          >
+                            {collection.name}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {cities.length > 0 && (
+                    <div className="am-filter-block">
+                      <div className="am-filter-block-title">城市</div>
+                      <div className="am-chip-flow">
+                        {cities.map((name) => (
+                          <button
+                            type="button"
+                            key={name}
+                            aria-pressed={value.city.includes(name)}
+                            className={`am-chip ${value.city.includes(name) ? 'selected' : ''}`}
+                            onClick={() => onChange({ ...value, city: toggleItem(value.city, name) })}
+                          >
+                            {name}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {districts.length > 0 && (
+                    <div className="am-filter-block">
+                      <div className="am-filter-block-title">行政区</div>
+                      <div className="am-chip-flow">
+                        {districts.map((name) => (
+                          <button
+                            type="button"
+                            key={name}
+                            aria-pressed={value.district.includes(name)}
+                            className={`am-chip ${value.district.includes(name) ? 'selected' : ''}`}
+                            onClick={() =>
+                              onChange({ ...value, district: toggleItem(value.district, name) })
+                            }
+                          >
+                            {name}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* Group 4: Time & Distance (zero nested boxes!) */}
+            <div className="am-filter-section-wrap">
+              <h3 className="am-section-kicker">时间与距离</h3>
+              <div className="am-card am-filter-card">
+                <div className="am-filter-block">
+                  <div className="am-filter-block-title">最近更新时间</div>
+                  <div className="am-chip-flow" role="group" aria-label="最近更新时间">
+                    {UPDATED_OPTIONS.map((opt) => (
+                      <button
+                        key={opt.label}
+                        type="button"
+                        aria-pressed={value.updatedWithinDays === opt.days}
+                        className={`am-chip ${value.updatedWithinDays === opt.days ? 'selected' : ''}`}
+                        onClick={() => onChange({ ...value, updatedWithinDays: opt.days })}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="am-filter-block">
+                  <div className="am-filter-block-head">
+                    <span className="am-filter-block-title">直线距离</span>
+                    {(value.radiusMeters || value.distanceCenter) && (
+                      <button
+                        type="button"
+                        className="am-link-blue-btn"
+                        onClick={() => {
+                          setLocationError('');
+                          onChange({ ...value, radiusMeters: null, distanceCenter: null });
+                        }}
+                      >
+                        清除距离
+                      </button>
+                    )}
+                  </div>
+                  <div className="am-chip-flow" role="group" aria-label="直线距离范围">
+                    {RADIUS_OPTIONS.map((opt) => (
+                      <button
+                        key={opt.label}
+                        type="button"
+                        aria-pressed={value.radiusMeters === opt.meters}
+                        className={`am-chip ${value.radiusMeters === opt.meters ? 'selected' : ''}`}
+                        onClick={() =>
+                          onChange({
+                            ...value,
+                            radiusMeters: opt.meters,
+                            distanceCenter: opt.meters ? value.distanceCenter : null,
+                          })
+                        }
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  {/* Flat two-column soft-blue pills — zero nested rounded container */}
+                  <div className="am-split-pill-row" style={{ marginTop: 12 }}>
+                    <button
+                      type="button"
+                      className="am-soft-pill-btn half compact"
+                      disabled={locating}
+                      onClick={() => void useDeviceCenter()}
+                    >
+                      {locating ? <span className="ya-breathe" /> : <Crosshair size={15} strokeWidth={2} />}
+                      <span>{locating ? '定位中…' : '用当前位置'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="am-soft-pill-btn half compact"
+                      disabled={locating}
+                      onClick={onChooseMapCenter}
+                    >
+                      <MapPin size={15} strokeWidth={2} />
+                      <span>地图选中心</span>
+                    </button>
+                  </div>
+
+                  {value.distanceCenter ? (
+                    <div className="filter-distance-status" style={{ marginTop: 10 }}>
+                      <span className="ya-dot frost" />
+                      <span className="ya-mono">
+                        中心 {formatCoordPair(value.distanceCenter.lng, value.distanceCenter.lat)}
+                      </span>
+                      {value.radiusMeters && (
+                        <span className="route-muted">· {value.radiusMeters / 1000} km 内</span>
+                      )}
+                    </div>
+                  ) : (
+                    value.radiusMeters && (
+                      <p className="am-muted-caption" style={{ marginTop: 8 }}>
+                        请选择当前位置或在地图点选中心后生效
+                      </p>
+                    )
+                  )}
+                  {locationError && (
+                    <p className="form-error-banner" role="alert" style={{ marginTop: 8 }}>
+                      {locationError}
+                    </p>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="am-full-sheet-footer">
+            <button type="button" className="am-detail-primary-cta compact" onClick={onClose}>
+              <span>查看</span>
+              <span className="am-inline-num ya-mono">{matchedCount}</span>
+              <span>个结果</span>
+            </button>
+          </div>
+        </section>
+      </div>
+    );
+  }
+
+  // ==================== DESKTOP POPOVER (unchanged) ====================
   const content = (
-    <div
-      className={`filter-panel ${isMobile ? 'mobile-sheet-body' : 'ya-glass-strong'}`}
-      data-glass-tier={isMobile ? undefined : 'veil'}
-    >
-      {isMobile && <div className="sheet-handle" />}
+    <div className="filter-panel ya-glass-strong" data-glass-tier="veil">
       <div className="filter-header">
         <div>
           <h3 className="filter-title">筛选收藏</h3>
@@ -137,12 +460,7 @@ export function FilterPopover({
             <button
               type="button"
               className="ya-btn ya-btn-ghost ya-btn-sm"
-              onClick={() => {
-                attempt.current += 1;
-                setLocating(false);
-                setLocationError('');
-                onReset();
-              }}
+              onClick={handleReset}
             >
               <RotateCcw size={13} strokeWidth={1.75} />
               <span>重置</span>
@@ -155,7 +473,6 @@ export function FilterPopover({
       </div>
 
       <div className="filter-scroll">
-        {/* Core high-frequency filters first (PRD §23) */}
         <section className="filter-group">
           <div className="filter-group-label">个人状态</div>
           <div className="filter-chips">
@@ -232,7 +549,6 @@ export function FilterPopover({
 
         <div className="filter-divider" />
 
-        {/* Advanced scope & spatial filters (PRD §24) */}
         {collections.length > 0 && (
           <section className="filter-group">
             <div className="filter-group-label">地点合集</div>
@@ -380,31 +696,8 @@ export function FilterPopover({
           </div>
         </section>
       </div>
-
-      {isMobile && (
-        <div className="filter-mobile-footer">
-          <button
-            type="button"
-            className="ya-btn ya-btn-primary"
-            style={{ width: '100%' }}
-            onClick={onClose}
-          >
-            查看 <NumberFlow value={matchedCount} className="ya-mono" /> 个结果
-          </button>
-        </div>
-      )}
     </div>
   );
-
-  if (isMobile) {
-    return (
-      <div className="modal-scrim bottom" onClick={onClose}>
-        <div className="mobile-overlay-sheet" onClick={(e) => e.stopPropagation()}>
-          {content}
-        </div>
-      </div>
-    );
-  }
 
   return <div className="filter-popover-anchor">{content}</div>;
 }

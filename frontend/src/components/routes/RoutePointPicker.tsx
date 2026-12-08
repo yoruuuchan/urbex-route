@@ -3,7 +3,6 @@ import { Bookmark, Compass, Crosshair, MapPin, Search, X } from 'lucide-react';
 import { api, getFriendlyErrorMessage } from '../../api/client';
 import type { RouteLocation } from '../../api/types';
 import { getCurrentRouteLocation, pinRouteLocation, placeRouteLocation } from '../../utils/routes';
-import { LiquidSegmented } from '../LiquidSegmented';
 
 interface Props {
   label: string;
@@ -101,85 +100,80 @@ export function RoutePointPicker({
   }
 
   return (
-    <section className="route-picker ya-sunken" aria-label={label}>
-      <div className="route-section-head">
-        <h3>{label}</h3>
-        <button type="button" className="ya-btn ya-btn-ghost ya-btn-sm" onClick={onCancel}>
-          取消选择
+    <section className="am-card am-flat-picker" aria-label={label}>
+      <div className="am-filter-block-head">
+        <span className="am-filter-block-title">{label}</span>
+        <button type="button" className="am-link-blue-btn" onClick={onCancel}>
+          取消
         </button>
       </div>
 
       {!stopOnly && (
         <>
-          <div className="route-quick-picks">
+          <div className="am-split-pill-row">
             {allowLocation && (
               <button
                 type="button"
-                className="ya-btn ya-btn-secondary ya-btn-sm"
+                className="am-soft-pill-btn half compact"
                 onClick={() => void locate()}
                 disabled={locating}
               >
-                {locating ? <span className="ya-breathe" /> : <Crosshair size={14} strokeWidth={1.85} />}
+                {locating ? <span className="ya-breathe" /> : <Crosshair size={15} strokeWidth={2} />}
                 <span>{locating ? '定位中…' : '当前位置'}</span>
               </button>
             )}
             <button
               type="button"
-              className="ya-btn ya-btn-secondary ya-btn-sm"
+              className="am-soft-pill-btn half compact"
               onClick={onMap}
               disabled={locating}
             >
-              <MapPin size={14} strokeWidth={1.85} />
+              <MapPin size={15} strokeWidth={2} />
               <span>地图选点</span>
             </button>
           </div>
 
-          <LiquidSegmented
-            className="surface-nested"
-            ariaLabel="地点来源"
-            value={source}
-            onChange={changeSource}
-            options={[
-              {
-                value: 'saved' as const,
-                label: (
-                  <>
-                    <Bookmark size={13} strokeWidth={1.85} />
-                    <span>我的收藏</span>
-                  </>
-                ),
-              },
-              {
-                value: 'poi' as const,
-                label: (
-                  <>
-                    <Search size={13} strokeWidth={1.85} />
-                    <span>高德搜索</span>
-                  </>
-                ),
-              },
-              ...(allowSavedDepartures
-                ? [
-                    {
-                      value: 'departures' as const,
-                      label: (
-                        <>
-                          <Compass size={13} strokeWidth={1.85} />
-                          <span>常用出发点</span>
-                        </>
-                      ),
-                    },
-                  ]
-                : []),
-            ]}
-          />
+          <div className="am-flat-tabs" role="tablist" aria-label="地点来源">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={source === 'saved'}
+              className={`am-flat-tab ${source === 'saved' ? 'active' : ''}`}
+              onClick={() => changeSource('saved')}
+            >
+              <Bookmark size={14} strokeWidth={1.9} />
+              <span>我的收藏</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={source === 'poi'}
+              className={`am-flat-tab ${source === 'poi' ? 'active' : ''}`}
+              onClick={() => changeSource('poi')}
+            >
+              <Search size={14} strokeWidth={1.9} />
+              <span>高德搜索</span>
+            </button>
+            {allowSavedDepartures && (
+              <button
+                type="button"
+                role="tab"
+                aria-selected={source === 'departures'}
+                className={`am-flat-tab ${source === 'departures' ? 'active' : ''}`}
+                onClick={() => changeSource('departures')}
+              >
+                <Compass size={14} strokeWidth={1.9} />
+                <span>出发点</span>
+              </button>
+            )}
+          </div>
         </>
       )}
 
-      <div className="picker-search-wrap">
-        <Search size={14} strokeWidth={1.75} className="picker-search-ico" />
+      <div className="am-flat-search-pill">
+        <Search size={15} strokeWidth={2} className="am-search-ico" />
         <input
-          className="ya-input picker-search-input"
+          className="am-search-input"
           value={query}
           aria-label={
             source === 'saved'
@@ -208,14 +202,14 @@ export function RoutePointPicker({
         {query && (
           <button
             type="button"
-            className="picker-search-clear"
+            className="am-input-clear"
             onClick={() => {
               setQuery('');
               setMatches([]);
             }}
             aria-label="清空搜索"
           >
-            <X size={12} strokeWidth={2} />
+            <X size={12} strokeWidth={2.2} />
           </button>
         )}
       </div>
@@ -234,19 +228,17 @@ export function RoutePointPicker({
       )}
 
       {visible.length > 0 && (
-        <ul className="route-choice-list">
+        <ul className="am-flat-choice-list">
           {visible.map((item, index) => (
             <li key={item.endpoint.kind === 'place' ? item.endpoint.placeId : `${item.name}-${index}`}>
               <button
                 type="button"
-                className="route-choice-item"
+                className="am-flat-choice-row"
                 onClick={() => onChoose(item)}
                 disabled={locating}
               >
-                <span className="route-choice-ico">
-                  <MapPin size={14} strokeWidth={1.75} />
-                </span>
-                <span className="route-grow">{item.name}</span>
+                <MapPin size={16} strokeWidth={1.9} className="am-dir-icon" />
+                <span className="am-list-title">{item.name}</span>
               </button>
             </li>
           ))}

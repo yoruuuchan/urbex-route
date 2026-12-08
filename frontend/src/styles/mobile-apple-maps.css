@@ -1,18 +1,25 @@
 /* ============================================================
    Apple Maps iOS 26 Mobile UI & Shared Modal / Category Styles
-   Harmonized with yoru-and-akari Console + GLASS Design System
+   Harmonized with Mobile Design Spec v1 + GLASS Design System
    Supports both akari (light) and yoru (dark) themes cleanly.
    ============================================================ */
 
 :root,
 [data-theme='akari'] {
+  /* Strict 5-Tier Mobile Typography Scale (docs/mobile-design-spec.md) */
+  --am-type-page: 24px;
+  --am-type-section: 18px;
+  --am-type-title: 15px;
+  --am-type-body: 14px;
+  --am-type-caption: 12px;
+
   --am-blue: #2f6ef7;
   --am-blue-hover: #215be0;
-  --am-blue-soft: rgba(47, 110, 247, 0.13);
+  --am-blue-soft: rgba(47, 110, 247, 0.12);
   --am-blue-soft-hover: rgba(47, 110, 247, 0.2);
 
-  --am-sheet-rgb: 242, 244, 249;
-  --am-sheet-solid: #f2f4f9;
+  --am-sheet-rgb: 242, 244, 248;
+  --am-sheet-solid: #f2f4f8;
   --am-sheet-rim: rgba(255, 255, 255, 0.88);
   --am-sheet-shadow: 0 -10px 36px -12px rgba(15, 23, 42, 0.2), 0 8px 28px -8px rgba(15, 23, 42, 0.14);
 
@@ -22,7 +29,7 @@
   --am-card-shadow: 0 2px 10px -4px rgba(15, 23, 42, 0.06);
   --am-divider: rgba(15, 23, 42, 0.08);
 
-  --am-input-bg: rgba(14, 21, 37, 0.065);
+  --am-input-bg: rgba(14, 21, 37, 0.06);
   --am-input-bg-focus: rgba(14, 21, 37, 0.09);
   --am-grabber: rgba(15, 23, 42, 0.22);
 
@@ -51,9 +58,9 @@
   --am-card-bg-translucent: rgba(24, 33, 58, 0.86);
   --am-card-border: rgba(255, 255, 255, 0.07);
   --am-card-shadow: 0 4px 16px -6px rgba(0, 0, 0, 0.45);
-  --am-divider: rgba(255, 255, 255, 0.08);
+  --am-divider: rgba(255, 255, 255, 0.09);
 
-  --am-input-bg: rgba(255, 255, 255, 0.085);
+  --am-input-bg: rgba(255, 255, 255, 0.08);
   --am-input-bg-focus: rgba(255, 255, 255, 0.13);
   --am-grabber: rgba(255, 255, 255, 0.28);
 
@@ -67,7 +74,7 @@
   --am-guide-fade: #18213a;
 }
 
-/* ==================== Shared Circular Category Badge ==================== */
+/* ==================== Shared Circular Category Badge & Action Icons ==================== */
 .cat-circle-badge {
   display: inline-flex;
   align-items: center;
@@ -76,6 +83,27 @@
   color: #ffffff;
   flex-shrink: 0;
   box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.28), 0 2px 6px rgba(15, 23, 42, 0.14);
+}
+
+.am-action-icon-circle {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--am-input-bg);
+  color: var(--ink-1);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.am-inline-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  vertical-align: middle;
 }
 
 /* ==================== Mobile Top Toast & Pick Banner ==================== */
@@ -88,11 +116,11 @@
   .map-pick-banner {
     top: max(14px, env(safe-area-inset-top));
     max-width: calc(100vw - 24px);
-    font-size: var(--text-sm);
+    font-size: var(--am-type-body);
   }
 }
 
-/* ==================== 图1: Bottom-Right Unified Map Capsule ==================== */
+/* ==================== Bottom-Right Unified Map Capsule ==================== */
 .am-map-fab-stack {
   position: absolute;
   right: 14px;
@@ -132,10 +160,7 @@
   background: var(--am-input-bg);
 }
 
-.am-map-fab-btn.active {
-  color: var(--am-blue);
-}
-
+.am-map-fab-btn.active,
 .am-map-fab-btn.locate {
   color: var(--am-blue);
 }
@@ -159,8 +184,8 @@
 /* ==================== Shared Apple Maps Glass Close / Action Circles ==================== */
 .am-circle-close,
 .am-circle-confirm {
-  width: 38px;
-  height: 38px;
+  width: 36px;
+  height: 36px;
   border-radius: 50%;
   border: none;
   display: grid;
@@ -175,7 +200,7 @@
   background: var(--lg-surface), var(--am-circle-btn-bg);
   -webkit-backdrop-filter: blur(14px) saturate(150%);
   backdrop-filter: blur(14px) saturate(150%);
-  box-shadow: var(--am-glass-pill-rim), 0 4px 12px -4px rgba(15, 23, 42, 0.16);
+  box-shadow: var(--am-glass-pill-rim), 0 4px 12px -4px rgba(15, 23, 42, 0.14);
 }
 
 .am-circle-close:active,
@@ -191,14 +216,14 @@
 .am-circle-confirm {
   color: #ffffff;
   background: var(--am-blue);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34), 0 6px 16px -4px rgba(47, 110, 247, 0.45);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.32), 0 6px 16px -4px rgba(47, 110, 247, 0.42);
 }
 
 .am-circle-confirm:hover {
   background: var(--am-blue-hover);
 }
 
-/* ==================== 图2: Map Mode Floating Bottom Translucent Sheet ==================== */
+/* ==================== Map Mode Floating Bottom Translucent Sheet ==================== */
 .am-modal-scrim {
   position: fixed;
   inset: 0;
@@ -213,7 +238,7 @@
 .am-map-mode-sheet {
   width: 100%;
   max-width: 440px;
-  border-radius: 36px;
+  border-radius: 32px;
   padding: 18px 18px 20px;
   background: var(--lg-surface), var(--am-mode-sheet-bg);
   -webkit-backdrop-filter: blur(26px) saturate(165%);
@@ -229,14 +254,15 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 38px;
+  min-height: 36px;
   margin-bottom: 18px;
 }
 
 .am-map-mode-head h3 {
   margin: 0;
-  font-size: 18px;
+  font-size: var(--am-type-section);
   font-weight: 700;
+  line-height: 1.28;
   color: var(--ink-1);
   letter-spacing: var(--tracking-tight);
 }
@@ -298,13 +324,14 @@
 }
 
 .am-map-mode-label {
-  font-size: 14px;
-  font-weight: 600;
+  font-size: var(--am-type-body);
+  font-weight: 500;
   color: var(--ink-1);
 }
 
 .am-map-mode-card.selected .am-map-mode-label {
   color: var(--am-blue);
+  font-weight: 600;
 }
 
 .am-map-mode-foot {
@@ -318,7 +345,7 @@
 }
 
 .am-map-mode-provider {
-  font-size: 12px;
+  font-size: var(--am-type-caption);
   color: var(--ink-3);
 }
 
@@ -326,9 +353,9 @@
   border: none;
   background: var(--am-blue-soft);
   color: var(--am-blue);
-  font-size: 12px;
+  font-size: var(--am-type-caption);
   font-weight: 600;
-  padding: 5px 12px;
+  padding: 6px 12px;
   border-radius: 999px;
   display: inline-flex;
   align-items: center;
@@ -336,15 +363,15 @@
   cursor: pointer;
 }
 
-/* ==================== 图1 / 图3 / 图4 / 图6 / 图7 / 图8 / 图9: Mobile Home Sheet ==================== */
+/* ==================== Mobile Home Sheet ==================== */
 .am-home-sheet {
   position: fixed;
   z-index: 32;
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  border-top-left-radius: 34px;
-  border-top-right-radius: 34px;
+  border-top-left-radius: 30px;
+  border-top-right-radius: 30px;
   background: rgba(var(--am-sheet-rgb), var(--am-sheet-alpha, 0.88));
   -webkit-backdrop-filter: blur(var(--am-sheet-blur, 22px)) saturate(165%);
   backdrop-filter: blur(var(--am-sheet-blur, 22px)) saturate(165%);
@@ -372,7 +399,7 @@
 
 .am-sheet-header-drag {
   flex-shrink: 0;
-  padding: 8px 14px 10px;
+  padding: 8px 16px 10px;
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
@@ -383,18 +410,19 @@
 }
 
 .am-grabber-bar {
-  width: 38px;
-  height: 4.5px;
+  width: 36px;
+  height: 4px;
   border-radius: 999px;
   background: var(--am-grabber);
   margin: 0 auto 9px;
+  flex-shrink: 0;
 }
 
 .am-home-sheet.is-collapsed .am-grabber-bar {
   margin-bottom: 7px;
 }
 
-/* Search bar row + avatar */
+/* Search bar row + custom uploadable avatar (图1) */
 .am-search-row {
   display: flex;
   align-items: center;
@@ -420,7 +448,7 @@
 }
 
 .am-search-ico {
-  color: var(--ink-2);
+  color: var(--ink-3);
   flex-shrink: 0;
 }
 
@@ -431,9 +459,9 @@
   outline: none;
   background: transparent;
   color: var(--ink-1);
-  font-size: 15px;
-  font-weight: 500;
-  line-height: 1.3;
+  font-size: var(--am-type-body);
+  font-weight: 400;
+  line-height: 1.4;
 }
 
 .am-search-input::placeholder {
@@ -475,18 +503,20 @@
 
 .am-filter-dot {
   position: absolute;
-  top: 1px;
-  right: 1px;
-  min-width: 15px;
-  height: 15px;
-  padding: 0 3px;
+  top: 0;
+  right: 0;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
   border-radius: 999px;
   background: var(--am-blue);
   color: #ffffff;
-  font-size: 10px;
-  font-weight: 700;
-  display: grid;
-  place-items: center;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .am-avatar-btn {
@@ -497,11 +527,17 @@
   padding: 0;
   cursor: pointer;
   flex-shrink: 0;
-  background: linear-gradient(145deg, #4f6ce8 0%, #7c5cff 52%, #f06a20 100%);
-  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.45), 0 4px 12px -4px rgba(79, 108, 232, 0.55);
+  background: transparent;
   display: grid;
   place-items: center;
   transition: transform var(--dur-tap) ease;
+}
+
+.am-avatar-btn.has-photo {
+  overflow: hidden;
+  background: var(--am-card-bg);
+  border: 1.5px solid var(--am-card-bg);
+  box-shadow: 0 3px 10px rgba(15, 23, 42, 0.18);
 }
 
 .am-avatar-btn:active {
@@ -509,10 +545,57 @@
 }
 
 .am-avatar-mark {
-  color: #ffffff;
-  font-size: 13px;
-  font-weight: 700;
-  letter-spacing: -0.03em;
+  width: 36px;
+  height: 36px;
+}
+
+.am-avatar-img,
+.am-note-avatar-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 50%;
+  display: block;
+}
+
+.am-note-avatar-img {
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.14);
+}
+
+/* Custom Avatar Settings Card (SettingsModal) */
+.am-avatar-settings-card {
+  gap: 12px;
+}
+
+.am-avatar-settings-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.am-avatar-preview {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  overflow: visible;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  background: var(--am-input-bg);
+}
+
+.am-avatar-preview .am-avatar-img {
+  width: 52px;
+  height: 52px;
+  box-shadow: 0 3px 10px rgba(15, 23, 42, 0.16);
+}
+
+.am-avatar-preview-orb {
+  width: 44px;
+  height: 44px;
 }
 
 /* Home scrollable body */
@@ -528,7 +611,7 @@
 .am-home-sections {
   display: flex;
   flex-direction: column;
-  gap: 22px;
+  gap: 20px;
 }
 
 .am-section {
@@ -544,32 +627,46 @@
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  font-size: 20px;
+  font-size: var(--am-type-section);
   font-weight: 700;
+  line-height: 1.28;
   color: var(--ink-1);
   letter-spacing: var(--tracking-tight);
   cursor: pointer;
   align-self: flex-start;
 }
 
+.am-section-heading {
+  margin: 0;
+  padding: 2px 2px 0;
+  font-size: var(--am-type-section);
+  font-weight: 700;
+  line-height: 1.28;
+  color: var(--ink-1);
+  letter-spacing: var(--tracking-tight);
+}
+
 .am-muted-chevron {
   color: var(--ink-3);
+  flex-shrink: 0;
 }
 
 .am-section-kicker {
-  font-size: 13px;
-  font-weight: 600;
+  margin: 0;
+  font-size: var(--am-type-caption);
+  font-weight: 500;
+  line-height: 1.4;
   color: var(--ink-3);
   padding: 0 4px;
 }
 
-/* Quick circles (图3 / 图4: + 添加, 合集, 出发点, 筛选) */
+/* Quick circles (图7: + 添加 & Pinned Places only) */
 .am-quick-circles {
   display: flex;
   align-items: flex-start;
   gap: 16px;
   overflow-x: auto;
-  padding: 4px 2px 4px;
+  padding: 2px 2px 4px;
   scrollbar-width: none;
 }
 
@@ -581,19 +678,19 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
   border: none;
   background: transparent;
   padding: 0;
   cursor: pointer;
   flex-shrink: 0;
-  min-width: 68px;
+  width: 70px;
 }
 
 .am-quick-circle {
   position: relative;
-  width: 66px;
-  height: 66px;
+  width: 64px;
+  height: 64px;
   border-radius: 50%;
   background: var(--am-card-bg);
   color: var(--ink-1);
@@ -604,51 +701,35 @@
   transition: transform var(--dur-tap) ease, background var(--dur-fast) ease;
 }
 
-.am-quick-circle-item:active .am-quick-circle {
+.am-quick-circle-item:active .am-quick-circle,
+.am-quick-circle-item:active .cat-circle-badge {
   transform: scale(0.93);
 }
 
 .am-quick-circle.primary-soft,
 .am-quick-circle.blue-soft {
-  background: var(--am-blue-soft);
-  color: var(--am-blue);
-  border-color: transparent;
-  box-shadow: none;
-}
-
-.am-quick-circle.active {
-  background: var(--am-blue-soft);
-  color: var(--am-blue);
-  border-color: transparent;
-}
-
-.am-circle-badge-num {
-  position: absolute;
-  top: 2px;
-  right: 2px;
-  min-width: 20px;
-  height: 20px;
-  padding: 0 5px;
-  border-radius: 999px;
-  background: var(--am-blue);
-  color: #ffffff;
-  font-size: 11px;
-  font-weight: 700;
-  display: grid;
-  place-items: center;
-  box-shadow: 0 2px 6px rgba(47, 110, 247, 0.36);
+  background: var(--am-card-bg);
+  color: var(--ink-1);
+  border: 1px solid var(--am-card-border);
+  box-shadow: var(--am-card-shadow);
 }
 
 .am-quick-circle-label {
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--am-type-caption);
+  font-weight: 500;
+  line-height: 1.35;
   color: var(--ink-1);
+  max-width: 70px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: center;
 }
 
-/* Grouped iOS Cards & Place List Rows (图4 / 图6 / 图7) */
+/* ==================== Grouped iOS Cards & Place List Rows (L1, Zero Nested Boxes) ==================== */
 .am-card {
   background: var(--am-card-bg);
-  border-radius: 24px;
+  border-radius: 20px;
   border: 1px solid var(--am-card-border);
   box-shadow: var(--am-card-shadow);
 }
@@ -663,7 +744,8 @@
   position: relative;
   display: flex;
   align-items: center;
-  padding: 12px 10px 12px 14px;
+  gap: 8px;
+  padding: 12px 12px 12px 14px;
 }
 
 .am-list-row-wrap + .am-list-row-wrap::before {
@@ -689,6 +771,10 @@
   cursor: pointer;
 }
 
+.am-list-row.static {
+  cursor: default;
+}
+
 .am-list-main {
   flex: 1;
   min-width: 0;
@@ -698,8 +784,9 @@
 }
 
 .am-list-title {
-  font-size: 15.5px;
+  font-size: var(--am-type-title);
   font-weight: 600;
+  line-height: 1.35;
   color: var(--ink-1);
   white-space: nowrap;
   overflow: hidden;
@@ -707,15 +794,101 @@
 }
 
 .am-list-sub {
-  font-size: 13px;
+  font-size: var(--am-type-caption);
+  font-weight: 400;
+  line-height: 1.4;
   color: var(--ink-3);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
+.am-wrap-sub {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: unset;
+}
+
+/* 图8: Blue Collection Tag below subtitle (✓ 废墟) */
+.am-list-collection-tag {
+  margin-top: 3px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--am-type-caption);
+  font-weight: 500;
+  line-height: 1.35;
+  color: var(--am-blue);
+}
+
+.am-list-collection-tag svg {
+  color: var(--ink-3);
+  flex-shrink: 0;
+}
+
+/* 图8: Places Directory Card (已置顶 / 已存地点 / 合集与出发点 / 路线) */
+.am-dir-list {
+  overflow: hidden;
+}
+
+.am-dir-row {
+  position: relative;
+  width: 100%;
+  border: none;
+  background: transparent;
+  padding: 14px 16px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--dur-fast) ease;
+}
+
+.am-dir-row:active {
+  background: var(--am-input-bg);
+}
+
+.am-dir-row + .am-dir-row::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 50px;
+  right: 0;
+  height: 1px;
+  background: var(--am-divider);
+}
+
+.am-dir-icon {
+  color: var(--am-blue);
+  flex-shrink: 0;
+}
+
+.am-dir-label {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--am-type-title);
+  font-weight: 500;
+  line-height: 1.35;
+  color: var(--ink-1);
+}
+
+.am-dir-count {
+  font-size: var(--am-type-body);
+  font-weight: 400;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
 .am-more-wrap {
   position: relative;
+  flex-shrink: 0;
+}
+
+.am-row-icon-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
   flex-shrink: 0;
 }
 
@@ -731,11 +904,21 @@
   cursor: pointer;
 }
 
+.am-row-more-btn.danger {
+  color: var(--error-500);
+}
+
 .am-row-more-btn:active {
   background: var(--am-input-bg);
 }
 
-/* 图7: Floating Popover Menu */
+.am-inline-add-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+/* Floating Popover Menu */
 .am-popover-menu {
   position: absolute;
   top: calc(100% + 6px);
@@ -760,7 +943,7 @@
   color: var(--ink-1);
   border-radius: 12px;
   padding: 10px 12px;
-  font-size: 14px;
+  font-size: var(--am-type-body);
   font-weight: 500;
   display: flex;
   align-items: center;
@@ -780,31 +963,35 @@
 
 /* Empty card */
 .am-empty-card {
-  padding: 20px 18px;
+  padding: 18px 16px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   text-align: center;
+  font-size: var(--am-type-body);
+  color: var(--ink-3);
+  line-height: 1.45;
 }
 
 .am-empty-card p {
   margin: 0;
-  font-size: 13.5px;
+  font-size: var(--am-type-body);
   color: var(--ink-3);
+  line-height: 1.45;
 }
 
 .am-link-blue-btn {
   border: none;
   background: transparent;
   color: var(--am-blue);
-  font-size: 14px;
+  font-size: var(--am-type-body);
   font-weight: 600;
   cursor: pointer;
-  padding: 4px 8px;
+  padding: 4px 6px;
 }
 
-/* 图4: 你的路线清单 Horizontal Carousel */
+/* 你的路线清单 Horizontal Carousel */
 .am-guide-carousel {
   display: flex;
   gap: 12px;
@@ -819,10 +1006,10 @@
 
 .am-guide-card {
   position: relative;
-  width: 172px;
-  height: 214px;
+  width: 170px;
+  height: 206px;
   flex-shrink: 0;
-  border-radius: 24px;
+  border-radius: 20px;
   background: var(--am-card-bg);
   border: 1px solid var(--am-card-border);
   box-shadow: var(--am-card-shadow);
@@ -840,7 +1027,7 @@
 .am-guide-cover {
   position: relative;
   flex: 1;
-  min-height: 136px;
+  min-height: 132px;
   display: grid;
   place-items: center;
   overflow: hidden;
@@ -861,7 +1048,7 @@
 .am-guide-cover-fade {
   position: absolute;
   inset: auto 0 0 0;
-  height: 54px;
+  height: 46px;
   background: linear-gradient(to bottom, transparent 0%, var(--am-guide-fade) 100%);
   pointer-events: none;
 }
@@ -870,11 +1057,11 @@
   position: absolute;
   top: 10px;
   right: 10px;
-  width: 30px;
-  height: 30px;
+  width: 28px;
+  height: 28px;
   border-radius: 50%;
   border: none;
-  background: rgba(15, 23, 42, 0.44);
+  background: rgba(15, 23, 42, 0.42);
   -webkit-backdrop-filter: blur(8px);
   backdrop-filter: blur(8px);
   color: #ffffff;
@@ -884,7 +1071,7 @@
 }
 
 .am-guide-meta {
-  padding: 6px 14px 14px;
+  padding: 6px 14px 13px;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -892,8 +1079,9 @@
 }
 
 .am-guide-title {
-  font-size: 16px;
-  font-weight: 700;
+  font-size: var(--am-type-title);
+  font-weight: 600;
+  line-height: 1.35;
   color: var(--ink-1);
   white-space: nowrap;
   overflow: hidden;
@@ -901,14 +1089,16 @@
 }
 
 .am-guide-sub {
-  font-size: 12.5px;
+  font-size: var(--am-type-caption);
+  font-weight: 400;
+  line-height: 1.4;
   color: var(--ink-3);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-/* 图9: Bottom Actions (共享位置 / 标记位置 / 报告问题 + 检查更新 / 版本号 · GitHub) */
+/* Bottom Actions (共享位置 / 标记位置 / 报告问题 + 检查更新 / 版本号 · GitHub) */
 .am-bottom-actions {
   display: flex;
   flex-direction: column;
@@ -919,14 +1109,16 @@
 .am-soft-pill-btn {
   position: relative;
   width: 100%;
-  min-height: 50px;
+  min-height: 48px;
   padding: 0 18px;
-  border: none;
+  border: 1px solid var(--am-card-border);
   border-radius: 999px;
-  background: var(--am-blue-soft);
-  color: var(--am-blue);
-  font-size: 15px;
-  font-weight: 600;
+  background: var(--am-card-bg);
+  color: var(--ink-1);
+  box-shadow: var(--am-card-shadow);
+  font-size: var(--am-type-title);
+  font-weight: 500;
+  line-height: 1.2;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -938,17 +1130,18 @@
 
 .am-soft-pill-btn:active {
   transform: scale(0.98);
-  background: var(--am-blue-soft-hover);
+  background: var(--am-input-bg-focus);
 }
 
 .am-soft-pill-btn:disabled {
-  opacity: 0.6;
+  opacity: 0.55;
   cursor: default;
 }
 
 .am-soft-pill-btn > svg:first-child {
   position: absolute;
   left: 18px;
+  color: var(--ink-2);
 }
 
 .am-split-pill-row {
@@ -959,21 +1152,32 @@
 
 .am-soft-pill-btn.half {
   padding: 0 14px;
-  font-size: 14px;
+  font-size: var(--am-type-body);
+  font-weight: 500;
 }
 
-.am-soft-pill-btn.half > svg:first-child {
+.am-soft-pill-btn.compact {
+  min-height: 42px;
+  border-color: transparent;
+  background: var(--am-input-bg);
+  box-shadow: none;
+  font-size: var(--am-type-body);
+  font-weight: 500;
+}
+
+.am-soft-pill-btn.half > svg:first-child,
+.am-soft-pill-btn.compact > svg:first-child {
   position: static;
 }
 
 .am-version-footer {
-  margin-top: 8px;
+  margin-top: 6px;
   padding-bottom: 6px;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  font-size: 12.5px;
+  font-size: var(--am-type-caption);
   color: var(--ink-3);
 }
 
@@ -981,7 +1185,7 @@
   border: none;
   background: transparent;
   color: var(--ink-3);
-  font-size: 12.5px;
+  font-size: var(--am-type-caption);
   padding: 4px 6px;
   cursor: pointer;
   border-radius: 8px;
@@ -1002,6 +1206,7 @@
   align-items: center;
   gap: 2px;
   padding: 4px 6px;
+  font-size: var(--am-type-caption);
   font-weight: 500;
 }
 
@@ -1009,20 +1214,84 @@
   color: var(--am-blue);
 }
 
-/* 图6 & 图8: Subviews (最近搜索 / 你的路线清单) */
+/* ==================== Full-Height Subviews & Modal Sheets (Unified 92dvh) ==================== */
+.am-sheet-full {
+  width: 100%;
+  max-width: 520px;
+  height: 92dvh;
+  max-height: 92dvh;
+  border-radius: 28px 28px 0 0;
+  background: var(--am-sheet-solid);
+  border-top: 1px solid var(--am-card-border);
+  box-shadow: inset 0 1px 0 var(--am-sheet-rim), var(--am-sheet-shadow);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  animation: ya-slide-up var(--dur-base) var(--ease-out);
+}
+
+.am-full-sheet-head {
+  flex-shrink: 0;
+  padding: 8px 16px 12px;
+  border-bottom: 1px solid var(--am-divider);
+}
+
+.am-full-sheet-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: 14px 16px calc(24px + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.am-full-sheet-footer {
+  flex-shrink: 0;
+  padding: 12px 16px calc(14px + env(safe-area-inset-bottom));
+  background: var(--am-sheet-solid);
+  border-top: 1px solid var(--am-divider);
+}
+
 .am-subview-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 4px 2px 6px;
+  gap: 12px;
+  padding: 2px 0 4px;
+}
+
+.am-subview-title-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
 }
 
 .am-subview-header h2 {
   margin: 0;
-  font-size: 26px;
+  font-size: var(--am-type-page);
   font-weight: 700;
+  line-height: 1.2;
   letter-spacing: var(--tracking-tight);
   color: var(--ink-1);
+}
+
+.am-sheet-subtitle {
+  margin: 3px 0 0;
+  font-size: var(--am-type-caption);
+  font-weight: 400;
+  line-height: 1.4;
+  color: var(--ink-3);
+}
+
+.am-head-right-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
 }
 
 .am-subview-body {
@@ -1042,9 +1311,9 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 6px;
-  font-size: 14px;
-  font-weight: 600;
+  padding: 0 4px;
+  font-size: var(--am-type-caption);
+  font-weight: 500;
   color: var(--ink-3);
 }
 
@@ -1062,7 +1331,7 @@
   display: flex;
   align-items: center;
   padding: 10px 10px 10px 12px;
-  border-radius: 24px;
+  border-radius: 20px;
   background: var(--am-card-bg);
   border: 1px solid var(--am-card-border);
   box-shadow: var(--am-card-shadow);
@@ -1082,9 +1351,9 @@
 }
 
 .am-route-row-thumb {
-  width: 64px;
-  height: 64px;
-  border-radius: 16px;
+  width: 60px;
+  height: 60px;
+  border-radius: 14px;
   overflow: hidden;
   flex-shrink: 0;
   display: grid;
@@ -1107,7 +1376,275 @@
   gap: 3px;
 }
 
-/* ==================== Floating Bottom Center Glass Action Pill (图8 & 图11–图14) ==================== */
+/* ==================== Filter Sheet & Flat Chips (图3 / 图4) ==================== */
+.am-filter-section-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.am-filter-card {
+  padding: 4px 16px;
+  display: flex;
+  flex-direction: column;
+}
+
+.am-filter-block {
+  padding: 14px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.am-filter-block + .am-filter-block {
+  border-top: 1px solid var(--am-divider);
+}
+
+.am-filter-block-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.am-filter-block-title {
+  font-size: var(--am-type-caption);
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--ink-2);
+}
+
+/* Extra 2px breathing padding ensures leftmost chip border (e.g. 不限) is NEVER clipped */
+.am-chip-flow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 2px;
+  overflow: visible;
+}
+
+.am-chip {
+  min-height: 34px;
+  padding: 6px 13px;
+  border-radius: 999px;
+  border: 1.5px solid transparent;
+  background: var(--am-input-bg);
+  color: var(--ink-2);
+  font-size: var(--am-type-body);
+  font-weight: 500;
+  line-height: 1.25;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  transition:
+    background var(--dur-fast) ease,
+    border-color var(--dur-fast) ease,
+    color var(--dur-fast) ease,
+    transform var(--dur-tap) ease;
+}
+
+.am-chip:active {
+  transform: scale(0.96);
+}
+
+.am-chip.selected {
+  background: var(--am-card-bg);
+  border-color: var(--am-blue);
+  color: var(--am-blue);
+  font-weight: 600;
+}
+
+/* ==================== Unified Library & Flat RoutePointPicker (图5 / 图6) ==================== */
+.am-library-sections {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.am-flat-editor {
+  margin: 0;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.am-flat-input {
+  width: 100%;
+  height: 42px;
+  padding: 0 14px;
+  border-radius: 12px;
+  border: 1.5px solid transparent;
+  background: var(--am-input-bg);
+  color: var(--ink-1);
+  font-size: var(--am-type-body);
+  font-weight: 400;
+  outline: none;
+  transition: border-color var(--dur-fast) ease, background var(--dur-fast) ease;
+}
+
+.am-flat-input::placeholder {
+  color: var(--ink-3);
+}
+
+.am-flat-input:focus {
+  border-color: var(--am-blue);
+  background: var(--am-card-bg);
+}
+
+.am-flat-search-pill {
+  height: 40px;
+  border-radius: 999px;
+  background: var(--am-input-bg);
+  padding: 0 8px 0 14px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.am-flat-search-pill:focus-within {
+  box-shadow: 0 0 0 1.5px var(--am-blue);
+  background: var(--am-card-bg);
+}
+
+.am-flat-select-row {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: none;
+  background: var(--am-input-bg);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.am-flat-select-row:active {
+  background: var(--am-input-bg-focus);
+}
+
+.am-flat-select-val {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--am-type-body);
+  font-weight: 400;
+  color: var(--ink-1);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.am-flat-check-list {
+  display: flex;
+  flex-direction: column;
+  max-height: 260px;
+  overflow-y: auto;
+  margin: 0 -16px;
+  border-top: 1px solid var(--am-divider);
+  border-bottom: 1px solid var(--am-divider);
+}
+
+.am-flat-check-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 16px;
+  cursor: pointer;
+}
+
+.am-flat-check-row + .am-flat-check-row {
+  border-top: 1px solid var(--am-divider);
+}
+
+.am-flat-check-row input[type='checkbox'] {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--am-blue);
+  flex-shrink: 0;
+}
+
+.am-flat-picker {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* Flat underline tab strip — replaces nested sunken segmented pill */
+.am-flat-tabs {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  border-bottom: 1px solid var(--am-divider);
+  margin: 0 -16px;
+  padding: 0 12px;
+}
+
+.am-flat-tab {
+  position: relative;
+  height: 38px;
+  border: none;
+  background: transparent;
+  color: var(--ink-3);
+  font-size: var(--am-type-body);
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.am-flat-tab.active {
+  color: var(--am-blue);
+  font-weight: 600;
+}
+
+.am-flat-tab.active::after {
+  content: '';
+  position: absolute;
+  left: 16%;
+  right: 16%;
+  bottom: -1px;
+  height: 2px;
+  border-radius: 999px;
+  background: var(--am-blue);
+}
+
+.am-flat-choice-list {
+  list-style: none;
+  margin: 0 -16px -6px;
+  padding: 0;
+  max-height: 280px;
+  overflow-y: auto;
+  border-top: 1px solid var(--am-divider);
+}
+
+.am-flat-choice-list li + li {
+  border-top: 1px solid var(--am-divider);
+}
+
+.am-flat-choice-row {
+  width: 100%;
+  border: none;
+  background: transparent;
+  padding: 12px 16px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  cursor: pointer;
+  color: var(--ink-1);
+}
+
+.am-flat-choice-row:active {
+  background: var(--am-input-bg);
+}
+
+/* ==================== Floating Bottom Center Glass Action Pill ==================== */
 .am-floating-pill-dock {
   position: absolute;
   left: 0;
@@ -1153,9 +1690,15 @@
   background: var(--am-input-bg);
 }
 
-.am-dock-icon-btn.active {
+.am-dock-icon-btn.active,
+.am-dock-icon-btn.active-star {
   color: var(--am-blue);
   background: var(--am-blue-soft);
+}
+
+.am-dock-icon-btn.active-ok {
+  color: var(--success-500);
+  background: rgba(42, 157, 107, 0.14);
 }
 
 .am-dock-icon-btn:disabled {
@@ -1180,12 +1723,13 @@
   gap: 2px;
 }
 
-/* ==================== 图5: Mobile Add Place Sheet (Smart Link Parse) ==================== */
+/* ==================== Mobile Add Place Sheet (图2) ==================== */
 .am-add-sheet {
   width: 100%;
-  max-width: 480px;
-  max-height: 90dvh;
-  border-radius: 34px 34px 0 0;
+  max-width: 520px;
+  height: 92dvh;
+  max-height: 92dvh;
+  border-radius: 28px 28px 0 0;
   background: var(--am-sheet-solid);
   box-shadow: inset 0 1px 0 var(--am-sheet-rim), var(--am-sheet-shadow);
   display: flex;
@@ -1198,8 +1742,17 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 16px 18px 12px;
+  padding: 12px 16px 12px;
   flex-shrink: 0;
+}
+
+.am-add-head h3 {
+  margin: 0;
+  font-size: var(--am-type-section);
+  font-weight: 700;
+  line-height: 1.28;
+  color: var(--ink-1);
+  letter-spacing: var(--tracking-tight);
 }
 
 .am-sheet-modal-title {
@@ -1207,8 +1760,9 @@
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  font-size: 18px;
+  font-size: var(--am-type-section);
   font-weight: 700;
+  line-height: 1.28;
   color: var(--ink-1);
 }
 
@@ -1219,8 +1773,9 @@
 
 .am-sheet-modal-title h3 {
   margin: 0;
-  font-size: 18px;
+  font-size: var(--am-type-section);
   font-weight: 700;
+  line-height: 1.28;
   color: var(--ink-1);
 }
 
@@ -1232,7 +1787,7 @@
 }
 
 .am-add-search-pill {
-  height: 46px;
+  height: 44px;
   border-radius: 999px;
   background: var(--am-card-bg);
   border: 1px solid var(--am-card-border);
@@ -1243,6 +1798,10 @@
   gap: 8px;
 }
 
+.am-add-search-pill:focus-within {
+  border-color: var(--am-blue);
+}
+
 .am-add-search-input {
   flex: 1;
   min-width: 0;
@@ -1250,7 +1809,8 @@
   outline: none;
   background: transparent;
   color: var(--ink-1);
-  font-size: 14.5px;
+  font-size: var(--am-type-body);
+  font-weight: 400;
 }
 
 .am-add-search-input::placeholder {
@@ -1263,7 +1823,7 @@
   border-radius: 999px;
   background: var(--am-blue);
   color: #ffffff;
-  font-size: 14px;
+  font-size: var(--am-type-body);
   font-weight: 600;
   display: inline-flex;
   align-items: center;
@@ -1282,10 +1842,10 @@
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 4px 16px calc(24px + env(safe-area-inset-bottom));
+  padding: 6px 16px calc(24px + env(safe-area-inset-bottom));
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 14px;
 }
 
 .am-parsed-card {
@@ -1306,16 +1866,16 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 11.5px;
+  font-size: var(--am-type-caption);
   font-weight: 600;
   color: var(--am-blue);
   background: var(--am-blue-soft);
-  padding: 3px 9px;
+  padding: 3px 10px;
   border-radius: 999px;
 }
 
 .am-parsed-url {
-  font-size: 11.5px;
+  font-size: var(--am-type-caption);
   color: var(--ink-3);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1323,13 +1883,13 @@
 }
 
 .am-parsed-title {
-  font-size: 16px;
-  font-weight: 700;
+  font-size: var(--am-type-title);
+  font-weight: 600;
   color: var(--ink-1);
 }
 
 .am-parsed-sub {
-  font-size: 13px;
+  font-size: var(--am-type-caption);
   color: var(--ink-2);
 }
 
@@ -1340,7 +1900,7 @@
 }
 
 .am-parsed-hint {
-  font-size: 12px;
+  font-size: var(--am-type-caption);
   color: var(--ink-3);
   margin: 0;
 }
@@ -1353,7 +1913,7 @@
   border-radius: 999px;
   background: var(--am-blue);
   color: #ffffff;
-  font-size: 14.5px;
+  font-size: var(--am-type-title);
   font-weight: 600;
   cursor: pointer;
 }
@@ -1361,55 +1921,25 @@
 .am-link-guide-card {
   padding: 14px 16px;
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 12px;
-}
-
-.am-link-guide-ico {
-  width: 38px;
-  height: 38px;
-  border-radius: 12px;
-  background: var(--am-blue-soft);
-  color: var(--am-blue);
-  display: grid;
-  place-items: center;
-  flex-shrink: 0;
 }
 
 .am-link-guide-body {
   display: flex;
   flex-direction: column;
   gap: 3px;
+  min-width: 0;
 }
 
-.am-link-guide-title {
-  font-size: 14px;
-  font-weight: 700;
-  color: var(--ink-1);
-}
-
-.am-link-guide-sub {
-  font-size: 12.5px;
-  line-height: 1.45;
-  color: var(--ink-3);
-}
-
-.am-row-trailing-blue {
-  color: var(--am-blue);
-  font-size: 13px;
-  font-weight: 600;
-  flex-shrink: 0;
-  padding-right: 4px;
-}
-
-/* ==================== 图11–图14: Mobile Apple Maps Place Detail Sheet ==================== */
+/* ==================== Mobile Apple Maps Place Detail Sheet ==================== */
 .am-detail-sheet {
   position: fixed;
   left: 0;
   right: 0;
   bottom: 0;
   z-index: 36;
-  border-radius: 34px 34px 0 0;
+  border-radius: 28px 28px 0 0;
   background: rgba(var(--am-sheet-rgb), var(--am-sheet-alpha, 0.8));
   -webkit-backdrop-filter: blur(24px) saturate(165%);
   backdrop-filter: blur(24px) saturate(165%);
@@ -1437,7 +1967,7 @@
 
 .am-detail-top {
   flex-shrink: 0;
-  padding: 8px 14px 10px;
+  padding: 8px 16px 10px;
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
@@ -1447,14 +1977,14 @@
 
 .am-detail-top.scrolled {
   border-bottom-color: var(--am-divider);
-  background: rgba(var(--am-sheet-rgb), 0.9);
+  background: rgba(var(--am-sheet-rgb), 0.92);
   -webkit-backdrop-filter: blur(18px);
   backdrop-filter: blur(18px);
 }
 
 .am-detail-nav-bar {
   display: grid;
-  grid-template-columns: 38px minmax(0, 1fr) 38px;
+  grid-template-columns: 36px minmax(0, 1fr) 36px;
   align-items: center;
   gap: 10px;
 }
@@ -1466,8 +1996,9 @@
 
 .am-detail-title-center h2 {
   margin: 0;
-  font-size: 20px;
+  font-size: var(--am-type-section);
   font-weight: 700;
+  line-height: 1.28;
   color: var(--ink-1);
   letter-spacing: var(--tracking-tight);
   white-space: nowrap;
@@ -1477,7 +2008,8 @@
 
 .am-detail-title-center p {
   margin: 2px 0 0;
-  font-size: 13px;
+  font-size: var(--am-type-caption);
+  font-weight: 400;
   color: var(--ink-3);
   white-space: nowrap;
   overflow: hidden;
@@ -1499,43 +2031,50 @@
   gap: 16px;
 }
 
-/* Primary Blue CTA pill (高德导航 · 去这里) */
+/* Primary Blue CTA pill (高德导航 · 去这里 / 查看 N 个结果 / 保存) */
 .am-detail-primary-cta {
   width: 100%;
-  height: 52px;
+  height: 50px;
   border: none;
   border-radius: 999px;
   background: var(--am-blue);
   color: #ffffff;
-  font-size: 16px;
-  font-weight: 700;
+  font-size: var(--am-type-title);
+  font-weight: 600;
+  line-height: 1;
   text-decoration: none;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: 6px;
   cursor: pointer;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34), 0 10px 24px -8px rgba(47, 110, 247, 0.52);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.32), 0 8px 22px -6px rgba(47, 110, 247, 0.46);
   transition: transform var(--dur-tap) ease, background var(--dur-fast) ease;
 }
 
 .am-detail-primary-cta.compact {
-  height: 46px;
-  font-size: 15px;
+  height: 44px;
+  font-size: var(--am-type-title);
 }
 
-.am-detail-primary-cta:active {
+.am-detail-primary-cta:disabled {
+  opacity: 0.48;
+  cursor: default;
+  box-shadow: none;
+}
+
+.am-detail-primary-cta:active:not(:disabled) {
   transform: scale(0.98);
   background: var(--am-blue-hover);
 }
 
 .am-detail-cta-dist {
-  font-size: 14px;
-  font-weight: 600;
-  opacity: 0.9;
+  font-size: var(--am-type-body);
+  font-weight: 500;
+  opacity: 0.92;
 }
 
-/* 3-col Metrics Strip (图11 / 图12) */
+/* 3-col Metrics Strip */
 .am-metrics-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 1px minmax(0, 1fr) 1px minmax(0, 1fr);
@@ -1565,14 +2104,14 @@
 }
 
 .am-metric-k {
-  font-size: 12px;
+  font-size: var(--am-type-caption);
   font-weight: 500;
   color: var(--ink-3);
 }
 
 .am-metric-v {
-  font-size: 15px;
-  font-weight: 700;
+  font-size: var(--am-type-title);
+  font-weight: 600;
   color: var(--ink-1);
   max-width: 100%;
   white-space: nowrap;
@@ -1618,7 +2157,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 12.5px;
+  font-size: var(--am-type-caption);
   font-weight: 600;
   color: var(--ink-3);
 }
@@ -1637,11 +2176,11 @@
   border-color: var(--am-blue-soft);
 }
 
-/* Personal Note Pill Card (图11 / 图12: 添加备注 / 个人备注) */
+/* Personal Note Pill Card */
 .am-note-card {
   width: 100%;
   border: 1px solid var(--am-card-border);
-  border-radius: 26px;
+  border-radius: 20px;
   padding: 12px 14px;
   background: var(--am-card-bg);
   box-shadow: var(--am-card-shadow);
@@ -1672,13 +2211,14 @@
 }
 
 .am-note-card-title {
-  font-size: 15px;
-  font-weight: 700;
+  font-size: var(--am-type-title);
+  font-weight: 600;
   color: var(--ink-1);
 }
 
 .am-note-card-text {
-  font-size: 13px;
+  font-size: var(--am-type-body);
+  font-weight: 400;
   color: var(--ink-2);
   line-height: 1.45;
   display: -webkit-box;
@@ -1688,12 +2228,12 @@
 }
 
 .am-note-card-sub {
-  font-size: 12.5px;
+  font-size: var(--am-type-caption);
   color: var(--ink-3);
   margin-top: 2px;
 }
 
-/* Horizontal Rounded-Square Photo Gallery (图12) */
+/* Horizontal Rounded-Square Photo Gallery */
 .am-photo-strip {
   display: flex;
   gap: 10px;
@@ -1708,10 +2248,10 @@
 
 .am-photo-card {
   position: relative;
-  width: 168px;
-  height: 168px;
+  width: 164px;
+  height: 164px;
   flex-shrink: 0;
-  border-radius: 22px;
+  border-radius: 20px;
   overflow: hidden;
   background: var(--am-card-bg);
   box-shadow: var(--am-card-shadow);
@@ -1738,14 +2278,14 @@
   position: absolute;
   left: 10px;
   bottom: 10px;
-  padding: 3px 8px;
+  padding: 3px 9px;
   border-radius: 999px;
   background: rgba(15, 23, 42, 0.56);
   -webkit-backdrop-filter: blur(8px);
   backdrop-filter: blur(8px);
   color: #ffffff;
-  font-size: 11px;
-  font-weight: 600;
+  font-size: var(--am-type-caption);
+  font-weight: 500;
 }
 
 .am-photo-del {
@@ -1765,9 +2305,9 @@
 
 .am-photo-upload-card {
   width: 132px;
-  height: 168px;
+  height: 164px;
   flex-shrink: 0;
-  border-radius: 22px;
+  border-radius: 20px;
   border: 1.5px dashed var(--am-divider);
   background: var(--am-card-bg);
   color: var(--ink-2);
@@ -1778,23 +2318,23 @@
   gap: 6px;
   cursor: pointer;
   padding: 12px;
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.am-photo-upload-card small {
-  font-size: 11px;
-  color: var(--ink-3);
+  font-size: var(--am-type-caption);
   font-weight: 500;
 }
 
+.am-photo-upload-card small {
+  font-size: var(--am-type-caption);
+  color: var(--ink-3);
+  font-weight: 400;
+}
+
 .am-upload-hint {
-  font-size: 12px;
+  font-size: var(--am-type-caption);
   color: var(--ink-3);
   margin: -6px 4px 0;
 }
 
-/* Detail Sections (在你的路线与合集中 / 附近收藏 / 详细信息) */
+/* Detail Sections */
 .am-detail-section {
   display: flex;
   flex-direction: column;
@@ -1810,24 +2350,27 @@
 
 .am-detail-sec-head h3 {
   margin: 0;
-  font-size: 18px;
+  font-size: var(--am-type-section);
   font-weight: 700;
+  line-height: 1.28;
   color: var(--ink-1);
 }
 
 .am-detail-sec-meta {
-  font-size: 12.5px;
+  font-size: var(--am-type-caption);
+  font-weight: 400;
   color: var(--ink-3);
 }
 
 .am-muted-caption {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--am-type-caption);
+  font-weight: 400;
   color: var(--ink-3);
-  padding: 0 4px;
+  padding: 0 2px;
 }
 
-/* 图13 / 图14: 附近收藏 Horizontal Cards */
+/* 附近收藏 Horizontal Cards */
 .am-nearby-carousel {
   display: flex;
   gap: 12px;
@@ -1841,10 +2384,10 @@
 }
 
 .am-nearby-card {
-  width: 174px;
+  width: 170px;
   flex-shrink: 0;
   border: 1px solid var(--am-card-border);
-  border-radius: 22px;
+  border-radius: 20px;
   background: var(--am-card-bg);
   box-shadow: var(--am-card-shadow);
   overflow: hidden;
@@ -1856,7 +2399,7 @@
 }
 
 .am-nearby-cover {
-  height: 112px;
+  height: 108px;
   width: 100%;
   background: var(--am-input-bg);
   display: grid;
@@ -1879,8 +2422,8 @@
 }
 
 .am-nearby-name {
-  font-size: 14.5px;
-  font-weight: 700;
+  font-size: var(--am-type-title);
+  font-weight: 600;
   color: var(--ink-1);
   white-space: nowrap;
   overflow: hidden;
@@ -1891,14 +2434,14 @@
   display: flex;
   align-items: center;
   gap: 5px;
-  font-size: 12px;
+  font-size: var(--am-type-caption);
   color: var(--ink-3);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-/* 图14: 详细信息 Card */
+/* 详细信息 Card */
 .am-info-card {
   padding: 4px 16px;
   display: flex;
@@ -1917,13 +2460,14 @@
 }
 
 .am-info-label {
-  font-size: 12px;
-  font-weight: 600;
+  font-size: var(--am-type-caption);
+  font-weight: 500;
   color: var(--ink-3);
 }
 
 .am-info-val {
-  font-size: 14.5px;
+  font-size: var(--am-type-body);
+  font-weight: 400;
   color: var(--ink-1);
   line-height: 1.45;
   word-break: break-word;
@@ -1934,6 +2478,13 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px;
+}
+
+.am-info-card .detail-tag.ya-sunken {
+  background: var(--am-input-bg);
+  box-shadow: none;
+  border: none;
+  font-size: var(--am-type-caption);
 }
 
 .am-detail-bottom-pills {
@@ -1947,8 +2498,8 @@
 .am-feedback-sheet,
 .am-key-guide-sheet {
   width: 100%;
-  max-width: 480px;
-  max-height: 88dvh;
+  max-width: 520px;
+  max-height: 92dvh;
   background: var(--am-sheet-solid);
   border: 1px solid var(--am-card-border);
   box-shadow: inset 0 1px 0 var(--am-sheet-rim), var(--am-sheet-shadow);
@@ -1959,13 +2510,14 @@
 
 .am-feedback-sheet.mobile,
 .am-key-guide-sheet.mobile {
-  border-radius: 32px 32px 0 0;
+  height: 92dvh;
+  border-radius: 28px 28px 0 0;
   padding-bottom: env(safe-area-inset-bottom);
 }
 
 .am-feedback-sheet.desktop,
 .am-key-guide-sheet.desktop {
-  border-radius: 26px;
+  border-radius: 24px;
 }
 
 .am-feedback-sheet .am-sheet-modal-head {
@@ -1977,7 +2529,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 18px 18px 14px;
+  padding: 16px 16px 14px;
   border-bottom: 1px solid var(--am-divider);
 }
 
@@ -1989,11 +2541,11 @@
 }
 
 .am-feedback-ico {
-  width: 38px;
-  height: 38px;
-  border-radius: 12px;
-  background: var(--am-blue-soft);
-  color: var(--am-blue);
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--am-input-bg);
+  color: var(--ink-1);
   display: grid;
   place-items: center;
   flex-shrink: 0;
@@ -2001,19 +2553,21 @@
 
 .am-feedback-title {
   margin: 0;
-  font-size: 17px;
+  font-size: var(--am-type-section);
   font-weight: 700;
+  line-height: 1.28;
   color: var(--ink-1);
 }
 
 .am-feedback-sub {
   margin: 2px 0 0;
-  font-size: 12.5px;
+  font-size: var(--am-type-caption);
+  font-weight: 400;
   color: var(--ink-3);
 }
 
 .am-feedback-form {
-  padding: 16px 18px 20px;
+  padding: 16px 16px 20px;
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -2021,11 +2575,11 @@
 }
 
 .am-feedback-context {
-  font-size: 12.5px;
+  font-size: var(--am-type-caption);
   font-weight: 600;
   color: var(--am-blue);
   background: var(--am-blue-soft);
-  padding: 7px 12px;
+  padding: 8px 12px;
   border-radius: 12px;
 }
 
@@ -2036,7 +2590,7 @@
 }
 
 .am-feedback-field span {
-  font-size: 13px;
+  font-size: var(--am-type-caption);
   font-weight: 600;
   color: var(--ink-2);
 }
@@ -2058,7 +2612,7 @@
   border-radius: 999px;
   background: var(--am-blue);
   color: #ffffff;
-  font-size: 15px;
+  font-size: var(--am-type-title);
   font-weight: 600;
   display: inline-flex;
   align-items: center;
@@ -2078,24 +2632,20 @@
   align-items: center;
   gap: 6px;
   text-align: center;
-  font-size: 12px;
+  font-size: var(--am-type-caption);
   line-height: 1.45;
   color: var(--ink-3);
   padding-top: 4px;
 }
 
 .am-feedback-gh-link {
-  font-size: 12.5px;
+  font-size: var(--am-type-caption);
   font-weight: 600;
   color: var(--am-blue);
   text-decoration: none;
   display: inline-flex;
   align-items: center;
   gap: 4px;
-}
-
-.am-feedback-gh-link:hover {
-  color: var(--am-blue);
 }
 
 .am-feedback-success {
@@ -2111,22 +2661,24 @@
   color: var(--success-500);
 }
 
-.am-feedback-success h3 {
+.am-feedback-success h3,
+.am-feedback-success h4 {
   margin: 0;
-  font-size: 18px;
+  font-size: var(--am-type-section);
+  font-weight: 700;
   color: var(--ink-1);
 }
 
 .am-feedback-success p {
   margin: 0;
-  font-size: 13.5px;
+  font-size: var(--am-type-body);
   color: var(--ink-3);
   line-height: 1.5;
 }
 
 /* Amap Key Guide Modal */
 .am-key-guide-scroll {
-  padding: 16px 18px 22px;
+  padding: 16px 16px 22px;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
@@ -2147,8 +2699,8 @@
   border-radius: 999px;
   background: var(--am-card-bg);
   border: 1px solid var(--am-card-border);
-  font-size: 12.5px;
-  font-weight: 600;
+  font-size: var(--am-type-caption);
+  font-weight: 500;
   color: var(--ink-2);
 }
 
@@ -2159,13 +2711,14 @@
   flex-direction: column;
   gap: 14px;
   color: var(--ink-1);
-  font-size: 13.5px;
+  font-size: var(--am-type-body);
   line-height: 1.55;
 }
 
 .am-key-steps li > strong {
   display: block;
-  font-size: 14.5px;
+  font-size: var(--am-type-title);
+  font-weight: 600;
   margin-bottom: 4px;
   color: var(--ink-1);
 }
@@ -2180,7 +2733,7 @@
   border-radius: 6px;
   background: var(--am-input-bg);
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: var(--am-type-caption);
   color: var(--ink-1);
 }
 
@@ -2207,7 +2760,7 @@
   justify-content: space-between;
   padding: 8px 12px;
   border-bottom: 1px solid var(--am-divider);
-  font-size: 12px;
+  font-size: var(--am-type-caption);
   font-weight: 600;
   color: var(--ink-3);
 }
@@ -2218,7 +2771,7 @@
   color: var(--am-blue);
   border-radius: 999px;
   padding: 4px 10px;
-  font-size: 12px;
+  font-size: var(--am-type-caption);
   font-weight: 600;
   display: inline-flex;
   align-items: center;
@@ -2229,7 +2782,7 @@
 .am-code-pre {
   margin: 0;
   padding: 10px 12px;
-  font-size: 11.5px;
+  font-size: var(--am-type-caption);
   line-height: 1.6;
   color: var(--ink-1);
   overflow-x: auto;
@@ -2289,7 +2842,7 @@
   gap: 10px;
   padding: 8px 10px 8px 14px;
   border-radius: 999px;
-  font-size: 12.5px;
+  font-size: var(--am-type-caption);
   font-weight: 500;
   color: var(--ink-1);
   background: var(--lg-surface), var(--am-glass-pill-bg);
@@ -2306,7 +2859,7 @@
   padding: 4px 10px;
   background: var(--am-blue);
   color: #ffffff;
-  font-size: 12px;
+  font-size: var(--am-type-caption);
   font-weight: 600;
   cursor: pointer;
 }
@@ -2349,7 +2902,8 @@
 }
 
 .am-key-form-head strong {
-  font-size: 14.5px;
+  font-size: var(--am-type-title);
+  font-weight: 600;
   color: var(--ink-1);
 }
 
@@ -2359,3 +2913,239 @@
   gap: 8px;
 }
 
+/* ==================== Global Mobile Consistency Sweep (< 860px) ==================== */
+/* Harmonizes sibling sheets (Settings, PlaceForm, RoutePanel, BasketPanel) to:
+   1. Full 92dvh top-aligned sheets (covering home sheet cleanly)
+   2. Zero nested rounded-in-rounded .ya-sunken containers
+   3. Unified 5-tier typography + solid --am-blue primary CTA pills */
+@media (max-width: 859px) {
+  .modal-scrim:has(> .settings-modal) {
+    place-items: end center;
+    padding: 0;
+  }
+
+  .settings-modal {
+    width: 100%;
+    max-width: 100%;
+    height: 92dvh;
+    max-height: 92dvh;
+    border-radius: 28px 28px 0 0;
+    background: var(--am-sheet-solid);
+    box-shadow: inset 0 1px 0 var(--am-sheet-rim), var(--am-sheet-shadow);
+    border-top: 1px solid var(--am-card-border);
+    animation: ya-slide-up var(--dur-base) var(--ease-out);
+  }
+
+  .settings-head {
+    padding: 18px 16px 12px;
+    border-bottom: 1px solid var(--am-divider);
+  }
+
+  .settings-title,
+  .form-title,
+  .basket-title {
+    font-size: var(--am-type-page);
+    font-weight: 700;
+    line-height: 1.2;
+  }
+
+  .settings-sub,
+  .form-sub,
+  .basket-sub {
+    font-size: var(--am-type-caption);
+    font-weight: 400;
+    color: var(--ink-3);
+  }
+
+  .settings-scroll {
+    padding: 14px 16px 20px;
+    gap: 18px;
+  }
+
+  .settings-block-title {
+    font-size: var(--am-type-caption);
+    font-weight: 500;
+    color: var(--ink-3);
+    padding: 0 4px;
+    margin-bottom: 8px;
+  }
+
+  /* Flatten legacy sunken wells on mobile into crisp L1 white grouped cards */
+  .settings-modal .backup-well,
+  .settings-modal .status-well,
+  .mobile-overlay-sheet .basket-list.ya-sunken,
+  .mobile-overlay-sheet .basket-empty.ya-sunken,
+  .mobile-overlay-sheet .route-card.ya-sunken,
+  .mobile-overlay-sheet .route-point-row.ya-sunken,
+  .mobile-overlay-sheet .route-summary-box.ya-sunken,
+  .form-panel.mobile .poi-results.ya-sunken,
+  .form-panel.mobile .coord-card.ya-sunken {
+    background: var(--am-card-bg);
+    border: 1px solid var(--am-card-border);
+    border-radius: 20px;
+    box-shadow: var(--am-card-shadow);
+  }
+
+  .settings-modal .backup-row-title {
+    font-size: var(--am-type-title);
+    font-weight: 600;
+    color: var(--ink-1);
+  }
+
+  .settings-modal .backup-row-sub {
+    font-size: var(--am-type-caption);
+    font-weight: 400;
+    line-height: 1.4;
+    color: var(--ink-3);
+  }
+
+  .settings-modal .settings-nav-list {
+    padding: 4px;
+  }
+
+  .settings-modal .settings-nav-row {
+    border-radius: 16px;
+    padding: 10px 12px;
+  }
+
+  .settings-modal .settings-nav-ico {
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    background: var(--am-input-bg);
+    color: var(--ink-1);
+  }
+
+  .settings-modal .settings-footer {
+    padding: 12px 16px calc(14px + env(safe-area-inset-bottom));
+    background: var(--am-sheet-solid);
+    border-top: 1px solid var(--am-divider);
+  }
+
+  /* Full 92dvh for BasketPanel, RoutePanel & PlaceFormSheet on mobile */
+  .mobile-overlay-sheet {
+    height: 92dvh;
+    max-height: 92dvh;
+    border-radius: 28px 28px 0 0;
+    background: var(--am-sheet-solid);
+    border-top: 1px solid var(--am-card-border);
+    box-shadow: inset 0 1px 0 var(--am-sheet-rim), var(--am-sheet-shadow);
+  }
+
+  .mobile-sheet-body {
+    height: 100%;
+    max-height: 92dvh;
+    background: var(--am-sheet-solid);
+    padding: 10px 16px calc(16px + env(safe-area-inset-bottom));
+  }
+
+  .form-panel.mobile {
+    height: 92dvh;
+    border-radius: 28px 28px 0 0;
+    background: var(--am-sheet-solid);
+    border-top: 1px solid var(--am-card-border);
+    box-shadow: inset 0 1px 0 var(--am-sheet-rim), var(--am-sheet-shadow);
+  }
+
+  .form-panel.mobile .form-head {
+    padding: 12px 16px 12px;
+    border-bottom: 1px solid var(--am-divider);
+  }
+
+  .form-panel.mobile .form-scroll {
+    padding: 14px 16px 20px;
+  }
+
+  .form-panel.mobile .form-footer {
+    background: var(--am-sheet-solid);
+    border-top: 1px solid var(--am-divider);
+    padding: 12px 16px calc(14px + env(safe-area-inset-bottom));
+  }
+
+  /* Flatten form segmented tabs on mobile */
+  .form-panel.mobile .form-seg.ya-sunken,
+  .settings-modal .ya-segmented.ya-sunken {
+    background: var(--am-input-bg);
+    box-shadow: none;
+    border: none;
+    border-radius: 14px;
+  }
+
+  /* Unified Apple-blue primary CTA & flat secondary buttons across all mobile sheets */
+  .settings-modal .ya-btn-primary,
+  .mobile-overlay-sheet .ya-btn-primary,
+  .form-panel.mobile .ya-btn-primary,
+  .am-feedback-sheet.mobile .ya-btn-primary,
+  .am-key-guide-sheet.mobile .ya-btn-primary,
+  .am-add-sheet .ya-btn-primary {
+    background: var(--am-blue);
+    border-color: transparent;
+    border-radius: 999px;
+    color: #ffffff;
+    font-size: var(--am-type-title);
+    font-weight: 600;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 8px 20px -6px rgba(47, 110, 247, 0.45);
+  }
+
+  .settings-modal .ya-btn-secondary,
+  .mobile-overlay-sheet .ya-btn-secondary,
+  .form-panel.mobile .ya-btn-secondary,
+  .am-key-guide-sheet.mobile .ya-btn-secondary {
+    background: var(--am-input-bg);
+    border-color: transparent;
+    border-radius: 999px;
+    color: var(--ink-1);
+    font-size: var(--am-type-body);
+    font-weight: 500;
+    box-shadow: none;
+  }
+
+  .settings-modal .ya-btn-secondary:hover,
+  .mobile-overlay-sheet .ya-btn-secondary:hover,
+  .form-panel.mobile .ya-btn-secondary:hover {
+    background: var(--am-input-bg-focus);
+  }
+
+  .settings-modal .ya-icon-btn,
+  .mobile-overlay-sheet .ya-icon-btn,
+  .form-panel.mobile .ya-icon-btn {
+    border-radius: 50%;
+    background: var(--am-circle-btn-bg);
+    box-shadow: var(--am-glass-pill-rim), 0 4px 10px -4px rgba(15, 23, 42, 0.14);
+  }
+
+  .settings-modal .ya-input,
+  .form-panel.mobile .ya-input,
+  .mobile-overlay-sheet .ya-input,
+  .am-key-guide-sheet.mobile .ya-input,
+  .am-feedback-sheet.mobile .ya-input {
+    background: var(--am-card-bg);
+    border: 1px solid var(--am-card-border);
+    border-radius: 14px;
+    box-shadow: none;
+    font-size: var(--am-type-body);
+  }
+
+  .am-key-form .ya-input {
+    background: var(--am-input-bg);
+    border-color: transparent;
+  }
+
+  .form-panel.mobile .ya-chip,
+  .mobile-overlay-sheet .ya-chip {
+    background: var(--am-card-bg);
+    border: 1.5px solid transparent;
+    box-shadow: var(--am-card-shadow);
+    font-size: var(--am-type-body);
+    font-weight: 500;
+  }
+
+  .form-panel.mobile .ya-chip.selected,
+  .mobile-overlay-sheet .ya-chip.selected {
+    background: var(--am-card-bg);
+    border-color: var(--am-blue);
+    color: var(--am-blue);
+    font-weight: 600;
+    box-shadow: none;
+  }
+}
