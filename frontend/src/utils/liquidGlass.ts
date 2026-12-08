@@ -175,7 +175,7 @@ function getOrCreateRefractFilter(
   const innerSafeX = Math.max(0, halfW - r - bevel - 1);
   const innerSafeY = Math.max(0, halfH - r - bevel - 1);
   const specScale = spec.specular / 1.15;
-  const rimWidth = tier === 'prism' ? 4.8 : tier === 'dew' ? 4.2 : 3.4;
+  const rimWidth = tier === 'prism' ? 2.6 : tier === 'dew' ? 2.4 : 2.0;
 
   for (let y = 0; y < h; y += 1) {
     const py = y + 0.5 - halfH;
@@ -225,13 +225,13 @@ function getOrCreateRefractFilter(
         rChan = Math.max(0, Math.min(255, Math.round(128 - nx * mag * 127)));
         gChan = Math.max(0, Math.min(255, Math.round(128 - ny * mag * 127)));
 
-        // Subtle crisp Fresnel rim glint along top-left key light and bottom-right bounce
+        // Razor-fine Fresnel rim glint along top-left key light and subtle bottom-right bounce
         if (inward < rimWidth) {
           const rimFade = 1 - inward / rimWidth;
           const topLeftLight = Math.max(0, -nx * 0.65 - ny * 0.76);
-          const bottomRightBounce = Math.max(0, nx * 0.55 + ny * 0.83) * 0.4;
-          const glint = Math.pow(topLeftLight, 1.8) + Math.pow(bottomRightBounce, 2.2);
-          specAlpha = Math.min(0.62, rimFade * rimFade * (0.1 + glint * 0.56) * specScale);
+          const bottomRightBounce = Math.max(0, nx * 0.55 + ny * 0.83) * 0.35;
+          const glint = Math.pow(topLeftLight, 2.0) + Math.pow(bottomRightBounce, 2.4);
+          specAlpha = Math.min(0.42, rimFade * rimFade * (0.06 + glint * 0.44) * specScale);
         }
       }
 
