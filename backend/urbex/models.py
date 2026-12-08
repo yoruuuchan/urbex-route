@@ -12,6 +12,7 @@ from pydantic import (
     Field,
     StringConstraints,
     field_validator,
+    model_validator,
 )
 from pydantic.alias_generators import to_camel
 from pydantic.json_schema import SkipJsonSchema
@@ -95,6 +96,33 @@ class LinkExtractRequest(Model):
 class LinkExtractResult(Model):
     link: Link | None
     fallback_note: str | None
+
+
+class LinkParseResult(Model):
+    url: LinkUrl | None
+    title: Name | None
+    suggested_name: Name | None
+    suggested_address: AddressText | None
+    suggested_category: Label | None
+    suggested_tags: list[Label] = Field(max_length=50)
+    suggested_note: Note | None
+
+
+class FeedbackRequest(Model):
+    email: str = Field(description="Reply email address, up to 254 characters.")
+    message: str = Field(description="Feedback text, 5 to 2000 characters after trimming.")
+    trap: str = Field(default="", alias="_trap")
+
+    @model_validator(mode="before")
+    @classmethod
+    def ignore_trapped_fields(cls, value: object) -> object:
+        if isinstance(value, dict) and isinstance(trap := value.get("_trap"), str) and trap:
+            return {"_trap": trap, "email": "", "message": ""}
+        return value
+
+
+class FeedbackResult(Model):
+    ok: Literal[True]
 
 
 class AddressFields(Model):

@@ -3,12 +3,22 @@ from typing import Annotated, Literal
 from uuid import UUID
 
 import httpx
-from fastapi import APIRouter, Depends, FastAPI, File, Query, Request, Response, UploadFile
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    FastAPI,
+    File,
+    Query,
+    Request,
+    Response,
+    UploadFile,
+)
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import StreamingResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from . import backups, images, places
+from . import backups, feedback, images, links, places
 from .auth import COOKIE_NAME, Auth, require_session
 from .config import IMAGE_UPLOAD_BYTES, Settings
 from .coordinates import to_amap, to_wgs84
@@ -27,6 +37,7 @@ from .errors import (
 from .frontend import FrontendFiles
 from .http_boundary import API_PREFIX, HttpBoundary
 from .library_api import library_router
+from .link_metadata import fetch_metadata
 from .maps import AMAP_PROXY_PATH, AmapProvider, MapProvider
 from .models import (
     AccessStatus,
@@ -34,10 +45,13 @@ from .models import (
     BackupSummary,
     Basket,
     CoordinateInput,
+    FeedbackRequest,
+    FeedbackResult,
     Health,
     Label,
     LinkExtractRequest,
     LinkExtractResult,
+    LinkParseResult,
     Login,
     MapConfig,
     NearbyPlaces,
@@ -83,6 +97,8 @@ def create_app(
     *,
     provider: MapProvider | None = None,
     map_transport: httpx.BaseTransport | None = None,
+    page_lookup: links.PageLookup = fetch_metadata,
+    integration_transport: httpx.AsyncBaseTransport | None = None,
 ) -> FastAPI:
     settings = settings if settings is not None else Settings()
     store = Store(settings.data_dir)
@@ -96,7 +112,11 @@ def create_app(
         ) as client:
             app.state.amap = AmapProvider(settings, client)
             app.state.map_provider = provider if provider is not None else app.state.amap
-            yield
+            async with httpx.AsyncClient(
+                timeout=httpx.Timeout(5.0, connect=2.0), transport=integration_transport
+            ) as integration_client:
+                app.state.integration_client = integration_client
+                yield
 
     app = FastAPI(
         title="Urbex Route API",
@@ -157,6 +177,31 @@ def create_app(
         response = Response(status_code=204)
         auth.logout(response)
         return response
+
+    @public.post(
+        "/feedback",
+        tags=["Feedback"],
+        operation_id="submitFeedback",
+        responses=responses(
+            ORIGIN, TOO_LARGE, VALIDATION, (429, "Too many submissions. Retry-After is in seconds")
+        ),
+    )
+    def submit_feedback(
+        body: FeedbackRequest, request: Request, background_tasks: BackgroundTasks
+    ) -> FeedbackResult:
+        """Accept feedback and optionally notify the site owner."""
+        if body.trap:
+            return FeedbackResult(ok=True)
+        ip = request.client.host if request.client else "local"
+        email, message = feedback.save_feedback(store, body, ip)
+        background_tasks.add_task(
+            feedback.send_notification,
+            request.app.state.integration_client,
+            settings,
+            email,
+            message,
+        )
+        return FeedbackResult(ok=True)
 
     @private.get(
         "/places", tags=["Places"], operation_id="listPlaces", responses=responses(VALIDATION)
@@ -369,6 +414,18 @@ def create_app(
     def extract_link(body: LinkExtractRequest) -> LinkExtractResult:
         """Extract the first valid HTTP(S) URL and an optional bracketed title from pasted text."""
         return places.extract_link(body.text)
+
+    @private.post(
+        "/links/parse",
+        tags=["Links"],
+        operation_id="parseLink",
+        responses=responses(ORIGIN, TOO_LARGE, VALIDATION),
+    )
+    async def parse_link(body: LinkExtractRequest, request: Request) -> LinkParseResult:
+        """Suggest form fields from share text and available public page metadata."""
+        return await links.parse_link(
+            body.text, page_lookup, request.app.state.integration_client, settings
+        )
 
     @private.get("/basket", tags=["Basket"], operation_id="getBasket")
     def get_basket() -> Basket:
