@@ -13,9 +13,9 @@ import {
 } from 'lucide-react';
 import { PLACE_STATUS_LABELS, type PlaceSummary } from '../api/types';
 import { GLASS_SPRING } from '../utils/glassOptics';
+import { CategoryBadge } from './CategoryBadge';
 import { Magnetic } from './glass/Magnetic';
 import { TextMorph } from './glass/TextMorph';
-import { getMarkerVisual } from './MapCanvas/markerStyle';
 
 interface FloatingControlsProps {
   isMobile: boolean;
@@ -126,9 +126,7 @@ export function FloatingControls({
                 </div>
               ) : (
                 <div className="search-list">
-                  {places.slice(0, 8).map((place) => {
-                    const visual = getMarkerVisual(place.category, place.status);
-                    return (
+                  {places.slice(0, 8).map((place) => (
                       <button
                         key={place.id}
                         type="button"
@@ -138,7 +136,7 @@ export function FloatingControls({
                           setSearchFocused(false);
                         }}
                       >
-                        <span className="search-item-dot" style={{ background: visual.color }} />
+                        <CategoryBadge category={place.category} status={place.status} size={28} />
                         <span className="search-item-main">
                           <span className="search-item-name">{place.name}</span>
                           <span className="search-item-sub">
@@ -147,8 +145,7 @@ export function FloatingControls({
                           </span>
                         </span>
                       </button>
-                    );
-                  })}
+                  ))}
                 </div>
               )}
             </div>

@@ -8,8 +8,11 @@ import type {
   ErrorCode,
   ErrorField,
   ErrorResponse,
+  FeedbackPayload,
+  FeedbackResponse,
   GeoJsonImportResult,
   LinkExtractResult,
+  LinkParseResult,
   MapConfig,
   NearbyPlaces,
   PlaceCreatePayload,
@@ -310,6 +313,45 @@ export const api = {
     request<LinkExtractResult>('/api/v1/links/extract', {
       method: 'POST',
       body: { text },
+    }),
+
+  parseLink: async (text: string): Promise<LinkParseResult> => {
+    try {
+      const parsed = await request<LinkParseResult>('/api/v1/links/parse', {
+        method: 'POST',
+        body: { text },
+      });
+      return { ...parsed, aiEnhanced: true };
+    } catch (error) {
+      if (error instanceof ApiClientError && (error.status === 404 || error.status === 405)) {
+        const extracted = await request<LinkExtractResult>('/api/v1/links/extract', {
+          method: 'POST',
+          body: { text },
+        });
+        return {
+          url: extracted.link?.url ?? null,
+          title: extracted.link?.title ?? null,
+          suggestedName: extracted.link?.title ?? null,
+          suggestedAddress: null,
+          suggestedCategory: null,
+          suggestedTags: [],
+          suggestedNote: extracted.fallbackNote ?? null,
+          aiEnhanced: false,
+        };
+      }
+      throw error;
+    }
+  },
+
+  // Feedback (anti-abuse email reporting, mirrors yoruuuchan/is-ai-down)
+  submitFeedback: (payload: FeedbackPayload) =>
+    request<FeedbackResponse>('/api/v1/feedback', {
+      method: 'POST',
+      body: {
+        email: payload.email,
+        message: payload.message,
+        _trap: payload._trap ?? '',
+      },
     }),
 
   // Basket

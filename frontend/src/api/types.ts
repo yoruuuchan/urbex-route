@@ -93,3 +93,31 @@ export const DEFAULT_CATEGORIES = [
 
 export const PLACE_STATUS_ORDER: PlaceStatus[] = ['want_to_go', 'visited', 'on_hold'];
 export const ACCESS_STATUS_ORDER: AccessStatus[] = ['allowed', 'blocked', 'unknown'];
+
+export type MapLayerMode = 'vector' | 'traffic' | 'satellite';
+
+export interface FeedbackPayload {
+  email: string;
+  message: string;
+  _trap?: string;
+}
+
+export interface FeedbackResponse {
+  ok: boolean;
+}
+
+export interface LinkParseResult {
+  url: string | null;
+  title: string | null;
+  suggestedName: string | null;
+  suggestedAddress: string | null;
+  suggestedCategory: string | null;
+  suggestedTags: string[];
+  suggestedNote: string | null;
+  aiEnhanced?: boolean;
+}
+
+export const APP_VERSION = '1.0.0';
+export const GITHUB_REPO_URL = 'https://github.com/yoruuuchan/urbex-route';
+export const GITHUB_RELEASES_API =
+  'https://api.github.com/repos/yoruuuchan/urbex-route/releases/latest';

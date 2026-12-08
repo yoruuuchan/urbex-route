@@ -6,7 +6,9 @@ import {
   Compass,
   Download,
   FolderOpen,
+  KeyRound,
   LogOut,
+  MessageSquareWarning,
   Moon,
   Sun,
   Upload,
@@ -25,6 +27,8 @@ interface SettingsModalProps {
   onRestored: () => Promise<void>;
   onOpenLibrary: (section: LibrarySection) => void;
   onGeoJsonImported: () => Promise<void>;
+  onOpenKeyGuide?: () => void;
+  onOpenFeedback?: () => void;
   onLogout: () => Promise<void>;
   onClose: () => void;
 }
@@ -36,6 +40,8 @@ export function SettingsModal({
   onRestored,
   onOpenLibrary,
   onGeoJsonImported,
+  onOpenKeyGuide,
+  onOpenFeedback,
   onLogout,
   onClose,
 }: SettingsModalProps) {
@@ -392,6 +398,36 @@ export function SettingsModal({
                 <span className="ya-mono">{mapConfig?.duplicateRadiusMeters ?? 250} m</span>
               </div>
             </div>
+            {(onOpenKeyGuide || onOpenFeedback) && (
+              <div className="route-toolbar" style={{ marginTop: 10 }}>
+                {onOpenKeyGuide && (
+                  <button
+                    type="button"
+                    className="ya-btn ya-btn-secondary ya-btn-sm"
+                    onClick={() => {
+                      onClose();
+                      onOpenKeyGuide();
+                    }}
+                  >
+                    <KeyRound size={14} strokeWidth={1.85} />
+                    <span>高德 Key 配置指引</span>
+                  </button>
+                )}
+                {onOpenFeedback && (
+                  <button
+                    type="button"
+                    className="ya-btn ya-btn-secondary ya-btn-sm"
+                    onClick={() => {
+                      onClose();
+                      onOpenFeedback();
+                    }}
+                  >
+                    <MessageSquareWarning size={14} strokeWidth={1.85} />
+                    <span>报告问题</span>
+                  </button>
+                )}
+              </div>
+            )}
           </section>
         </div>
 

@@ -12,6 +12,9 @@ const INTERACTIVE_SELECTOR = [
   '.trip-check-btn',
   '.interactive-pill',
   '.ya-segmented',
+  '.am-map-fab-stack',
+  '.am-glass-action-pill',
+  '.am-circle-close',
 ].join(',');
 
 /** Elements that receive live Chromium SDF bevel refraction lenses aligned to GLASS tiers. */
@@ -33,6 +36,11 @@ const REFRACT_SELECTOR = [
   '.ya-btn-secondary',
   '.trip-check-btn',
   '.mobile-hero-close',
+  '.am-map-fab-stack',
+  '.am-glass-action-pill',
+  '.am-circle-close',
+  '.am-popover-menu',
+  '.am-dock-popover',
 ].join(',');
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -91,7 +99,7 @@ function isSatelliteLayerActive(): boolean {
 function resolveGlassTier(el: HTMLElement): GlassTier {
   if (
     isSatelliteLayerActive() &&
-    el.closest('.top-controls, .map-controls, .map-bottom-meta, .map-pick-banner')
+    el.closest('.top-controls, .map-controls, .map-bottom-meta, .map-pick-banner, .am-map-fab-stack')
   ) {
     return 'veil';
   }

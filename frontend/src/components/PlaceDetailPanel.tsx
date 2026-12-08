@@ -4,7 +4,6 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
-  ChevronUp,
   Copy,
   Crosshair,
   ExternalLink,
@@ -12,13 +11,18 @@ import {
   ImagePlus,
   Link2,
   MapPin,
+  MessageSquareWarning,
   MoreHorizontal,
+  Navigation,
   Pencil,
   Plus,
+  Route,
+  Share,
   Share2,
   ShieldAlert,
   ShieldCheck,
   ShieldQuestion,
+  Star,
   Trash2,
   X,
 } from 'lucide-react';
@@ -30,6 +34,7 @@ import {
   PLACE_STATUS_ORDER,
   type AccessStatus,
   type NearbyPlace,
+  type PlaceCollection,
   type PlaceDetail,
   type PlaceStatus,
 } from '../api/types';
@@ -43,7 +48,33 @@ import {
 } from '../utils/format';
 import { applyRubberBand } from '../utils/glassOptics';
 import { sharePlace } from '../utils/sharing';
+import { CategoryBadge } from './CategoryBadge';
 import { TextMorph } from './glass/TextMorph';
+
+function haversineMeters(
+  a: { lng: number; lat: number },
+  b: { lng: number; lat: number },
+): number {
+  const rad = Math.PI / 180;
+  const dLat = (b.lat - a.lat) * rad;
+  const dLng = (b.lng - a.lng) * rad;
+  const sinLat = Math.sin(dLat / 2);
+  const sinLng = Math.sin(dLng / 2);
+  const h =
+    sinLat * sinLat + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * sinLng * sinLng;
+  return 6371000 * 2 * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
+}
+
+function buildDirectAmapNavUrl(place: PlaceDetail): string {
+  const uri = new URL('https://uri.amap.com/navigation');
+  uri.search = new URLSearchParams({
+    to: `${place.amapCoordinate.lng.toFixed(6)},${place.amapCoordinate.lat.toFixed(6)},${place.name.replaceAll(',', '，')}`,
+    mode: 'bus',
+    src: 'urbex-route',
+    callnative: '1',
+  }).toString();
+  return uri.href;
+}
 
 export type MobileSheetSnap = 'half' | 'expanded';
 
@@ -78,6 +109,10 @@ interface PlaceDetailPanelProps {
   uploadingImages: boolean;
   uploadFeedback: string | null;
   onCopySuccess: (msg: string) => void;
+  userWgsCoord?: { lng: number; lat: number } | null;
+  collections?: PlaceCollection[];
+  onOpenRoutes?: () => void;
+  onReportIssue?: (placeName: string) => void;
 }
 
 export function PlaceDetailPanel({
@@ -103,6 +138,10 @@ export function PlaceDetailPanel({
   uploadingImages,
   uploadFeedback,
   onCopySuccess,
+  userWgsCoord,
+  collections = [],
+  onOpenRoutes,
+  onReportIssue,
 }: PlaceDetailPanelProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [statusMenuOpen, setStatusMenuOpen] = useState(false);
@@ -113,9 +152,9 @@ export function PlaceDetailPanel({
   const [tagDraft, setTagDraft] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const [coverIndex, setCoverIndex] = useState(0);
   const [sheetDragging, setSheetDragging] = useState(false);
   const [sheetDragY, setSheetDragY] = useState(0);
+  const [mobileScrolled, setMobileScrolled] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -136,7 +175,7 @@ export function PlaceDetailPanel({
     setAddingTag(false);
     setTagDraft('');
     setConfirmDelete(false);
-    setCoverIndex(0);
+    setMobileScrolled(false);
     setAccessDateDraft(place?.accessInfoDate || '');
   }, [place?.id, place?.accessInfoDate]);
 
@@ -213,19 +252,9 @@ export function PlaceDetailPanel({
     }
   };
 
-  const scrollToSection = (sectionId: string) => {
-    if (isMobile && mobileSnap !== 'expanded') {
-      onMobileSnapChange('expanded');
-      window.setTimeout(() => {
-        scrollRef.current?.querySelector(`#${sectionId}`)?.scrollIntoView({ behavior: 'smooth' });
-      }, 240);
-    } else {
-      scrollRef.current?.querySelector(`#${sectionId}`)?.scrollIntoView({ behavior: 'smooth' });
-    }
-  };
-
   const handleSheetPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!e.isPrimary || e.button !== 0) return;
+    if (e.target instanceof Element && e.target.closest('button, input, a')) return;
     sheetDragRef.current = {
       pointerId: e.pointerId,
       startY: e.clientY,
@@ -778,208 +807,642 @@ export function PlaceDetailPanel({
     </div>
   );
 
-  // ---------------- MOBILE BOTTOM SHEET (ref-2) ----------------
+  // ---------------- MOBILE APPLE MAPS BOTTOM SHEET (图11–图14) ----------------
   if (isMobile) {
     const isExpanded = mobileSnap === 'expanded';
-    const activeCover = images[coverIndex] ?? images[0] ?? null;
+    const distanceFromUser =
+      place && userWgsCoord ? haversineMeters(userWgsCoord, place.coordinate) : null;
+    const matchedCollections = place
+      ? collections.filter((col) => col.placeIds?.includes(place.id))
+      : [];
 
-    const sheetStyle =
-      sheetDragY !== 0
-        ? {
-            transform: `translate3d(0, ${sheetDragY.toFixed(1)}px, 0)`,
-          }
-        : undefined;
+    const dragAlpha = isExpanded
+      ? Math.max(0.76, 0.99 - Math.max(0, sheetDragY) / 420)
+      : Math.min(0.99, 0.76 + Math.max(0, -sheetDragY) / 260);
+
+    const sheetStyle = {
+      ...(sheetDragY !== 0 ? { transform: `translate3d(0, ${sheetDragY.toFixed(1)}px, 0)` } : {}),
+      '--am-sheet-alpha': dragAlpha.toFixed(3),
+    } as React.CSSProperties;
 
     return (
       <>
         <aside
-          className={`mobile-detail-sheet ${isExpanded ? 'expanded' : 'half'} ${sheetDragging ? 'dragging' : ''}`}
+          className={`am-detail-sheet ${isExpanded ? 'expanded' : 'half'} ${sheetDragging ? 'dragging' : ''}`}
           style={sheetStyle}
           aria-label="地点详情"
         >
-          {/* 1:1 physical drag handle */}
+          {/* 1:1 physical drag zone + Apple Maps centered header / sticky bar (图11–14) */}
           <div
-            className="sheet-drag-zone"
+            className={`am-detail-top ${mobileScrolled && isExpanded ? 'scrolled' : ''}`}
             onPointerDown={handleSheetPointerDown}
             onPointerMove={handleSheetPointerMove}
             onPointerUp={(e) => finishSheetDrag(e, false)}
             onPointerCancel={(e) => finishSheetDrag(e, true)}
           >
-            <span className="sheet-handle" />
+            <div className="am-grabber-bar" aria-hidden="true" />
+            <div className="am-detail-nav-bar">
+              <button
+                type="button"
+                className="am-circle-close"
+                data-glass-tier="dew"
+                disabled={!place}
+                aria-label="分享地点"
+                onClick={() => {
+                  if (!place) return;
+                  void sharePlace(place).then((result) => {
+                    if (result) onCopySuccess(result);
+                  });
+                }}
+              >
+                <Share size={17} strokeWidth={2} />
+              </button>
+
+              <div className="am-detail-title-center">
+                <h2>{place?.name || '载入中…'}</h2>
+                {place && (
+                  <p>
+                    {place.category || '未分类'}
+                    {place.city || place.district
+                      ? ` · ${[place.city, place.district].filter(Boolean).join('')}`
+                      : ''}
+                  </p>
+                )}
+              </div>
+
+              <button
+                type="button"
+                className="am-circle-close"
+                data-glass-tier="dew"
+                onClick={onClose}
+                aria-label="关闭详情"
+              >
+                <X size={18} strokeWidth={2.2} />
+              </button>
+            </div>
           </div>
 
-          {!isExpanded && place ? (
-            <div className="mobile-half-content">
-              {/* Hero cover banner matching ref-2 */}
-              {activeCover ? (
-                <div className="mobile-hero-wrap">
-                  <button
-                    type="button"
-                    className="mobile-hero-btn"
-                    onClick={() => onOpenLightbox(coverIndex)}
-                  >
-                    <img src={activeCover.url} alt={place.name} />
-                    <span className="mobile-hero-counter ya-mono">
-                      {coverIndex + 1} / {images.length}
+          <div
+            className="am-detail-scroll"
+            ref={scrollRef}
+            onScroll={(e) => {
+              const scrolled = e.currentTarget.scrollTop > 36;
+              if (scrolled !== mobileScrolled) setMobileScrolled(scrolled);
+            }}
+          >
+            {place ? (
+              <div className="am-detail-body">
+                {/* Big Apple Maps blue primary CTA pill */}
+                <a
+                  href={buildDirectAmapNavUrl(place)}
+                  target="_blank"
+                  rel="noreferrer noopener"
+                  className="am-detail-primary-cta"
+                >
+                  <Navigation size={16} strokeWidth={2.2} />
+                  <span>高德导航 · 去这里</span>
+                  {distanceFromUser !== null && (
+                    <span className="am-detail-cta-dist ya-mono">
+                      · {formatDistance(distanceFromUser)}
                     </span>
-                  </button>
-                  <button
-                    type="button"
-                    data-glass-tier="dew"
-                    className="mobile-hero-close ya-glass-strong"
-                    onClick={onClose}
-                    aria-label="关闭详情"
-                  >
-                    <X size={16} strokeWidth={2} />
-                  </button>
-                </div>
-              ) : (
-                <div className="mobile-no-cover-bar">
-                  <button
-                    type="button"
-                    className="mobile-add-cover-chip ya-sunken"
-                    onClick={() => onMobileSnapChange('expanded')}
-                  >
-                    <ImagePlus size={14} strokeWidth={1.75} />
-                    <span>暂无参考图 · 展开上传</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="ya-icon-btn"
-                    onClick={onClose}
-                    aria-label="关闭详情"
-                  >
-                    <X size={18} strokeWidth={1.75} />
-                  </button>
-                </div>
-              )}
-
-              <div className="mobile-half-header">
-                <div className="mobile-half-titles">
-                  <h2 className="detail-name">{place.name}</h2>
-                  {statusPills}
-                </div>
-                <button
-                  type="button"
-                  className={`ya-btn ${inBasket ? 'ya-btn-sunken' : 'ya-btn-primary'} mobile-basket-cta`}
-                  onClick={() => onToggleBasket(place.id)}
-                >
-                  {inBasket ? (
-                    <Check size={15} strokeWidth={2.2} />
-                  ) : (
-                    <Plus size={15} strokeWidth={2.2} />
                   )}
-                  <TextMorph>{inBasket ? '已加入' : '加入路线'}</TextMorph>
-                </button>
-              </div>
+                </a>
 
-              {/* Bottom quick-anchor bar matching ref-2 */}
-              <div className="mobile-anchor-bar">
-                <button type="button" onClick={() => scrollToSection('detail-sec-note')}>
-                  <FileText size={14} strokeWidth={1.75} />
-                  <span>备注</span>
-                </button>
-                <button type="button" onClick={() => scrollToSection('detail-sec-transport')}>
-                  <Bus size={14} strokeWidth={1.75} />
-                  <span>交通</span>
-                </button>
-                <button type="button" onClick={() => scrollToSection('detail-sec-links')}>
-                  <Link2 size={14} strokeWidth={1.75} />
-                  <span>链接</span>
-                </button>
-                <button type="button" onClick={() => scrollToSection('detail-sec-nearby')}>
-                  <MapPin size={14} strokeWidth={1.75} />
-                  <span>附近 ({nearby.length})</span>
-                </button>
-                <button
-                  type="button"
-                  className="anchor-expand"
-                  onClick={() => onMobileSnapChange('expanded')}
-                  aria-label="展开完整详情"
-                >
-                  <ChevronUp size={16} strokeWidth={2} />
-                </button>
-              </div>
-            </div>
-          ) : (
-            <div className="mobile-expanded-shell">
-              <div className="detail-head mobile-exp-head">
-                <div className="detail-head-top">
-                  <h2 className="detail-name">{place?.name || '载入中…'}</h2>
-                  <div className="detail-head-actions">
-                    {place && (
-                      <button
-                        type="button"
-                        className="ya-icon-btn"
-                        aria-label="分享地点"
-                        title="分享地点"
-                        onClick={() => {
-                          void sharePlace(place).then((result) => {
-                            if (result) onCopySuccess(result);
-                          });
-                        }}
-                      >
-                        <Share2 size={16} strokeWidth={1.75} />
-                      </button>
-                    )}
+                {/* Three-column metrics strip (图11 / 图12): 能不能进 | 个人状态 | 直线距离 */}
+                <div className="am-metrics-row">
+                  <div className="am-metric-col">
                     <button
                       type="button"
-                      className="ya-icon-btn"
-                      onClick={() => onMobileSnapChange('half')}
-                      aria-label="收起为半屏"
+                      className="am-metric-btn"
+                      onClick={() => {
+                        setAccessMenuOpen((v) => !v);
+                        setStatusMenuOpen(false);
+                      }}
                     >
-                      <ChevronDown size={18} strokeWidth={1.75} />
+                      <span className="am-metric-k">能不能进</span>
+                      <span className={`am-metric-v tone-${getAccessBadgeTone(place.accessStatus)}`}>
+                        {ACCESS_STATUS_LABELS[place.accessStatus]}
+                      </span>
                     </button>
+                  </div>
+
+                  <span className="am-metric-sep" aria-hidden="true" />
+
+                  <div className="am-metric-col">
                     <button
                       type="button"
-                      className="ya-icon-btn"
-                      onClick={onClose}
-                      aria-label="关闭详情"
+                      className="am-metric-btn"
+                      onClick={() => {
+                        setStatusMenuOpen((v) => !v);
+                        setAccessMenuOpen(false);
+                      }}
                     >
-                      <X size={18} strokeWidth={1.75} />
+                      <span className="am-metric-k">个人状态</span>
+                      <span className={`am-metric-v tone-${getStatusBadgeTone(place.status)}`}>
+                        {PLACE_STATUS_LABELS[place.status]}
+                      </span>
+                    </button>
+                  </div>
+
+                  <span className="am-metric-sep" aria-hidden="true" />
+
+                  <div className="am-metric-col">
+                    <button
+                      type="button"
+                      className="am-metric-btn"
+                      onClick={() => {
+                        const coordStr = `${place.coordinate.lat.toFixed(6)}, ${place.coordinate.lng.toFixed(6)}`;
+                        navigator.clipboard?.writeText(coordStr);
+                        onCopySuccess('坐标已复制');
+                      }}
+                    >
+                      <span className="am-metric-k">
+                        {distanceFromUser !== null ? '直线距离' : '所在区域'}
+                      </span>
+                      <span className="am-metric-v ya-mono">
+                        {distanceFromUser !== null
+                          ? formatDistance(distanceFromUser)
+                          : place.district || place.city || '复制坐标'}
+                      </span>
                     </button>
                   </div>
                 </div>
-                {statusPills}
-              </div>
 
-              <div className="detail-scroll" ref={scrollRef}>
-                {fullBody}
-              </div>
+                {/* Inline quick-switch drawer when tapping metrics */}
+                {statusMenuOpen && (
+                  <div className="am-card am-quick-picker">
+                    <div className="am-quick-picker-head">
+                      <span>切换个人状态</span>
+                      <button type="button" onClick={() => setStatusMenuOpen(false)}>
+                        完成
+                      </button>
+                    </div>
+                    <div className="am-quick-picker-chips">
+                      {PLACE_STATUS_ORDER.map((st) => (
+                        <button
+                          key={st}
+                          type="button"
+                          className={`ya-chip ${place.status === st ? 'selected' : ''}`}
+                          onClick={() => void handleStatusPick(st)}
+                        >
+                          {PLACE_STATUS_LABELS[st]}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
 
-              {place && (
-                <div className="detail-footer">
-                  <button
-                    type="button"
-                    className={`ya-btn ${inBasket ? 'ya-btn-sunken' : 'ya-btn-primary'} detail-cta-main`}
-                    onClick={() => onToggleBasket(place.id)}
-                  >
-                    {inBasket ? (
-                      <Check size={16} strokeWidth={2} />
-                    ) : (
-                      <Plus size={16} strokeWidth={2} />
+                {accessMenuOpen && (
+                  <div className="am-card am-quick-picker">
+                    <div className="am-quick-picker-head">
+                      <span>能不能进 · 情报时间</span>
+                      <button type="button" onClick={() => setAccessMenuOpen(false)}>
+                        完成
+                      </button>
+                    </div>
+                    <input
+                      type="text"
+                      className="ya-input"
+                      placeholder="情报时间（可选，如 2026-12）"
+                      value={accessDateDraft}
+                      onChange={(e) => setAccessDateDraft(e.target.value)}
+                    />
+                    <div className="am-quick-picker-chips">
+                      {ACCESS_STATUS_ORDER.map((acc) => (
+                        <button
+                          key={acc}
+                          type="button"
+                          className={`ya-chip ${place.accessStatus === acc ? 'selected' : ''}`}
+                          onClick={() => void handleAccessPick(acc)}
+                        >
+                          {ACCESS_STATUS_DETAIL_LABELS[acc]}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {visitedPrompt && (
+                  <div className="am-card am-nudge-card">
+                    <div className="detail-nudge-text">
+                      已标记为「去过」。要不要顺便更新「能不能进」或现场备注？
+                    </div>
+                    <div className="detail-nudge-actions">
+                      <button
+                        type="button"
+                        className="ya-btn ya-btn-primary ya-btn-sm"
+                        onClick={() => {
+                          setVisitedPrompt(false);
+                          onEdit(place);
+                        }}
+                      >
+                        去更新
+                      </button>
+                      <button
+                        type="button"
+                        className="ya-btn ya-btn-ghost ya-btn-sm"
+                        onClick={() => setVisitedPrompt(false)}
+                      >
+                        跳过
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {/* Personal Note Card (图11 / 图12 white rounded card) */}
+                <button
+                  type="button"
+                  className="am-card am-note-card"
+                  onClick={() => onEdit(place)}
+                >
+                  <span className="brand-mark am-note-avatar" aria-hidden="true" />
+                  <span className="am-note-card-main">
+                    <span className="am-note-card-title">
+                      {place.note || place.transportNote ? '个人备注' : '添加备注'}
+                    </span>
+                    <span className="am-note-card-text">
+                      {place.note ||
+                        place.transportNote ||
+                        '只有你可以查看此处所写内容 · 点击补充现场与交通记录'}
+                    </span>
+                    {place.note && place.transportNote && (
+                      <span className="am-note-card-sub">交通：{place.transportNote}</span>
                     )}
-                    <TextMorph>{inBasket ? '已在路线清单' : '加入路线'}</TextMorph>
+                  </span>
+                </button>
+
+                {/* Horizontal Rounded-Square Photo Gallery (图12) */}
+                <div className="am-photo-strip">
+                  {images.map((img, idx) => (
+                    <div key={img.id} className="am-photo-card">
+                      <button
+                        type="button"
+                        className="am-photo-btn"
+                        onClick={() => onOpenLightbox(idx)}
+                        aria-label={`查看第 ${idx + 1} 张参考图`}
+                      >
+                        <img src={img.url} alt={`${place.name} 参考图 ${idx + 1}`} />
+                        {idx === 0 && (
+                          <span className="am-photo-badge ya-mono">
+                            1 / {images.length}
+                          </span>
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        className="am-photo-del"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void onDeleteImage(place.id, img.id);
+                        }}
+                        aria-label="删除参考图"
+                      >
+                        <X size={12} strokeWidth={2.3} />
+                      </button>
+                    </div>
+                  ))}
+
+                  {remainingImageSlots > 0 && (
+                    <button
+                      type="button"
+                      className="am-photo-upload-card"
+                      disabled={uploadingImages}
+                      onClick={() => fileInputRef.current?.click()}
+                    >
+                      <ImagePlus size={22} strokeWidth={1.8} />
+                      <span>{uploadingImages ? '上传中…' : `上传参考图 (${images.length}/5)`}</span>
+                    </button>
+                  )}
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp,image/heic,image/heif,image/avif"
+                    multiple
+                    hidden
+                    onChange={handleFilePicked}
+                  />
+                </div>
+                {uploadFeedback && <div className="am-upload-hint">{uploadFeedback}</div>}
+
+                {/* 图13：在你的路线与合集中 */}
+                <section className="am-detail-section">
+                  <div className="am-detail-sec-head">
+                    <h3>在你的路线与合集中</h3>
+                  </div>
+                  <div className="am-card am-grouped-list">
+                    <button
+                      type="button"
+                      className="am-list-row"
+                      onClick={() => (inBasket && onOpenRoutes ? onOpenRoutes() : onToggleBasket(place.id))}
+                    >
+                      <span
+                        className="cat-circle-badge"
+                        style={{
+                          width: 38,
+                          height: 38,
+                          background: inBasket ? '#0A84FF' : '#64748B',
+                        }}
+                      >
+                        <Route size={18} strokeWidth={2} />
+                      </span>
+                      <span className="am-list-main">
+                        <span className="am-list-title">
+                          {inBasket ? '已在待规划路线清单中' : '加入待规划路线清单'}
+                        </span>
+                        <span className="am-list-sub">
+                          {inBasket ? '点击查看并计算交通时间 / 快捷导出' : '一键加入，稍后统一排线算路'}
+                        </span>
+                      </span>
+                      <ChevronRight size={16} strokeWidth={2} className="am-muted-chevron" />
+                    </button>
+
+                    {matchedCollections.map((col) => (
+                      <div key={col.id} className="am-list-row static">
+                        <CategoryBadge category={place.category} size={38} />
+                        <span className="am-list-main">
+                          <span className="am-list-title">{col.name}</span>
+                          <span className="am-list-sub">地点合集 · {col.placeIds.length} 个地点</span>
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+
+                {/* 图13：附近收藏横滑图文卡 */}
+                <section className="am-detail-section">
+                  <div className="am-detail-sec-head">
+                    <h3>附近收藏</h3>
+                    <span className="am-detail-sec-meta">5 km 内 · {nearby.length} 个</span>
+                  </div>
+
+                  {loadingNearby ? (
+                    <div className="am-card am-empty-card">正在查找附近收藏…</div>
+                  ) : nearby.length === 0 ? (
+                    <div className="am-card am-empty-card">5 km 内还没有其他收藏地点</div>
+                  ) : (
+                    <div className="am-nearby-carousel">
+                      {nearby.map((item) => (
+                        <button
+                          key={item.id}
+                          type="button"
+                          className="am-nearby-card"
+                          onClick={() => onSelectNearby(item.id)}
+                        >
+                          <div className="am-nearby-cover">
+                            {item.coverImageUrl ? (
+                              <img src={item.coverImageUrl} alt={item.name} />
+                            ) : (
+                              <CategoryBadge category={item.category} status={item.status} size={40} />
+                            )}
+                          </div>
+                          <div className="am-nearby-meta">
+                            <div className="am-nearby-name">{item.name}</div>
+                            <div className="am-nearby-sub">
+                              <span className="ya-mono">{formatDistance(item.distanceMeters)}</span>
+                              <span>·</span>
+                              <span>{item.category || '未分类'}</span>
+                            </div>
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </section>
+
+                {/* 图14：详细信息分组卡 */}
+                <section className="am-detail-section">
+                  <div className="am-detail-sec-head">
+                    <h3>详细信息</h3>
+                    <button
+                      type="button"
+                      className="am-link-blue-btn"
+                      onClick={() => onEdit(place)}
+                    >
+                      编辑
+                    </button>
+                  </div>
+
+                  <div className="am-card am-info-card">
+                    <div className="am-info-item">
+                      <span className="am-info-label">地址</span>
+                      <span className="am-info-val">
+                        {place.address ||
+                          [place.city, place.district].filter(Boolean).join(' ') ||
+                          '暂无地址信息'}
+                      </span>
+                    </div>
+
+                    <div className="am-info-item">
+                      <span className="am-info-label">坐标</span>
+                      <div className="am-info-val-row">
+                        <span className="ya-mono">
+                          {formatCoordPair(place.coordinate.lng, place.coordinate.lat)}
+                        </span>
+                        <button
+                          type="button"
+                          className="am-link-blue-btn"
+                          onClick={() => {
+                            const coordStr = `${place.coordinate.lat.toFixed(6)}, ${place.coordinate.lng.toFixed(6)}`;
+                            navigator.clipboard?.writeText(coordStr);
+                            onCopySuccess('坐标已复制');
+                          }}
+                        >
+                          复制
+                        </button>
+                      </div>
+                    </div>
+
+                    {place.accessStatus !== 'unknown' && place.accessInfoDate && (
+                      <div className="am-info-item">
+                        <span className="am-info-label">情报日期</span>
+                        <span className="am-info-val ya-mono">
+                          {formatAccessDate(place.accessInfoDate)}
+                        </span>
+                      </div>
+                    )}
+
+                    <div className="am-info-item">
+                      <span className="am-info-label">标签与分类</span>
+                      <div className="detail-tags-row">
+                        {place.additionalCategories.map((cat) => (
+                          <span key={`m-extra-${cat}`} className="ya-badge neutral">
+                            {cat}
+                          </span>
+                        ))}
+                        {place.tags.map((tag) => (
+                          <span key={`m-tag-${tag}`} className="detail-tag ya-sunken">
+                            <span># {tag}</span>
+                            <button
+                              type="button"
+                              className="detail-tag-x"
+                              onClick={() => void handleRemoveTag(tag)}
+                              aria-label={`移除标签 ${tag}`}
+                            >
+                              <X size={11} strokeWidth={2.2} />
+                            </button>
+                          </span>
+                        ))}
+                        {addingTag ? (
+                          <input
+                            type="text"
+                            className="ya-input detail-tag-input"
+                            placeholder="输入标签回车"
+                            value={tagDraft}
+                            autoFocus
+                            maxLength={64}
+                            onChange={(e) => setTagDraft(e.target.value)}
+                            onBlur={() => void handleQuickAddTag()}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                void handleQuickAddTag();
+                              } else if (e.key === 'Escape') {
+                                setAddingTag(false);
+                                setTagDraft('');
+                              }
+                            }}
+                          />
+                        ) : (
+                          <button
+                            type="button"
+                            className="detail-tag-add"
+                            onClick={() => setAddingTag(true)}
+                          >
+                            <Plus size={13} strokeWidth={2} />
+                            <span>标签</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    {place.links.length > 0 && (
+                      <div className="am-info-item">
+                        <span className="am-info-label">外部链接</span>
+                        <div className="detail-links-list">
+                          {place.links.map((link, idx) => (
+                            <a
+                              key={`m-link-${link.url}-${idx}`}
+                              href={link.url}
+                              target="_blank"
+                              rel="noreferrer noopener"
+                              className="detail-link-row"
+                            >
+                              <span className="detail-link-title">
+                                {link.title
+                                  ? `${formatDomainLabel(link.url)} · ${link.title}`
+                                  : formatDomainLabel(link.url)}
+                              </span>
+                              <ExternalLink size={13} strokeWidth={1.75} className="detail-link-ext" />
+                            </a>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </section>
+
+                {/* 图14：底部两个淡蓝操作横条 */}
+                <div className="am-detail-bottom-pills">
+                  <button
+                    type="button"
+                    className="am-soft-pill-btn"
+                    onClick={() => onRelocate(place)}
+                  >
+                    <Crosshair size={16} strokeWidth={2} />
+                    <span>在地图上修改坐标</span>
+                  </button>
+                  {onReportIssue && (
+                    <button
+                      type="button"
+                      className="am-soft-pill-btn"
+                      onClick={() => onReportIssue(place.name)}
+                    >
+                      <MessageSquareWarning size={16} strokeWidth={2} />
+                      <span>报告问题</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <div className="detail-loading">
+                <span className="ya-breathe" />
+                <span>正在载入地点详情…</span>
+              </div>
+            )}
+          </div>
+
+          {/* 图11–14：底部居中悬浮玻璃三连胶囊 [ ✓ 标记去过 | ☆ 加入路线 | ••• 更多 ] */}
+          {place && (
+            <div className="am-floating-pill-dock">
+              {menuOpen && (
+                <div className="am-dock-popover" data-glass-tier="veil" role="menu">
+                  <button
+                    type="button"
+                    className="am-popover-item"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      onEdit(place);
+                    }}
+                  >
+                    <Pencil size={15} strokeWidth={2} />
+                    <span>编辑地点资料</span>
                   </button>
                   <button
                     type="button"
-                    className="ya-btn ya-btn-secondary"
-                    onClick={() => onEdit(place)}
+                    className="am-popover-item"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      onRelocate(place);
+                    }}
                   >
-                    <Pencil size={15} strokeWidth={1.75} />
-                    <span>编辑</span>
+                    <Crosshair size={15} strokeWidth={2} />
+                    <span>修改地图坐标</span>
                   </button>
                   <button
                     type="button"
-                    className="ya-icon-btn raised"
-                    onClick={() => setConfirmDelete(true)}
-                    title="删除地点"
-                    aria-label="删除地点"
+                    className="am-popover-item danger"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      setConfirmDelete(true);
+                    }}
                   >
-                    <Trash2 size={16} strokeWidth={1.75} />
+                    <Trash2 size={15} strokeWidth={2} />
+                    <span>删除地点</span>
                   </button>
                 </div>
               )}
+
+              <div className="am-glass-action-pill tri" data-glass-tier="prism">
+                <button
+                  type="button"
+                  className={`am-dock-icon-btn ${place.status === 'visited' ? 'active-ok' : ''}`}
+                  aria-label={place.status === 'visited' ? '取消标记去过' : '标记为去过'}
+                  title={place.status === 'visited' ? '已去过' : '标记去过'}
+                  onClick={() =>
+                    void handleStatusPick(place.status === 'visited' ? 'want_to_go' : 'visited')
+                  }
+                >
+                  <Check size={20} strokeWidth={2.4} />
+                </button>
+                <button
+                  type="button"
+                  className={`am-dock-icon-btn ${inBasket ? 'active-star' : ''}`}
+                  aria-label={inBasket ? '移出路线清单' : '加入路线清单'}
+                  title={inBasket ? '已在路线清单' : '加入路线清单'}
+                  onClick={() => onToggleBasket(place.id)}
+                >
+                  <Star size={19} strokeWidth={2.1} fill={inBasket ? 'currentColor' : 'none'} />
+                </button>
+                <button
+                  type="button"
+                  className={`am-dock-icon-btn ${menuOpen ? 'active' : ''}`}
+                  aria-label="更多操作"
+                  aria-expanded={menuOpen}
+                  onClick={() => setMenuOpen((v) => !v)}
+                >
+                  <MoreHorizontal size={20} strokeWidth={2.2} />
+                </button>
+              </div>
             </div>
           )}
         </aside>
