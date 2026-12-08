@@ -16,6 +16,7 @@ from . import images, library
 from .app import create_app
 from .config import Settings
 from .coordinates import distance_meters, to_wgs84
+from .link_metadata import PageMetadata
 from .maps import amap_layer, parse_poi
 from .models import Gcj02, MapConfig, PlaceCreate, PoiPage, ReverseGeocode
 from .places import insert_place
@@ -122,6 +123,10 @@ def seed(store: Store, fixture: dict) -> None:
 @contextmanager
 def mock_app():
     fixture = json.loads((CONTRACTS / "fixtures.json").read_text(encoding="utf-8"))
+
+    async def page_lookup(url: str) -> PageMetadata:
+        return PageMetadata(**fixture["linkPages"].get(url, {}))
+
     with TemporaryDirectory(prefix="urbex-mock-") as directory:
         settings = Settings(
             _env_file=None,
@@ -134,10 +139,16 @@ def mock_app():
             amap_js_security_code="",
             amap_web_service_key="",
             amap_web_service_private_key="",
+            resend_api_key="",
+            resend_from="",
+            feedback_to="",
+            ai_base_url="",
+            ai_api_key="",
+            ai_model="",
             duplicate_radius_meters=250,
             backup_max_mib=256,
         )
-        app = create_app(settings, provider=MockMap(fixture))
+        app = create_app(settings, provider=MockMap(fixture), page_lookup=page_lookup)
         seed(app.state.store, fixture)
         yield app
 

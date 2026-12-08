@@ -21,6 +21,12 @@ def settings(tmp_path):
         amap_js_security_code="",
         amap_web_service_key="",
         amap_web_service_private_key="",
+        resend_api_key="",
+        resend_from="",
+        feedback_to="",
+        ai_base_url="",
+        ai_api_key="",
+        ai_model="",
         duplicate_radius_meters=250,
         backup_max_mib=16,
     )

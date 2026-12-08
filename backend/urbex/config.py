@@ -25,6 +25,12 @@ class Settings(BaseSettings):
     amap_js_security_code: SecretStr = SecretStr("")
     amap_web_service_key: SecretStr = SecretStr("")
     amap_web_service_private_key: SecretStr = SecretStr("")
+    resend_api_key: SecretStr = SecretStr("")
+    resend_from: str = ""
+    feedback_to: str = ""
+    ai_base_url: str = ""
+    ai_api_key: SecretStr = SecretStr("")
+    ai_model: str = ""
 
     @field_validator("web_origin")
     @classmethod

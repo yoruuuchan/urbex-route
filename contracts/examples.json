@@ -972,6 +972,28 @@
     },
     "fallbackNote": null
   },
+  "parseLinkRequest": {
+    "text": "复制打开小红书，看看【示例渡口笔记】 https://example.com/notes\n地点：示例渡口\n地址：重庆市渝中区滨江路\n分类：摄影点\n#江景[话题]#"
+  },
+  "parseLinkResponse": {
+    "url": "https://example.com/notes",
+    "title": "示例渡口笔记",
+    "suggestedName": "示例渡口",
+    "suggestedAddress": "重庆市渝中区滨江路",
+    "suggestedCategory": "摄影点",
+    "suggestedTags": [
+      "江景"
+    ],
+    "suggestedNote": "沿着江边台阶可以走到旧渡口，傍晚适合拍照。"
+  },
+  "submitFeedbackRequest": {
+    "email": "visitor@example.com",
+    "message": "希望可以给地点添加照片。",
+    "_trap": ""
+  },
+  "submitFeedbackResponse": {
+    "ok": true
+  },
   "unauthenticatedError": {
     "error": {
       "code": "UNAUTHENTICATED",

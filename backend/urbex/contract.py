@@ -11,9 +11,14 @@ API = "/api/v1"
 
 def examples(client: TestClient) -> dict:
     denied = client.get(f"{API}/places").json()
+    feedback = {"email": "visitor@example.com", "message": "希望可以给地点添加照片。", "_trap": ""}
+    submitted = client.post(f"{API}/feedback", json=feedback).raise_for_status().json()
     client.post(f"{API}/auth/login", json={"password": MOCK_PASSWORD}).raise_for_status()
     location = {"lng": 106.568, "lat": 29.550, "coordinateSystem": "WGS84"}
     pasted = {"text": "复制打开小红书，看看【示例渡口笔记】 https://example.com/notes"}
+    parse = {
+        "text": f"{pasted['text']}\n地点：示例渡口\n地址：重庆市渝中区滨江路\n分类：摄影点\n#江景[话题]#"
+    }
     route = client.get(f"{API}/routes/{ROUTE_ID}").raise_for_status().json()
     return {
         "createPlaceRequest": {"name": "测试地图落针", "coordinate": location},
@@ -53,6 +58,12 @@ def examples(client: TestClient) -> dict:
         "extractLinkResponse": client.post(f"{API}/links/extract", json=pasted)
         .raise_for_status()
         .json(),
+        "parseLinkRequest": parse,
+        "parseLinkResponse": client.post(f"{API}/links/parse", json=parse)
+        .raise_for_status()
+        .json(),
+        "submitFeedbackRequest": feedback,
+        "submitFeedbackResponse": submitted,
         "unauthenticatedError": denied,
     }
 
