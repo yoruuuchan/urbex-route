@@ -1,4 +1,7 @@
+import { Directory, Filesystem } from '@capacitor/filesystem';
+import { Share } from '@capacitor/share';
 import type { PlaceSummary, RouteDetail, RoutePlan } from '../api/types';
+import { isNativeApp } from '../local/amapKeys';
 import {
   amapMarkerUrl,
   buildRouteExportData,
@@ -6,6 +9,49 @@ import {
   formatRouteExportText,
   routeExportSourceFromDetail,
 } from './routeExport';
+
+async function blobToBase64(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      const result = typeof reader.result === 'string' ? reader.result : '';
+      const comma = result.indexOf(',');
+      resolve(comma >= 0 ? result.slice(comma + 1) : result);
+    };
+    reader.onerror = () => reject(reader.error ?? new Error('文件编码失败'));
+    reader.readAsDataURL(blob);
+  });
+}
+
+export async function shareOrDownloadBlob(
+  blob: Blob,
+  fileName: string,
+  title: string,
+): Promise<string> {
+  if (isNativeApp()) {
+    try {
+      const base64 = await blobToBase64(blob);
+      const safeName = fileName.replace(/[^a-zA-Z0-9._-\u4e00-\u9fa5]/g, '_');
+      const written = await Filesystem.writeFile({
+        path: safeName,
+        data: base64,
+        directory: Directory.Cache,
+      });
+      await Share.share({
+        title,
+        url: written.uri,
+        dialogTitle: title,
+      });
+      return '已打开系统分享与保存';
+    } catch (err) {
+      if (err instanceof Error && /cancel/i.test(err.message)) {
+        return '已取消分享';
+      }
+    }
+  }
+  downloadBlob(blob, fileName);
+  return '已开始下载文件';
+}
 
 export function downloadBlob(blob: Blob, fileName: string): void {
   const link = document.createElement('a');
@@ -76,6 +122,14 @@ export async function shareTextNative(
   content: string,
   fileName: string,
 ): Promise<string | null> {
+  if (isNativeApp()) {
+    try {
+      await Share.share({ title, text: content, dialogTitle: title });
+      return '已打开系统分享';
+    } catch (err) {
+      if (err instanceof Error && /cancel/i.test(err.message)) return null;
+    }
+  }
   if (canNativeShareText()) {
     try {
       await navigator.share({ title, text: content });
@@ -95,6 +149,9 @@ export async function shareImageFile(
   fileName: string,
   title: string,
 ): Promise<string | null> {
+  if (isNativeApp()) {
+    return shareOrDownloadBlob(blob, fileName, title);
+  }
   const mimeType = blob.type || (fileName.endsWith('.jpg') ? 'image/jpeg' : 'image/png');
   if (typeof navigator !== 'undefined' && typeof navigator.share === 'function' && typeof File !== 'undefined') {
     const file = new File([blob], fileName, { type: mimeType });

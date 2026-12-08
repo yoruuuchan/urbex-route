@@ -1,4 +1,4 @@
-import { forwardRef, useCallback, useImperativeHandle, useRef, useState } from 'react';
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import {
   Activity,
   Crosshair,
@@ -15,14 +15,14 @@ import { getPreciseLocation } from '../../utils/location';
 import { Magnetic } from '../glass/Magnetic';
 import { TextMorph } from '../glass/TextMorph';
 import { AmapView } from './AmapView';
-import {
-  FallbackCanvasMap,
-  type MapCameraHandle,
-  type MapDistanceOverlay,
-  type MapRouteOverlay,
-  type MapUserLocation,
+import type {
+  MapCameraHandle,
+  MapDistanceOverlay,
+  MapRouteOverlay,
+  MapUserLocation,
 } from './FallbackCanvasMap';
 import { MapModeSheet } from './MapModeSheet';
+import { OpenMapView } from './OpenMapView';
 
 interface MapStageProps {
   mapConfig: MapConfig | null;
@@ -91,6 +91,10 @@ export const MapStage = forwardRef<MapCameraHandle, MapStageProps>(function MapS
   const [layerMode, setLayerMode] = useState<MapLayerMode>('vector');
 
   const useLiveAmap = Boolean(mapConfig?.sdk && !sdkError);
+
+  useEffect(() => {
+    setSdkError(null);
+  }, [mapConfig?.sdk?.key, mapConfig?.sdk?.securityProxyPath]);
   const pickSession = useRef({ mode: pickMode, label: pickBannerText, version: 0, onMapPick });
   const previous = pickSession.current;
   const changedPick = previous.mode !== pickMode || previous.label !== pickBannerText;
@@ -139,11 +143,9 @@ export const MapStage = forwardRef<MapCameraHandle, MapStageProps>(function MapS
 
   const mapModeCaption = useLiveAmap
     ? `高德 2.0 · ${LAYER_LABELS[layerMode]}`
-    : mapConfig?.mode === 'mock'
-      ? `Mock 底图 · ${LAYER_LABELS[layerMode]}`
-      : sdkError
-        ? '底图降级模式'
-        : '未配高德 Key · 示意底图';
+    : sdkError
+      ? `开源真实底图（高德降级）· ${LAYER_LABELS[layerMode]}`
+      : `开源免费地图 · ${LAYER_LABELS[layerMode]}`;
 
   const resolvedMobileBottom =
     mobileControlsBottomPx !== undefined
@@ -178,7 +180,7 @@ export const MapStage = forwardRef<MapCameraHandle, MapStageProps>(function MapS
           onSdkError={handleSdkError}
         />
       ) : (
-        <FallbackCanvasMap
+        <OpenMapView
           ref={cameraRef}
           mapLayerMode={layerMode}
           places={places}
@@ -197,6 +199,7 @@ export const MapStage = forwardRef<MapCameraHandle, MapStageProps>(function MapS
           onClearSelection={onClearSelection}
           onMapPick={onMapPick}
           onScaleChange={setScaleLabel}
+          onOpenKeyGuide={onOpenKeyGuide}
         />
       )}
 

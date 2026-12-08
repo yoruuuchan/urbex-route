@@ -1,3 +1,10 @@
+import { isNativeApp } from '../local/amapKeys';
+import {
+  clearAllLocalData,
+  localStore,
+  seedDemoDataset,
+  setCachedServerMapConfig,
+} from '../local/localStore';
 import type {
   BackupSummary,
   Basket,
@@ -194,30 +201,77 @@ function toQueryString(entries: Array<[string, string | number | undefined | nul
   return qs ? `?${qs}` : '';
 }
 
+export type StorageRuntimeMode = 'native_local' | 'web_demo' | 'server_private';
+
+const FORCE_SERVER_MODE = (import.meta.env.VITE_STORAGE_MODE as string | undefined) === 'server';
+
+export function getStorageRuntimeMode(): StorageRuntimeMode {
+  if (isNativeApp()) return 'native_local';
+  if (FORCE_SERVER_MODE) return 'server_private';
+  return 'web_demo';
+}
+
+export function isLocalFirstMode(): boolean {
+  return getStorageRuntimeMode() !== 'server_private';
+}
+
 export const api = {
   // System & Auth
-  health: () => request<{ status: 'ok' }>('/api/v1/health'),
+  health: () =>
+    isLocalFirstMode()
+      ? Promise.resolve({ status: 'ok' as const })
+      : request<{ status: 'ok' }>('/api/v1/health'),
 
-  getSession: () =>
-    request<Session>('/api/v1/auth/session', {
+  getSession: async (): Promise<Session & { demoMode?: boolean }> => {
+    if (isLocalFirstMode()) {
+      // On web demo, silently check session first; only fetch public map-config when server advertises demoMode
+      if (!isNativeApp()) {
+        try {
+          const sRes = await fetch('/api/v1/auth/session', { credentials: 'same-origin' });
+          if (sRes.ok) {
+            const sData = (await sRes.json()) as { authenticated?: boolean; demoMode?: boolean };
+            if (sData.demoMode || sData.authenticated) {
+              const cfgRes = await fetch('/api/v1/map/config', { credentials: 'same-origin' });
+              if (cfgRes.ok) {
+                const cfg = (await cfgRes.json()) as MapConfig;
+                setCachedServerMapConfig(cfg);
+              }
+            }
+          }
+        } catch {
+          // ignore; free no-key map works seamlessly without server
+        }
+      }
+      return { authenticated: true, demoMode: !isNativeApp() };
+    }
+    return request<Session>('/api/v1/auth/session', {
       suppressUnauthorized: true,
-    }),
+    });
+  },
 
   login: (password: string) =>
-    request<Session>('/api/v1/auth/login', {
-      method: 'POST',
-      body: { password },
-      suppressUnauthorized: true,
-    }),
+    isLocalFirstMode()
+      ? Promise.resolve({ authenticated: true })
+      : request<Session>('/api/v1/auth/login', {
+          method: 'POST',
+          body: { password },
+          suppressUnauthorized: true,
+        }),
 
   logout: () =>
-    request<void>('/api/v1/auth/logout', {
-      method: 'POST',
-      suppressUnauthorized: true,
-    }),
+    isLocalFirstMode()
+      ? Promise.resolve()
+      : request<void>('/api/v1/auth/logout', {
+          method: 'POST',
+          suppressUnauthorized: true,
+        }),
+
+  resetDemoData: () => seedDemoDataset(),
+  clearLocalData: () => clearAllLocalData(),
 
   // Places
   listPlaces: (query: PlaceQueryParams = {}, signal?: AbortSignal) => {
+    if (isLocalFirstMode()) return localStore.listPlaces(query);
     const entries: Array<[string, string]> = [];
     if (query.q && query.q.trim()) entries.push(['q', query.q.trim()]);
     query.status?.forEach((v) => entries.push(['status', v]));
@@ -239,38 +293,48 @@ export const api = {
     return request<PlaceList>(`/api/v1/places${toQueryString(entries)}`, { signal });
   },
 
-  getPlaceFilters: () => request<PlaceFilters>('/api/v1/places/filters'),
+  getPlaceFilters: () =>
+    isLocalFirstMode() ? localStore.getPlaceFilters() : request<PlaceFilters>('/api/v1/places/filters'),
 
   getPlace: (placeId: string, signal?: AbortSignal) =>
-    request<PlaceDetail>(`/api/v1/places/${placeId}`, { signal }),
+    isLocalFirstMode() ? localStore.getPlace(placeId) : request<PlaceDetail>(`/api/v1/places/${placeId}`, { signal }),
 
   createPlace: (payload: PlaceCreatePayload) =>
-    request<PlaceDetail>('/api/v1/places', {
-      method: 'POST',
-      body: payload,
-    }),
+    isLocalFirstMode()
+      ? localStore.createPlace(payload)
+      : request<PlaceDetail>('/api/v1/places', {
+          method: 'POST',
+          body: payload,
+        }),
 
   updatePlace: (placeId: string, payload: PlacePatchPayload) =>
-    request<PlaceDetail>(`/api/v1/places/${placeId}`, {
-      method: 'PATCH',
-      body: payload,
-    }),
+    isLocalFirstMode()
+      ? localStore.updatePlace(placeId, payload)
+      : request<PlaceDetail>(`/api/v1/places/${placeId}`, {
+          method: 'PATCH',
+          body: payload,
+        }),
 
   deletePlace: (placeId: string) =>
-    request<void>(`/api/v1/places/${placeId}`, {
-      method: 'DELETE',
-    }),
+    isLocalFirstMode()
+      ? localStore.deletePlace(placeId)
+      : request<void>(`/api/v1/places/${placeId}`, {
+          method: 'DELETE',
+        }),
 
   restorePlace: (placeId: string) =>
-    request<PlaceDetail>(`/api/v1/places/${placeId}/restore`, {
-      method: 'POST',
-    }),
+    isLocalFirstMode()
+      ? localStore.restorePlace(placeId)
+      : request<PlaceDetail>(`/api/v1/places/${placeId}/restore`, {
+          method: 'POST',
+        }),
 
   getNearbyPlaces: (
     placeId: string,
     options: { radiusMeters?: number; limit?: number } = {},
     signal?: AbortSignal,
   ) => {
+    if (isLocalFirstMode()) return localStore.getNearbyPlaces(placeId, options);
     const qs = toQueryString([
       ['radiusMeters', options.radiusMeters],
       ['limit', options.limit],
@@ -283,6 +347,7 @@ export const api = {
     options: { radiusMeters?: number; limit?: number } = {},
     signal?: AbortSignal,
   ) => {
+    if (isLocalFirstMode()) return localStore.findDuplicates(coordinate, options);
     const qs = toQueryString([
       ['lng', coordinate.lng],
       ['lat', coordinate.lat],
@@ -295,6 +360,7 @@ export const api = {
 
   // Images
   uploadPlaceImage: (placeId: string, file: File) => {
+    if (isLocalFirstMode()) return localStore.uploadPlaceImage(placeId, file);
     const formData = new FormData();
     formData.append('file', file);
     return request<PlaceImage>(`/api/v1/places/${placeId}/images`, {
@@ -304,18 +370,23 @@ export const api = {
   },
 
   deletePlaceImage: (placeId: string, imageId: string) =>
-    request<void>(`/api/v1/places/${placeId}/images/${imageId}`, {
-      method: 'DELETE',
-    }),
+    isLocalFirstMode()
+      ? localStore.deletePlaceImage(placeId, imageId)
+      : request<void>(`/api/v1/places/${placeId}/images/${imageId}`, {
+          method: 'DELETE',
+        }),
 
   // Links
   extractLink: (text: string) =>
-    request<LinkExtractResult>('/api/v1/links/extract', {
-      method: 'POST',
-      body: { text },
-    }),
+    isLocalFirstMode()
+      ? localStore.extractLink(text)
+      : request<LinkExtractResult>('/api/v1/links/extract', {
+          method: 'POST',
+          body: { text },
+        }),
 
   parseLink: async (text: string): Promise<LinkParseResult> => {
+    if (isLocalFirstMode()) return localStore.parseLink(text);
     try {
       const parsed = await request<LinkParseResult>('/api/v1/links/parse', {
         method: 'POST',
@@ -345,88 +416,121 @@ export const api = {
 
   // Feedback (anti-abuse email reporting, mirrors yoruuuchan/is-ai-down)
   submitFeedback: (payload: FeedbackPayload) =>
-    request<FeedbackResponse>('/api/v1/feedback', {
-      method: 'POST',
-      body: {
-        email: payload.email,
-        message: payload.message,
-        _trap: payload._trap ?? '',
-      },
-    }),
+    isLocalFirstMode()
+      ? localStore.submitFeedback(payload)
+      : request<FeedbackResponse>('/api/v1/feedback', {
+          method: 'POST',
+          body: {
+            email: payload.email,
+            message: payload.message,
+            _trap: payload._trap ?? '',
+          },
+        }),
 
   // Basket
-  getBasket: () => request<Basket>('/api/v1/basket'),
+  getBasket: () => (isLocalFirstMode() ? localStore.getBasket() : request<Basket>('/api/v1/basket')),
 
   addToBasket: (placeId: string) =>
-    request<Basket>(`/api/v1/basket/${placeId}`, {
-      method: 'PUT',
-    }),
+    isLocalFirstMode()
+      ? localStore.addToBasket(placeId)
+      : request<Basket>(`/api/v1/basket/${placeId}`, {
+          method: 'PUT',
+        }),
 
   removeFromBasket: (placeId: string) =>
-    request<Basket>(`/api/v1/basket/${placeId}`, {
-      method: 'DELETE',
-    }),
+    isLocalFirstMode()
+      ? localStore.removeFromBasket(placeId)
+      : request<Basket>(`/api/v1/basket/${placeId}`, {
+          method: 'DELETE',
+        }),
 
-  listCollections: (signal?: AbortSignal) => request<PlaceCollection[]>('/api/v1/collections', { signal }),
+  listCollections: (signal?: AbortSignal) =>
+    isLocalFirstMode() ? localStore.listCollections() : request<PlaceCollection[]>('/api/v1/collections', { signal }),
 
   saveCollection: (body: CollectionDraft, id?: string) =>
-    request<PlaceCollection>(id ? `/api/v1/collections/${id}` : '/api/v1/collections', {
-      method: id ? 'PUT' : 'POST', body,
-    }),
+    isLocalFirstMode()
+      ? localStore.saveCollection(body, id)
+      : request<PlaceCollection>(id ? `/api/v1/collections/${id}` : '/api/v1/collections', {
+          method: id ? 'PUT' : 'POST',
+          body,
+        }),
 
   deleteCollection: (id: string) =>
-    request<void>(`/api/v1/collections/${id}`, { method: 'DELETE' }),
+    isLocalFirstMode()
+      ? localStore.deleteCollection(id)
+      : request<void>(`/api/v1/collections/${id}`, { method: 'DELETE' }),
 
   listDeparturePoints: (signal?: AbortSignal) =>
-    request<DeparturePoint[]>('/api/v1/departure-points', { signal }),
+    isLocalFirstMode()
+      ? localStore.listDeparturePoints()
+      : request<DeparturePoint[]>('/api/v1/departure-points', { signal }),
 
   saveDeparturePoint: (body: DepartureDraft, id?: string) =>
-    request<DeparturePoint>(id ? `/api/v1/departure-points/${id}` : '/api/v1/departure-points', {
-      method: id ? 'PUT' : 'POST', body,
-    }),
+    isLocalFirstMode()
+      ? localStore.saveDeparturePoint(body, id)
+      : request<DeparturePoint>(id ? `/api/v1/departure-points/${id}` : '/api/v1/departure-points', {
+          method: id ? 'PUT' : 'POST',
+          body,
+        }),
 
   deleteDeparturePoint: (id: string) =>
-    request<void>(`/api/v1/departure-points/${id}`, { method: 'DELETE' }),
+    isLocalFirstMode()
+      ? localStore.deleteDeparturePoint(id)
+      : request<void>(`/api/v1/departure-points/${id}`, { method: 'DELETE' }),
 
-  exportGeoJson: () => request<Blob>('/api/v1/geojson'),
+  exportGeoJson: () => (isLocalFirstMode() ? localStore.exportGeoJson() : request<Blob>('/api/v1/geojson')),
 
   importGeoJson: (body: unknown) =>
-    request<GeoJsonImportResult>('/api/v1/geojson', { method: 'POST', body }),
+    isLocalFirstMode()
+      ? localStore.importGeoJson(body)
+      : request<GeoJsonImportResult>('/api/v1/geojson', { method: 'POST', body }),
 
   // Routes
-  listSavedRoutes: (signal?: AbortSignal) => request<SavedRoute[]>('/api/v1/routes', { signal }),
+  listSavedRoutes: (signal?: AbortSignal) =>
+    isLocalFirstMode() ? localStore.listSavedRoutes() : request<SavedRoute[]>('/api/v1/routes', { signal }),
 
   getSavedRoute: (id: string, signal?: AbortSignal) =>
-    request<RouteDetail>(`/api/v1/routes/${id}`, { signal }),
+    isLocalFirstMode() ? localStore.getSavedRoute(id) : request<RouteDetail>(`/api/v1/routes/${id}`, { signal }),
 
   saveRoute: (body: RouteWrite, id?: string) =>
-    request<RouteDetail>(id ? `/api/v1/routes/${id}` : '/api/v1/routes', {
-      method: id ? 'PUT' : 'POST',
-      body,
-    }),
+    isLocalFirstMode()
+      ? localStore.saveRoute(body, id)
+      : request<RouteDetail>(id ? `/api/v1/routes/${id}` : '/api/v1/routes', {
+          method: id ? 'PUT' : 'POST',
+          body,
+        }),
 
   deleteSavedRoute: (id: string) =>
-    request<void>(`/api/v1/routes/${id}`, { method: 'DELETE' }),
+    isLocalFirstMode()
+      ? localStore.deleteSavedRoute(id)
+      : request<void>(`/api/v1/routes/${id}`, { method: 'DELETE' }),
 
   setRouteProgress: (id: string, placeId: string, completed: boolean) =>
-    request<RouteDetail>(`/api/v1/routes/${id}/stops/${placeId}`, {
-      method: 'PATCH',
-      body: { completed },
-    }),
+    isLocalFirstMode()
+      ? localStore.setRouteProgress(id, placeId, completed)
+      : request<RouteDetail>(`/api/v1/routes/${id}/stops/${placeId}`, {
+          method: 'PATCH',
+          body: { completed },
+        }),
 
   planRoute: (body: RouteDraft, signal?: AbortSignal) =>
-    request<RoutePlan>('/api/v1/routes/plan', { method: 'POST', body, signal }),
+    isLocalFirstMode()
+      ? localStore.planRoute(body, signal)
+      : request<RoutePlan>('/api/v1/routes/plan', { method: 'POST', body, signal }),
 
   planRouteLeg: (body: RouteLegRequest, signal?: AbortSignal) =>
-    request<RouteLeg>('/api/v1/routes/plan/leg', { method: 'POST', body, signal }),
+    isLocalFirstMode()
+      ? localStore.planRouteLeg(body, signal)
+      : request<RouteLeg>('/api/v1/routes/plan/leg', { method: 'POST', body, signal }),
 
   // Map
-  getMapConfig: () => request<MapConfig>('/api/v1/map/config'),
+  getMapConfig: () => (isLocalFirstMode() ? localStore.getMapConfig() : request<MapConfig>('/api/v1/map/config')),
 
   searchPoi: (
     params: { q: string; region?: string; page?: number; pageSize?: number },
     signal?: AbortSignal,
   ) => {
+    if (isLocalFirstMode()) return localStore.searchPoi(params, signal);
     const qs = toQueryString([
       ['q', params.q],
       ['region', params.region],
@@ -437,6 +541,7 @@ export const api = {
   },
 
   reverseGeocode: (coordinate: CoordinateInput, signal?: AbortSignal) => {
+    if (isLocalFirstMode()) return localStore.reverseGeocode(coordinate, signal);
     const qs = toQueryString([
       ['lng', coordinate.lng],
       ['lat', coordinate.lat],
@@ -448,7 +553,11 @@ export const api = {
   // Backups
   exportBackupUrl: () => '/api/v1/backups/export',
 
+  exportBackupBlob: () =>
+    isLocalFirstMode() ? localStore.exportBackupBlob() : request<Blob>('/api/v1/backups/export'),
+
   validateBackup: (file: File) => {
+    if (isLocalFirstMode()) return localStore.validateBackup(file);
     const formData = new FormData();
     formData.append('file', file);
     return request<BackupSummary>('/api/v1/backups/validate', {
@@ -458,6 +567,7 @@ export const api = {
   },
 
   restoreBackup: (file: File, sha256: string) => {
+    if (isLocalFirstMode()) return localStore.restoreBackup(file, sha256);
     const formData = new FormData();
     formData.append('file', file);
     const qs = toQueryString([['sha256', sha256]]);

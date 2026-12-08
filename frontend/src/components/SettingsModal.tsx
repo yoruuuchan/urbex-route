@@ -10,13 +10,21 @@ import {
   LogOut,
   MessageSquareWarning,
   Moon,
+  RotateCcw,
   Sun,
   Upload,
   X,
 } from 'lucide-react';
-import { ApiClientError, api, getFriendlyErrorMessage } from '../api/client';
+import {
+  ApiClientError,
+  api,
+  getFriendlyErrorMessage,
+  getStorageRuntimeMode,
+  isLocalFirstMode,
+} from '../api/client';
 import type { BackupSummary, MapConfig } from '../api/types';
 import { formatTimestamp } from '../utils/format';
+import { shareOrDownloadBlob } from '../utils/sharing';
 import { LiquidSegmented } from './LiquidSegmented';
 import type { LibrarySection } from './LibraryPanel';
 
@@ -27,6 +35,7 @@ interface SettingsModalProps {
   onRestored: () => Promise<void>;
   onOpenLibrary: (section: LibrarySection) => void;
   onGeoJsonImported: () => Promise<void>;
+  onResetDemo?: () => Promise<void>;
   onOpenKeyGuide?: () => void;
   onOpenFeedback?: () => void;
   onLogout: () => Promise<void>;
@@ -40,15 +49,20 @@ export function SettingsModal({
   onRestored,
   onOpenLibrary,
   onGeoJsonImported,
+  onResetDemo,
   onOpenKeyGuide,
   onOpenFeedback,
   onLogout,
   onClose,
 }: SettingsModalProps) {
+  const runtimeMode = getStorageRuntimeMode();
+  const localFirst = isLocalFirstMode();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const geoJsonInputRef = useRef<HTMLInputElement | null>(null);
   const [importing, setImporting] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [exportingZip, setExportingZip] = useState(false);
+  const [resettingDemo, setResettingDemo] = useState(false);
   const [geoJsonFeedback, setGeoJsonFeedback] = useState<{ message: string; error: boolean } | null>(null);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [validating, setValidating] = useState(false);
@@ -104,12 +118,8 @@ export function SettingsModal({
     setGeoJsonFeedback(null);
     try {
       const blob = await api.exportGeoJson();
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = 'urbex-places.geojson';
-      link.click();
-      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      const msg = await shareOrDownloadBlob(blob, 'urbex-places.geojson', '导出 GeoJSON 地点数据');
+      setGeoJsonFeedback({ message: msg, error: false });
     } catch (err) {
       const message = err instanceof ApiClientError && err.status === 413
         ? '地点资料超过 GeoJSON 导出上限，可导出完整 ZIP'
@@ -117,6 +127,36 @@ export function SettingsModal({
       setGeoJsonFeedback({ message, error: true });
     } finally {
       setExporting(false);
+    }
+  };
+
+  const handleZipExport = async () => {
+    if (exportingZip) return;
+    setExportingZip(true);
+    setBackupError(null);
+    try {
+      const blob = await api.exportBackupBlob();
+      const msg = await shareOrDownloadBlob(blob, 'urbex-backup.zip', '导出完整数据备份 ZIP');
+      setRestoreSuccess(msg);
+    } catch (err) {
+      setBackupError(getFriendlyErrorMessage(err, '导出 ZIP 备份失败'));
+    } finally {
+      setExportingZip(false);
+    }
+  };
+
+  const handleResetDemo = async () => {
+    if (!onResetDemo || resettingDemo) return;
+    setResettingDemo(true);
+    try {
+      await onResetDemo();
+      setRestoreSuccess(
+        runtimeMode === 'web_demo' ? '已重置为初始演示数据' : '已导入示例地点数据',
+      );
+    } catch (err) {
+      setBackupError(getFriendlyErrorMessage(err, '操作失败'));
+    } finally {
+      setResettingDemo(false);
     }
   };
 
@@ -264,14 +304,15 @@ export function SettingsModal({
                     打包地点、图片、路线、合集、常用出发点和软删除记录为 ZIP
                   </div>
                 </div>
-                <a
-                  href={api.exportBackupUrl()}
-                  download="urbex-backup.zip"
+                <button
+                  type="button"
                   className="ya-btn ya-btn-secondary ya-btn-sm"
+                  onClick={() => void handleZipExport()}
+                  disabled={exportingZip || restoring}
                 >
                   <Download size={14} strokeWidth={1.85} />
-                  <span>导出 ZIP</span>
-                </a>
+                  <span>{exportingZip ? '打包中…' : '导出 ZIP'}</span>
+                </button>
               </div>
 
               <div className="backup-divider" />
@@ -372,25 +413,34 @@ export function SettingsModal({
             <div className="settings-block-title">地图服务状态</div>
             <div className="status-well ya-sunken">
               <div className="status-kv">
-                <span>运行模式</span>
-                <span className="ya-mono">{mapConfig?.mode || '未知'}</span>
-              </div>
-              <div className="status-kv">
-                <span>高德 JS 底图</span>
+                <span>数据存储模式</span>
                 <span className="status-flag">
-                  <span className={`ya-dot ${mapConfig?.sdk ? 'success' : 'warning'}`} />
-                  <span>{mapConfig?.sdk ? '已配置' : '未配置（使用示意底图）'}</span>
+                  <span className="ya-dot success" />
+                  <span>
+                    {runtimeMode === 'native_local'
+                      ? '本机离线存储（免密码）'
+                      : runtimeMode === 'web_demo'
+                        ? '公开 Demo（浏览器本地）'
+                        : '私有服务端'}
+                  </span>
                 </span>
               </div>
               <div className="status-kv">
-                <span>高德 POI / 逆地理</span>
+                <span>当前地图底图</span>
+                <span className="status-flag">
+                  <span className={`ya-dot ${mapConfig?.sdk ? 'success' : 'frost'}`} />
+                  <span>{mapConfig?.sdk ? '高德 2.0 实时底图' : '免费开源实景地图（Esri · 免 Key）'}</span>
+                </span>
+              </div>
+              <div className="status-kv">
+                <span>高德 POI / 精准算路</span>
                 <span className="status-flag">
                   <span
                     className={`ya-dot ${
                       mapConfig?.placeSearchAvailable ? 'success' : 'warning'
                     }`}
                   />
-                  <span>{mapConfig?.placeSearchAvailable ? '可用' : '未配置'}</span>
+                  <span>{mapConfig?.placeSearchAvailable ? '已启用' : '离线直线估算（填 Key 可升级）'}</span>
                 </span>
               </div>
               <div className="status-kv">
@@ -410,7 +460,7 @@ export function SettingsModal({
                     }}
                   >
                     <KeyRound size={14} strokeWidth={1.85} />
-                    <span>高德 Key 配置指引</span>
+                    <span>配置高德 Key / 切换地图源</span>
                   </button>
                 )}
                 {onOpenFeedback && (
@@ -432,14 +482,36 @@ export function SettingsModal({
         </div>
 
         <div className="settings-footer">
-          <button
-            type="button"
-            className="ya-btn ya-btn-ghost"
-            onClick={() => void onLogout()}
-          >
-            <LogOut size={15} strokeWidth={1.75} />
-            <span>退出登录</span>
-          </button>
+          {localFirst ? (
+            onResetDemo ? (
+              <button
+                type="button"
+                className="ya-btn ya-btn-ghost"
+                disabled={resettingDemo}
+                onClick={() => void handleResetDemo()}
+              >
+                <RotateCcw size={15} strokeWidth={1.75} />
+                <span>
+                  {resettingDemo
+                    ? '处理中…'
+                    : runtimeMode === 'web_demo'
+                      ? '重置演示数据'
+                      : '导入示例地点'}
+                </span>
+              </button>
+            ) : (
+              <span />
+            )
+          ) : (
+            <button
+              type="button"
+              className="ya-btn ya-btn-ghost"
+              onClick={() => void onLogout()}
+            >
+              <LogOut size={15} strokeWidth={1.75} />
+              <span>退出登录</span>
+            </button>
+          )}
           <button type="button" className="ya-btn ya-btn-primary" onClick={onClose}>
             完成
           </button>
