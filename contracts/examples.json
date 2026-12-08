@@ -910,6 +910,10 @@
     "reverseGeocodeAvailable": true,
     "duplicateRadiusMeters": 250
   },
+  "getSessionResponse": {
+    "authenticated": false,
+    "demoMode": false
+  },
   "searchAmapPoiResponse": {
     "items": [
       {

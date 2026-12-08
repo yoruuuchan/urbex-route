@@ -79,6 +79,8 @@ MAP_ERRORS = (
     (503, "This map provider feature has no credentials configured"),
     (504, "The map provider timed out"),
 )
+MAP_SESSION_REQUIRED = (401, "A site session is required unless public demo mode is enabled")
+MAP_SESSION_SECURITY = {"security": [{"SiteSession": []}, {}]}
 
 
 def query_coordinate(
@@ -103,6 +105,7 @@ def create_app(
     settings = settings if settings is not None else Settings()
     store = Store(settings.data_dir)
     auth = Auth(settings)
+    link_parse_limit = links.LinkParseRateLimit()
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -123,7 +126,8 @@ def create_app(
         version="0.3.0",
         lifespan=lifespan,
         servers=[{"url": "/"}],
-        description="Private place map and route planner. Login sets a same-origin HTTP-only cookie. "
+        description="Place map and route planner with optional public demo access. "
+        "Password login sets a same-origin HTTP-only cookie. "
         "Place coordinates are persisted in WGS84. Use amapCoordinate for rendering on Amap.",
     )
     app.state.store = store
@@ -140,18 +144,27 @@ def create_app(
         responses=responses((401, "A site session is required"), (500, "Unexpected server error")),
     )
 
+    def require_map_access(request: Request) -> None:
+        if not settings.public_demo:
+            require_session(request, request.cookies.get(COOKIE_NAME))
+
     @public.get("/health", tags=["System"], operation_id="health")
     def health() -> Health:
         return Health(status="ok")
 
     @public.get("/auth/session", tags=["Session"], operation_id="getSession")
     def session(request: Request) -> Session:
-        return Session(authenticated=auth.valid(request.cookies.get(COOKIE_NAME)))
+        """Report password session or public demo access."""
+        return Session(
+            authenticated=settings.public_demo or auth.valid(request.cookies.get(COOKIE_NAME)),
+            demo_mode=settings.public_demo,
+        )
 
     @public.post(
         "/auth/login",
         tags=["Session"],
         operation_id="login",
+        response_model_exclude={"demo_mode"},
         responses=responses(
             ORIGIN,
             (401, "The site password is incorrect"),
@@ -189,7 +202,7 @@ def create_app(
     def submit_feedback(
         body: FeedbackRequest, request: Request, background_tasks: BackgroundTasks
     ) -> FeedbackResult:
-        """Accept feedback and optionally notify the site owner."""
+        """Accept feedback from the site or an allowed app origin and optionally notify the owner."""
         if body.trap:
             return FeedbackResult(ok=True)
         ip = request.client.host if request.client else "local"
@@ -415,14 +428,17 @@ def create_app(
         """Extract the first valid HTTP(S) URL and an optional bracketed title from pasted text."""
         return places.extract_link(body.text)
 
-    @private.post(
+    @public.post(
         "/links/parse",
         tags=["Links"],
         operation_id="parseLink",
-        responses=responses(ORIGIN, TOO_LARGE, VALIDATION),
+        responses=responses(
+            ORIGIN, TOO_LARGE, VALIDATION, (429, "Too many requests. Retry-After is in seconds")
+        ),
     )
     async def parse_link(body: LinkExtractRequest, request: Request) -> LinkParseResult:
-        """Suggest form fields from share text and available public page metadata."""
+        """Suggest form fields from share text and public page metadata for the site and apps."""
+        link_parse_limit.check(request.client.host if request.client else "local")
         return await links.parse_link(
             body.text, page_lookup, request.app.state.integration_client, settings
         )
@@ -458,8 +474,24 @@ def create_app(
             connection.execute("DELETE FROM basket_items WHERE place_id = ?", (str(place_id),))
             return places.basket(connection)
 
-    @private.get("/map/config", tags=["Map"], operation_id="getMapConfig")
+    @public.get(
+        "/map-config",
+        tags=["Map"],
+        operation_id="getSiteMapConfig",
+        dependencies=[Depends(require_map_access)],
+        responses=responses(MAP_SESSION_REQUIRED),
+        openapi_extra=MAP_SESSION_SECURITY,
+    )
+    @public.get(
+        "/map/config",
+        tags=["Map"],
+        operation_id="getMapConfig",
+        dependencies=[Depends(require_map_access)],
+        responses=responses(MAP_SESSION_REQUIRED),
+        openapi_extra=MAP_SESSION_SECURITY,
+    )
     def get_map_config(request: Request) -> MapConfig:
+        """Load the site's map configuration with a session or in public demo mode."""
         return request.app.state.map_provider.configuration(settings.duplicate_radius_meters)
 
     @private.get(
@@ -548,7 +580,8 @@ def create_app(
         tags=["Map"],
         operation_id="proxyAmapSdkGet",
         response_class=Response,
-        dependencies=[Depends(require_session)],
+        dependencies=[Depends(require_map_access)],
+        openapi_extra=MAP_SESSION_SECURITY,
         responses={
             200: {
                 "description": "Response from the Amap JS service",
@@ -558,9 +591,7 @@ def create_app(
                     "application/octet-stream": {"schema": {"type": "string", "format": "binary"}},
                 },
             },
-            **responses(
-                (401, "A site session is required"), (404, "Unknown SDK service path"), *MAP_ERRORS
-            ),
+            **responses(MAP_SESSION_REQUIRED, (404, "Unknown SDK service path"), *MAP_ERRORS),
         },
     )
     def proxy_amap(service_path: str, request: Request) -> Response:

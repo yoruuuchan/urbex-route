@@ -317,18 +317,19 @@ class AmapProvider:
         if not key:
             raise ApiError(503, ErrorCode.MAP_NOT_CONFIGURED, "Amap JS API is not configured")
         upstream = AMAP_JS if path == "v4/map/styles" else AMAP_REST
+        security_code = self.settings.amap_js_security_code.get_secret_value()
         clean = [
             (name, value) for name, value in params if name.lower() not in {"key", "jscode", "sig"}
         ]
-        clean.extend(
-            [("key", key), ("jscode", self.settings.amap_js_security_code.get_secret_value())]
-        )
+        clean.extend([("key", key), ("jscode", security_code)])
         headers = {}
         if referer:
             url = urlsplit(referer)
             if url.scheme in {"http", "https"} and url.hostname and url.username is None:
                 headers["Referer"] = f"{url.scheme}://{url.netloc}/"
         response = self._get(f"{upstream}/{path}", params=clean, headers=headers)
+        if security_code and security_code.encode() in response.content:
+            raise ApiError(502, ErrorCode.MAP_UPSTREAM_ERROR, "Amap returned an unsafe response")
         callback = next((value for name, value in clean if name == "callback"), None)
         if callback and is_jsonp_callback(response.content, callback):
             response.headers["content-type"] = "application/javascript"

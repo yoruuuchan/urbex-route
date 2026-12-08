@@ -26,12 +26,14 @@ class Auth:
         self._password = settings.site_password.get_secret_value().encode()
         secret = settings.session_secret.get_secret_value().encode()
         self._version = hmac.new(secret, self._password, sha256).hexdigest()
-        self._signer = URLSafeTimedSerializer(secret, salt="urbex-site-session-v1")
+        self._signer = (
+            URLSafeTimedSerializer(secret, salt="urbex-site-session-v1") if secret else None
+        )
         self._failures: OrderedDict[str, tuple[float, int]] = OrderedDict()
         self._lock = Lock()
 
     def valid(self, token: str | None) -> bool:
-        if not token:
+        if not token or self._signer is None:
             return False
         try:
             version = self._signer.loads(token, max_age=SESSION_SECONDS)
@@ -40,6 +42,8 @@ class Auth:
         return isinstance(version, str) and hmac.compare_digest(version, self._version)
 
     def login(self, supplied: str, address: str, response: Response) -> None:
+        if self._signer is None:
+            raise ApiError(401, ErrorCode.INVALID_PASSWORD, "Password login is unavailable")
         with self._lock:
             timestamp = monotonic()
             started, attempts = self._failures.get(address, (timestamp, 0))

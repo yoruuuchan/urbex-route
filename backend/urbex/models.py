@@ -235,6 +235,7 @@ class Basket(Model):
 
 class Session(Model):
     authenticated: bool
+    demo_mode: bool = Field(default=False, description="Public demo access is enabled.")
 
 
 class Login(Model):
