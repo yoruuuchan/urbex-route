@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Urbex Route API",
-    "description": "Private place map and route planner. Login sets a same-origin HTTP-only cookie. Place coordinates are persisted in WGS84. Use amapCoordinate for rendering on Amap.",
+    "description": "Place map and route planner with optional public demo access. Password login sets a same-origin HTTP-only cookie. Place coordinates are persisted in WGS84. Use amapCoordinate for rendering on Amap.",
     "version": "0.3.0"
   },
   "servers": [
@@ -19,11 +19,6 @@
         "summary": "Proxy Amap",
         "description": "Same-origin security proxy for the Amap JS SDK. The upstream hosts are selected server-side.",
         "operationId": "proxyAmapSdkGet",
-        "security": [
-          {
-            "SiteSession": []
-          }
-        ],
         "parameters": [
           {
             "name": "service_path",
@@ -56,7 +51,7 @@
             }
           },
           "401": {
-            "description": "A site session is required",
+            "description": "A site session is required unless public demo mode is enabled",
             "content": {
               "application/json": {
                 "schema": {
@@ -125,7 +120,13 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "SiteSession": []
+          },
+          {}
+        ]
       }
     },
     "/api/v1/health": {
@@ -165,6 +166,7 @@
           "Session"
         ],
         "summary": "Session",
+        "description": "Report password session or public demo access.",
         "operationId": "getSession",
         "responses": {
           "200": {
@@ -331,7 +333,7 @@
           "Feedback"
         ],
         "summary": "Submit Feedback",
-        "description": "Accept feedback and optionally notify the site owner.",
+        "description": "Accept feedback from the site or an allowed app origin and optionally notify the owner.",
         "operationId": "submitFeedback",
         "requestBody": {
           "content": {
@@ -405,6 +407,184 @@
             }
           }
         }
+      }
+    },
+    "/api/v1/links/parse": {
+      "post": {
+        "tags": [
+          "Links"
+        ],
+        "summary": "Parse Link",
+        "description": "Suggest form fields from share text and public page metadata for the site and apps.",
+        "operationId": "parseLink",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkExtractRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkParseResult"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The browser origin is not allowed to write to this site",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The request exceeds its size limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request contains invalid fields",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Retry-After is in seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/map/config": {
+      "get": {
+        "tags": [
+          "Map"
+        ],
+        "summary": "Get Map Config",
+        "description": "Load the site's map configuration with a session or in public demo mode.",
+        "operationId": "getMapConfig",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MapConfig"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A site session is required unless public demo mode is enabled",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "SiteSession": []
+          },
+          {}
+        ]
+      }
+    },
+    "/api/v1/map-config": {
+      "get": {
+        "tags": [
+          "Map"
+        ],
+        "summary": "Get Map Config",
+        "description": "Load the site's map configuration with a session or in public demo mode.",
+        "operationId": "getSiteMapConfig",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MapConfig"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A site session is required unless public demo mode is enabled",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "SiteSession": []
+          },
+          {}
+        ]
       }
     },
     "/api/v1/places": {
@@ -1844,93 +2024,6 @@
         ]
       }
     },
-    "/api/v1/links/parse": {
-      "post": {
-        "tags": [
-          "Links"
-        ],
-        "summary": "Parse Link",
-        "description": "Suggest form fields from share text and available public page metadata.",
-        "operationId": "parseLink",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/LinkExtractRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/LinkParseResult"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "A site session is required",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Unexpected server error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "The browser origin is not allowed to write to this site",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "413": {
-            "description": "The request exceeds its size limit",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "The request contains invalid fields",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "SiteSession": []
-          }
-        ]
-      }
-    },
     "/api/v1/basket": {
       "get": {
         "tags": [
@@ -2160,52 +2253,6 @@
             }
           }
         }
-      }
-    },
-    "/api/v1/map/config": {
-      "get": {
-        "tags": [
-          "Map"
-        ],
-        "summary": "Get Map Config",
-        "operationId": "getMapConfig",
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MapConfig"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "A site session is required",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Unexpected server error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "SiteSession": []
-          }
-        ]
       }
     },
     "/api/v1/map/poi": {
@@ -4541,6 +4588,7 @@
           "INVALID_PASSWORD",
           "LOGIN_RATE_LIMITED",
           "FEEDBACK_RATE_LIMITED",
+          "LINK_PARSE_RATE_LIMITED",
           "ORIGIN_FORBIDDEN",
           "NOT_FOUND",
           "IMAGE_LIMIT_REACHED",
@@ -6778,6 +6826,12 @@
           "authenticated": {
             "type": "boolean",
             "title": "Authenticated"
+          },
+          "demoMode": {
+            "type": "boolean",
+            "title": "Demomode",
+            "description": "Public demo access is enabled.",
+            "default": false
           }
         },
         "additionalProperties": false,

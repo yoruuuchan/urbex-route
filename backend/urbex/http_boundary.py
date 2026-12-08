@@ -1,5 +1,6 @@
 from fastapi import Request
 from starlette.datastructures import Headers, MutableHeaders
+from starlette.middleware.cors import CORSMiddleware
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from .auth import COOKIE_NAME, Auth
@@ -9,6 +10,7 @@ from .maps import AMAP_PROXY_PATH
 
 API_PREFIX = "/api/v1"
 WRITE_METHODS = {"POST", "PATCH", "PUT", "DELETE"}
+APP_GATEWAYS = {f"{API_PREFIX}/feedback", f"{API_PREFIX}/links/parse"}
 
 
 class HttpBoundary:
@@ -16,17 +18,35 @@ class HttpBoundary:
         self.app = app
         self.settings = settings
         self.auth = auth
+        self.gateway_cors = CORSMiddleware(
+            self.handle_http,
+            allow_origins=settings.allowed_app_origins,
+            allow_methods=("POST",),
+            allow_headers=("Content-Type", "X-Requested-With"),
+            expose_headers=("Retry-After",),
+        )
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
             await self.app(scope, receive, send)
-            return
+        elif scope["path"] in APP_GATEWAYS and scope["method"] in {"POST", "OPTIONS"}:
+            await self.gateway_cors(scope, receive, send)
+        else:
+            await self.handle_http(scope, receive, send)
+
+    async def handle_http(self, scope: Scope, receive: Receive, send: Send) -> None:
         path = scope["path"]
         method = scope["method"]
         headers = Headers(scope=scope)
         if path.startswith(f"{API_PREFIX}/") and method in WRITE_METHODS:
+            origin = headers.get("origin")
             expected = self.settings.web_origin or f"{scope['scheme']}://{headers.get('host', '')}"
-            if (origin := headers.get("origin")) is not None and origin != expected:
+            from_app = (
+                method == "POST"
+                and path in APP_GATEWAYS
+                and origin in self.settings.allowed_app_origins
+            )
+            if origin is not None and origin != expected and not from_app:
                 response = error_response(
                     403, ErrorCode.ORIGIN_FORBIDDEN, "Use the site's own origin"
                 )

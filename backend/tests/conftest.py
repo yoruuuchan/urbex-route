@@ -1,7 +1,7 @@
 import pytest
 from fastapi.testclient import TestClient
 from urbex.app import create_app
-from urbex.config import Settings
+from urbex.config import DEFAULT_APP_ORIGINS, Settings
 
 PASSWORD = "test-password-only"
 API = "/api/v1"
@@ -13,10 +13,12 @@ def settings(tmp_path):
         _env_file=None,
         data_dir=tmp_path / "library",
         frontend_dist=tmp_path / "frontend-dist",
+        public_demo=False,
         site_password=PASSWORD,
         session_secret="test-secret-is-only-for-automated-tests",
         cookie_secure=False,
         web_origin="",
+        allowed_app_origins=DEFAULT_APP_ORIGINS,
         amap_js_key="",
         amap_js_security_code="",
         amap_web_service_key="",

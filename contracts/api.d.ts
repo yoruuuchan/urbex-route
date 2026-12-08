@@ -44,7 +44,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Session */
+        /**
+         * Session
+         * @description Report password session or public demo access.
+         */
         get: operations["getSession"];
         put?: never;
         post?: never;
@@ -99,9 +102,69 @@ export interface paths {
         put?: never;
         /**
          * Submit Feedback
-         * @description Accept feedback and optionally notify the site owner.
+         * @description Accept feedback from the site or an allowed app origin and optionally notify the owner.
          */
         post: operations["submitFeedback"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/links/parse": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Parse Link
+         * @description Suggest form fields from share text and public page metadata for the site and apps.
+         */
+        post: operations["parseLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/map/config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Map Config
+         * @description Load the site's map configuration with a session or in public demo mode.
+         */
+        get: operations["getMapConfig"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/map-config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Map Config
+         * @description Load the site's map configuration with a session or in public demo mode.
+         */
+        get: operations["getSiteMapConfig"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -302,26 +365,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/links/parse": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Parse Link
-         * @description Suggest form fields from share text and available public page metadata.
-         */
-        post: operations["parseLink"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/basket": {
         parameters: {
             query?: never;
@@ -355,23 +398,6 @@ export interface paths {
         post?: never;
         /** Remove From Basket */
         delete: operations["removeFromBasket"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/map/config": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get Map Config */
-        get: operations["getMapConfig"];
-        put?: never;
-        post?: never;
-        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -782,7 +808,7 @@ export interface components {
          * ErrorCode
          * @enum {string}
          */
-        ErrorCode: "VALIDATION_ERROR" | "UNAUTHENTICATED" | "INVALID_PASSWORD" | "LOGIN_RATE_LIMITED" | "FEEDBACK_RATE_LIMITED" | "ORIGIN_FORBIDDEN" | "NOT_FOUND" | "IMAGE_LIMIT_REACHED" | "INVALID_IMAGE" | "PAYLOAD_TOO_LARGE" | "INVALID_BACKUP" | "BACKUP_VERSION_UNSUPPORTED" | "BACKUP_MISMATCH" | "MAP_NOT_CONFIGURED" | "MAP_UPSTREAM_ERROR" | "MAP_QUOTA_EXCEEDED" | "MAP_UPSTREAM_TIMEOUT" | "ROUTE_NO_RESULT" | "ROUTE_POINT_UNAVAILABLE" | "METHOD_NOT_ALLOWED" | "REQUEST_ERROR" | "INTERNAL_ERROR";
+        ErrorCode: "VALIDATION_ERROR" | "UNAUTHENTICATED" | "INVALID_PASSWORD" | "LOGIN_RATE_LIMITED" | "FEEDBACK_RATE_LIMITED" | "LINK_PARSE_RATE_LIMITED" | "ORIGIN_FORBIDDEN" | "NOT_FOUND" | "IMAGE_LIMIT_REACHED" | "INVALID_IMAGE" | "PAYLOAD_TOO_LARGE" | "INVALID_BACKUP" | "BACKUP_VERSION_UNSUPPORTED" | "BACKUP_MISMATCH" | "MAP_NOT_CONFIGURED" | "MAP_UPSTREAM_ERROR" | "MAP_QUOTA_EXCEEDED" | "MAP_UPSTREAM_TIMEOUT" | "ROUTE_NO_RESULT" | "ROUTE_POINT_UNAVAILABLE" | "METHOD_NOT_ALLOWED" | "REQUEST_ERROR" | "INTERNAL_ERROR";
         /** ErrorDetail */
         ErrorDetail: {
             code: components["schemas"]["ErrorCode"];
@@ -1453,6 +1479,12 @@ export interface components {
         Session: {
             /** Authenticated */
             authenticated: boolean;
+            /**
+             * Demomode
+             * @description Public demo access is enabled.
+             * @default false
+             */
+            demoMode?: boolean;
         };
         /** ValidationError */
         ValidationError: {
@@ -1510,7 +1542,7 @@ export interface operations {
                     "application/octet-stream": Blob;
                 };
             };
-            /** @description A site session is required */
+            /** @description A site session is required unless public demo mode is enabled */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -1807,6 +1839,151 @@ export interface operations {
             };
             /** @description Too many submissions. Retry-After is in seconds */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unexpected server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    parseLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkExtractRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkParseResult"];
+                };
+            };
+            /** @description The browser origin is not allowed to write to this site */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The request exceeds its size limit */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The request contains invalid fields */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests. Retry-After is in seconds */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unexpected server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getMapConfig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MapConfig"];
+                };
+            };
+            /** @description A site session is required unless public demo mode is enabled */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unexpected server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getSiteMapConfig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MapConfig"];
+                };
+            };
+            /** @description A site session is required unless public demo mode is enabled */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2695,75 +2872,6 @@ export interface operations {
             };
         };
     };
-    parseLink: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["LinkExtractRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["LinkParseResult"];
-                };
-            };
-            /** @description A site session is required */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description The browser origin is not allowed to write to this site */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description The request exceeds its size limit */
-            413: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description The request contains invalid fields */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Unexpected server error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
     getBasket: {
         parameters: {
             query?: never;
@@ -2927,44 +3035,6 @@ export interface operations {
             };
             /** @description The request contains invalid fields */
             422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Unexpected server error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    getMapConfig: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["MapConfig"];
-                };
-            };
-            /** @description A site session is required */
-            401: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -25,18 +25,27 @@ def test_private_routes_and_browser_session(settings):
             "/places",
             "/backups/export",
             "/map/config",
+            "/map-config",
             "/images/00000000-0000-4000-8000-000000000001",
         ):
             assert client.get(f"{API}{path}").status_code == 401
         assert client.get("/_AMapService/v4/map/styles").status_code == 401
         assert client.post(f"{API}/backups/restore").status_code == 401
-        assert client.get(f"{API}/auth/session").json() == {"authenticated": False}
+        assert client.get(f"{API}/auth/session").json() == {
+            "authenticated": False,
+            "demoMode": False,
+        }
         result = login(client)
+        assert result.json() == {"authenticated": True}
         assert all(
             part in result.headers["Set-Cookie"].lower()
             for part in ("httponly", "secure", "samesite=strict")
         )
-        assert client.get(f"{API}/auth/session").json() == {"authenticated": True}
+        assert client.get(f"{API}/auth/session").json() == {
+            "authenticated": True,
+            "demoMode": False,
+        }
+        assert client.get(f"{API}/map-config").json() == client.get(f"{API}/map/config").json()
         rejected = client.post(
             f"{API}/places", headers={"Origin": "https://different.example"}, json={}
         )
@@ -49,7 +58,10 @@ def test_private_routes_and_browser_session(settings):
     rotated = settings.model_copy(update={"site_password": SecretStr("rotated-password")})
     with TestClient(create_app(rotated), base_url="https://testserver") as client:
         client.cookies.set(COOKIE_NAME, token)
-        assert client.get(f"{API}/auth/session").json() == {"authenticated": False}
+        assert client.get(f"{API}/auth/session").json() == {
+            "authenticated": False,
+            "demoMode": False,
+        }
 
 
 def test_login_is_rate_limited(settings):
@@ -235,6 +247,12 @@ def test_openapi_and_mock_examples_match_the_running_contract():
         assert set(models["PlaceCreate"]["required"]) == {"name", "coordinate"}
         assert not models["PlacePatch"].get("required")
         assert {"status", "accessStatus"} <= set(models["PlaceSummary"]["required"])
+        assert models["Session"]["required"] == ["authenticated"]
+        assert models["Session"]["properties"]["demoMode"]["default"] is False
+        parse = schema["paths"][f"{API}/links/parse"]["post"]
+        assert "security" not in parse and "401" not in parse["responses"]
+        assert "429" in parse["responses"]
+        assert {} in schema["paths"][f"{API}/map-config"]["get"]["security"]
         assert schema == json.loads((CONTRACTS / "openapi.json").read_text(encoding="utf-8"))
         assert examples(client) == json.loads(
             (CONTRACTS / "examples.json").read_text(encoding="utf-8")

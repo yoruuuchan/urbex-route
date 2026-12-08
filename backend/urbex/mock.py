@@ -14,7 +14,7 @@ from PIL import Image
 
 from . import images, library
 from .app import create_app
-from .config import Settings
+from .config import DEFAULT_APP_ORIGINS, Settings
 from .coordinates import distance_meters, to_wgs84
 from .link_metadata import PageMetadata
 from .maps import amap_layer, parse_poi
@@ -121,7 +121,7 @@ def seed(store: Store, fixture: dict) -> None:
 
 
 @contextmanager
-def mock_app():
+def mock_app(*, public_demo: bool = False):
     fixture = json.loads((CONTRACTS / "fixtures.json").read_text(encoding="utf-8"))
 
     async def page_lookup(url: str) -> PageMetadata:
@@ -131,10 +131,12 @@ def mock_app():
         settings = Settings(
             _env_file=None,
             data_dir=Path(directory),
+            public_demo=public_demo,
             site_password=MOCK_PASSWORD,
             session_secret=token_urlsafe(32),
             cookie_secure=False,
             web_origin="",
+            allowed_app_origins=DEFAULT_APP_ORIGINS,
             amap_js_key="",
             amap_js_security_code="",
             amap_web_service_key="",
@@ -156,8 +158,9 @@ def mock_app():
 def main() -> None:
     parser = argparse.ArgumentParser(description="Start a local Urbex API using fictional data")
     parser.add_argument("--port", type=int, default=8001)
+    parser.add_argument("--public-demo", action="store_true", help="Enable public demo access")
     arguments = parser.parse_args()
-    with mock_app() as app:
+    with mock_app(public_demo=arguments.public_demo) as app:
         uvicorn.run(app, host="127.0.0.1", port=arguments.port, access_log=False)
 
 
