@@ -925,7 +925,7 @@ export function PlaceFormSheet({
                       <button
                         key={`sug-cat-${item}`}
                         type="button"
-                        className="tag-suggest-chip"
+                        className="tag-suggest-pill"
                         disabled={additionalCategories.length >= 16}
                         onClick={() =>
                           setAdditionalCategories((current) =>
