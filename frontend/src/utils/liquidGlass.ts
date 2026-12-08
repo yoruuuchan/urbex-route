@@ -1,3 +1,5 @@
+import { GLASS_TIERS, type GlassTier } from './glassOptics';
+
 const INTERACTIVE_SELECTOR = [
   '.ctrl-pill',
   '.mobile-basket-pill',
@@ -12,21 +14,29 @@ const INTERACTIVE_SELECTOR = [
   '.ya-segmented',
 ].join(',');
 
-/** Elements that receive live crystal-clear Snell bevel refraction lenses */
+/** Elements that receive live Chromium SDF bevel refraction lenses aligned to GLASS tiers. */
 const REFRACT_SELECTOR = [
+  '[data-glass-tier]',
   '.ctrl-pill',
   '.mobile-basket-pill',
   '.map-ctrl-btn',
   '.map-zoom-group',
   '.search-shell',
+  '.search-dropdown',
+  '.filter-panel.ya-glass-strong',
+  '.toast-item',
+  '.map-layer-popover',
+  '.inline-menu',
   '.map-mode-pill',
   '.map-pick-banner',
   '.ya-seg-thumb',
   '.ya-btn-secondary',
   '.trip-check-btn',
+  '.mobile-hero-close',
 ].join(',');
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
+const MAX_CACHED_FILTERS = 96;
 
 function isChromiumEngine(): boolean {
   if (typeof navigator === 'undefined') return false;
@@ -47,6 +57,7 @@ function sdRoundedBox(px: number, py: number, bx: number, by: number, r: number)
 
 interface LensFilterSpec {
   id: string;
+  node: SVGFilterElement;
 }
 
 const filterCache = new Map<string, LensFilterSpec>();
@@ -69,26 +80,76 @@ function ensureDefs(): SVGDefsElement {
   return defs;
 }
 
+function isGlassTier(value: string | undefined): value is GlassTier {
+  return value === 'dew' || value === 'prism' || value === 'veil';
+}
+
+function isSatelliteLayerActive(): boolean {
+  return Boolean(document.querySelector('.map-stage[data-map-layer="satellite"]'));
+}
+
+function resolveGlassTier(el: HTMLElement): GlassTier {
+  if (
+    isSatelliteLayerActive() &&
+    el.closest('.top-controls, .map-controls, .map-bottom-meta, .map-pick-banner')
+  ) {
+    return 'veil';
+  }
+  const declared = el.dataset.glassTier;
+  if (isGlassTier(declared)) return declared;
+
+  if (
+    el.classList.contains('search-shell') ||
+    el.classList.contains('basket-pill') ||
+    el.classList.contains('mobile-basket-pill') ||
+    el.classList.contains('ya-seg-thumb') ||
+    el.classList.contains('map-mode-pill')
+  ) {
+    return 'prism';
+  }
+  if (
+    el.classList.contains('search-dropdown') ||
+    el.classList.contains('filter-panel') ||
+    el.classList.contains('toast-item') ||
+    el.classList.contains('map-layer-popover') ||
+    el.classList.contains('inline-menu')
+  ) {
+    return 'veil';
+  }
+  return 'dew';
+}
+
 /**
  * Generates an exact convex-bevel Snell's law displacement map + Fresnel rim specular overlay
- * for a rounded-rect glass lens of size (w, h) with corner radius r.
+ * for a rounded-rect GLASS lens of size (w, h) and corner radius r, driven by GLASS_TIERS[tier].
+ *
+ * Zero-blur guarantee: no feGaussianBlur is ever inserted for `dew` or `prism`.
  * Center pixels stay neutral (R=128, G=128) => 100% crystal-clear transparent center.
- * Perimeter bevel bends incoming backdrop rays inward with subtle chromatic dispersion.
  */
 function getOrCreateRefractFilter(
   rawW: number,
   rawH: number,
   rawR: number,
-  bevelPx: number,
-  scalePx: number,
+  tier: GlassTier,
+  isCompact: boolean,
 ): string {
-  const w = Math.max(24, Math.round(rawW / 2) * 2);
-  const h = Math.max(20, Math.round(rawH / 2) * 2);
+  const spec = GLASS_TIERS[tier];
+  const quant = rawW > 220 || rawH > 220 ? 4 : 2;
+  const w = Math.max(24, Math.round(rawW / quant) * quant);
+  const h = Math.max(20, Math.round(rawH / quant) * quant);
   const r = Math.min(Math.round(rawR), Math.floor(Math.min(w, h) / 2));
-  const bevel = Math.max(6, Math.min(bevelPx, Math.floor(Math.min(w, h) * 0.38)));
-  const key = `${w}x${h}r${r}b${bevel}s${scalePx}`;
+
+  const targetBevel = Math.round(
+    isCompact ? 6 + spec.bevelDepth * 6 : 8 + spec.bevelDepth * 9,
+  );
+  const bevel = Math.max(5, Math.min(targetBevel, Math.floor(Math.min(w, h) * 0.36)));
+  const scalePx = Math.round((isCompact ? 15 : 21) * spec.refraction);
+  const key = `${tier}-${w}x${h}r${r}b${bevel}s${scalePx}`;
+
   const cached = filterCache.get(key);
-  if (cached) return cached.id;
+  if (cached && defsRoot?.contains(cached.node)) {
+    return cached.id;
+  }
 
   const dispCanvas = document.createElement('canvas');
   dispCanvas.width = w;
@@ -110,12 +171,32 @@ function getOrCreateRefractFilter(
   const halfW = w / 2;
   const halfH = h / 2;
   const eps = 1.0;
+  const innerSafeX = Math.max(0, halfW - r - bevel - 1);
+  const innerSafeY = Math.max(0, halfH - r - bevel - 1);
+  const specScale = spec.specular / 1.15;
+  const rimWidth = tier === 'prism' ? 4.8 : tier === 'dew' ? 4.2 : 3.4;
 
   for (let y = 0; y < h; y += 1) {
     const py = y + 0.5 - halfH;
+    const absPy = Math.abs(py);
+    const inSafeY = absPy < innerSafeY;
+
     for (let x = 0; x < w; x += 1) {
       const px = x + 0.5 - halfW;
       const idx = (y * w + x) * 4;
+
+      if (inSafeY && Math.abs(px) < innerSafeX) {
+        dData[idx] = 128;
+        dData[idx + 1] = 128;
+        dData[idx + 2] = 128;
+        dData[idx + 3] = 255;
+        sData[idx] = 255;
+        sData[idx + 1] = 255;
+        sData[idx + 2] = 255;
+        sData[idx + 3] = 0;
+        continue;
+      }
+
       const sd = sdRoundedBox(px, py, halfW, halfH, r);
       const inward = -sd;
 
@@ -124,9 +205,7 @@ function getOrCreateRefractFilter(
       let specAlpha = 0;
 
       if (inward >= 0 && inward < bevel) {
-        // Normalized 0 at outer glass border -> 1 at inner flat plateau
         const t = inward / bevel;
-        // Compute outward unit normal from SDF gradient
         const gx =
           sdRoundedBox(px + eps, py, halfW, halfH, r) -
           sdRoundedBox(px - eps, py, halfW, halfH, r);
@@ -137,21 +216,20 @@ function getOrCreateRefractFilter(
         const nx = gx / gLen;
         const ny = gy / gLen;
 
-        // Smooth convex glass droplet bevel slope (peaks near edge, smoothly decays to 0 at plateau)
+        // Smooth convex bevel slope: peaks near outer edge, reaches 0 cleanly at center plateau
         const u = 1 - t;
         const smooth = u * u * (3 - 2 * u);
-        // Push rays inward along normal (liquid lens magnification & edge wrap)
-        const mag = Math.pow(smooth, 1.35);
+        const mag = Math.pow(smooth, 1.3);
         rChan = Math.max(0, Math.min(255, Math.round(128 - nx * mag * 127)));
         gChan = Math.max(0, Math.min(255, Math.round(128 - ny * mag * 127)));
 
-        // Razor-thin Fresnel rim glint on top-left & opposite bottom-right bounce
-        if (inward < 4.5) {
-          const rimFade = 1 - inward / 4.5;
+        // Crisp Fresnel rim glint along top-left key light and opposite bottom-right bounce
+        if (inward < rimWidth) {
+          const rimFade = 1 - inward / rimWidth;
           const topLeftLight = Math.max(0, -nx * 0.65 - ny * 0.76);
-          const bottomRightBounce = Math.max(0, nx * 0.55 + ny * 0.83) * 0.42;
-          const glint = Math.pow(topLeftLight, 1.8) + Math.pow(bottomRightBounce, 2.2);
-          specAlpha = Math.min(0.62, rimFade * rimFade * (0.12 + glint * 0.65));
+          const bottomRightBounce = Math.max(0, nx * 0.55 + ny * 0.83) * 0.44;
+          const glint = Math.pow(topLeftLight, 1.75) + Math.pow(bottomRightBounce, 2.15);
+          specAlpha = Math.min(0.72, rimFade * rimFade * (0.12 + glint * 0.64) * specScale);
         }
       }
 
@@ -175,6 +253,15 @@ function getOrCreateRefractFilter(
   const id = `ya-lg-${key}`;
   const defs = ensureDefs();
 
+  if (filterCache.size >= MAX_CACHED_FILTERS) {
+    const oldestKey = filterCache.keys().next().value;
+    if (oldestKey) {
+      const oldest = filterCache.get(oldestKey);
+      oldest?.node.remove();
+      filterCache.delete(oldestKey);
+    }
+  }
+
   const filter = document.createElementNS(SVG_NS, 'filter');
   filter.setAttribute('id', id);
   filter.setAttribute('x', '0%');
@@ -189,7 +276,6 @@ function getOrCreateRefractFilter(
     filter.appendChild(el);
   };
 
-  // Displacement map image
   mk('feImage', {
     href: dispUrl,
     x: '0',
@@ -200,11 +286,16 @@ function getOrCreateRefractFilter(
     result: 'dispMap',
   });
 
-  // RGB chromatic refraction along the curved bevel (zero shift in flat transparent center)
+  // RGB chromatic dispersion spread scaled directly by GLASS_TIERS[tier].dispersion
+  const dispDelta = 0.14 * spec.dispersion;
+  const rScale = (scalePx * (1 + dispDelta)).toFixed(1);
+  const gScale = scalePx.toFixed(1);
+  const bScale = (scalePx * (1 - dispDelta)).toFixed(1);
+
   mk('feDisplacementMap', {
     in: 'SourceGraphic',
     in2: 'dispMap',
-    scale: String((scalePx * 1.12).toFixed(1)),
+    scale: rScale,
     xChannelSelector: 'R',
     yChannelSelector: 'G',
     result: 'dispR',
@@ -212,7 +303,7 @@ function getOrCreateRefractFilter(
   mk('feDisplacementMap', {
     in: 'SourceGraphic',
     in2: 'dispMap',
-    scale: String(scalePx.toFixed(1)),
+    scale: gScale,
     xChannelSelector: 'R',
     yChannelSelector: 'G',
     result: 'dispG',
@@ -220,7 +311,7 @@ function getOrCreateRefractFilter(
   mk('feDisplacementMap', {
     in: 'SourceGraphic',
     in2: 'dispMap',
-    scale: String((scalePx * 0.88).toFixed(1)),
+    scale: bScale,
     xChannelSelector: 'R',
     yChannelSelector: 'G',
     result: 'dispB',
@@ -248,10 +339,7 @@ function getOrCreateRefractFilter(
   mk('feBlend', { in: 'rChan', in2: 'gChan', mode: 'screen', result: 'rg' });
   mk('feBlend', { in: 'rg', in2: 'bChan', mode: 'screen', result: 'chromatic' });
 
-  // Sub-pixel optical clarity polish (NOT foggy frost!)
-  mk('feGaussianBlur', { in: 'chromatic', stdDeviation: '0.45', result: 'clearLens' });
-
-  // Crisp Fresnel bevel rim highlight
+  // Zero blur for dew & prism: feed crisp chromatic result straight into Fresnel specular rim
   mk('feImage', {
     href: specUrl,
     x: '0',
@@ -261,41 +349,63 @@ function getOrCreateRefractFilter(
     preserveAspectRatio: 'none',
     result: 'fresnelRim',
   });
-  mk('feBlend', { in: 'clearLens', in2: 'fresnelRim', mode: 'screen' });
+  mk('feBlend', { in: 'chromatic', in2: 'fresnelRim', mode: 'screen' });
 
   defs.appendChild(filter);
-  filterCache.set(key, { id });
+  filterCache.set(key, { id, node: filter });
   return id;
 }
 
+function buildBackdropValue(tier: GlassTier, filterId: string): string {
+  const spec = GLASS_TIERS[tier];
+  if (tier === 'prism') {
+    return `url(#${filterId}) saturate(124%) contrast(1.09)`;
+  }
+  if (tier === 'veil') {
+    return `blur(${spec.blurPx}px) url(#${filterId}) saturate(112%)`;
+  }
+  return `url(#${filterId}) saturate(118%) contrast(1.06)`;
+}
+
 function applyRefractionToElement(el: HTMLElement): void {
+  if (el.classList.contains('trip-check-btn') && el.classList.contains('checked')) {
+    if (el.dataset.lgFilter) {
+      delete el.dataset.lgFilter;
+      el.style.removeProperty('backdrop-filter');
+      el.style.removeProperty('-webkit-backdrop-filter');
+    }
+    return;
+  }
   const rect = el.getBoundingClientRect();
   if (rect.width < 22 || rect.height < 18) return;
   const style = window.getComputedStyle(el);
   const parsedR = parseFloat(style.borderTopLeftRadius) || 12;
   const radius = Math.min(parsedR, Math.min(rect.width, rect.height) / 2);
 
-  // Segmented lens thumbs & smaller controls get tighter bevel; floating map pills get fuller lens bevel
-  const isThumb = el.classList.contains('ya-seg-thumb');
-  const isCompact = el.classList.contains('map-mode-pill') || el.classList.contains('trip-check-btn');
-  const bevelPx = isThumb ? 10 : isCompact ? 8 : 13;
-  const scalePx = isThumb ? 14 : isCompact ? 11 : 19;
+  const tier = resolveGlassTier(el);
+  const isCompact =
+    el.classList.contains('ya-seg-thumb') ||
+    el.classList.contains('map-mode-pill') ||
+    el.classList.contains('trip-check-btn') ||
+    el.classList.contains('mobile-hero-close');
 
-  const filterId = getOrCreateRefractFilter(rect.width, rect.height, radius, bevelPx, scalePx);
+  const filterId = getOrCreateRefractFilter(rect.width, rect.height, radius, tier, isCompact);
   if (!filterId) return;
 
-  const nextVal = `url(#${filterId}) saturate(165%) contrast(1.03)`;
-  if (el.dataset.lgFilter !== filterId) {
-    el.dataset.lgFilter = filterId;
+  const signature = `${tier}:${filterId}`;
+  if (el.dataset.lgFilter !== signature) {
+    const nextVal = buildBackdropValue(tier, filterId);
+    el.dataset.lgFilter = signature;
     el.style.backdropFilter = nextVal;
     el.style.setProperty('-webkit-backdrop-filter', nextVal);
   }
 }
 
 /**
- * Initializes the crystal-clear Liquid Glass optical engine:
- * 1. On Chromium: attaches live Snell-bevel + chromatic SVG backdrop refraction lenses to
- *    floating map buttons, sliding segmented lenses, and glass controls (zero fog center!).
+ * Initializes the GLASS Design System live optical engine:
+ * 1. On Chromium: attaches live zero-blur Snell-bevel + RGB dispersion SVG refraction lenses
+ *    keyed by `data-glass-tier="prism" | "dew" | "veil"` (with automatic `veil` guardrail over
+ *    satellite map imagery).
  * 2. On all browsers: tracks pointer catchlight angle (--lg-x/--lg-y/--lg-angle) and tactile
  *    press glint flash (.lg-flash).
  */
@@ -335,7 +445,12 @@ export function initLiquidGlassPointer(): void {
     };
 
     const mutObs = new MutationObserver(scheduleScan);
-    mutObs.observe(document.documentElement, { childList: true, subtree: true });
+    mutObs.observe(document.documentElement, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['data-map-layer', 'data-glass-tier'],
+    });
     scheduleScan();
   }
 

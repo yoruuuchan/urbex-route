@@ -12,6 +12,9 @@ import {
   X,
 } from 'lucide-react';
 import { PLACE_STATUS_LABELS, type PlaceSummary } from '../api/types';
+import { GLASS_SPRING } from '../utils/glassOptics';
+import { Magnetic } from './glass/Magnetic';
+import { TextMorph } from './glass/TextMorph';
 import { getMarkerVisual } from './MapCanvas/markerStyle';
 
 interface FloatingControlsProps {
@@ -31,13 +34,6 @@ interface FloatingControlsProps {
   onSelectPlace: (placeId: string) => void;
   rightInsetPx: number;
 }
-
-const PILL_SPRING = {
-  type: 'spring' as const,
-  stiffness: 460,
-  damping: 32,
-  mass: 0.8,
-};
 
 export function FloatingControls({
   isMobile,
@@ -89,7 +85,7 @@ export function FloatingControls({
     >
       <div className="top-row">
         {/* Crystal-clear refracting search box — searches ONLY user's own places */}
-        <div className="search-shell ya-glass-strong" ref={wrapRef}>
+        <div className="search-shell ya-glass-strong" data-glass-tier="prism" ref={wrapRef}>
           <div className={`search-inset ${searchFocused ? 'focused' : ''}`}>
             <Search size={16} strokeWidth={1.75} className="search-ico" />
             <input
@@ -115,7 +111,7 @@ export function FloatingControls({
           </div>
 
           {showDropdown && (
-            <div className="search-dropdown ya-glass-strong">
+            <div className="search-dropdown ya-glass-strong" data-glass-tier="veil">
               <div className="search-drop-head">
                 <span>
                   {searchText.trim()
@@ -159,114 +155,125 @@ export function FloatingControls({
           )}
         </div>
 
-        {/* Filter button with morphing width & rolling filter counter */}
-        <motion.button
-          layout
-          transition={{ layout: PILL_SPRING }}
-          type="button"
-          className={`ctrl-pill ya-glass-strong ${filterOpen || activeFilterCount > 0 ? 'active' : ''} ${isMobile ? 'icon-only' : ''}`}
-          onClick={onToggleFilter}
-          aria-label="筛选地点"
-          aria-expanded={filterOpen}
-        >
-          <SlidersHorizontal size={16} strokeWidth={1.75} />
-          {!isMobile && (
-            <span className="pill-inline-metric">
-              筛选
-              {activeFilterCount > 0 && (
-                <>
-                  <span>·</span>
-                  <NumberFlow value={activeFilterCount} className="ya-mono" />
-                </>
-              )}
-            </span>
-          )}
-          {isMobile && activeFilterCount > 0 && (
-            <span className="ctrl-count-dot">
-              <NumberFlow value={activeFilterCount} />
-            </span>
-          )}
-        </motion.button>
+        {/* Filter button with magnetic pull, press squash & rolling filter counter */}
+        <Magnetic layout>
+          <motion.button
+            layout
+            transition={{ layout: GLASS_SPRING }}
+            type="button"
+            data-glass-tier="dew"
+            className={`ctrl-pill ya-glass-strong ${filterOpen || activeFilterCount > 0 ? 'active' : ''} ${isMobile ? 'icon-only' : ''}`}
+            onClick={onToggleFilter}
+            aria-label="筛选地点"
+            aria-expanded={filterOpen}
+          >
+            <SlidersHorizontal size={16} strokeWidth={1.75} />
+            {!isMobile && (
+              <span className="pill-inline-metric">
+                筛选
+                {activeFilterCount > 0 && (
+                  <>
+                    <span>·</span>
+                    <NumberFlow value={activeFilterCount} className="ya-mono" />
+                  </>
+                )}
+              </span>
+            )}
+            {isMobile && activeFilterCount > 0 && (
+              <span className="ctrl-count-dot">
+                <NumberFlow value={activeFilterCount} />
+              </span>
+            )}
+          </motion.button>
+        </Magnetic>
 
         {/* Add place button */}
-        <motion.button
-          layout
-          transition={{ layout: PILL_SPRING }}
-          type="button"
-          className={`ctrl-pill ya-glass-strong ${isMobile ? 'icon-only' : ''}`}
-          onClick={onOpenAdd}
-          aria-label="新增地点"
-        >
-          <Plus size={17} strokeWidth={2} />
-          {!isMobile && <span>新增地点</span>}
-        </motion.button>
+        <Magnetic layout>
+          <motion.button
+            layout
+            transition={{ layout: GLASS_SPRING }}
+            type="button"
+            data-glass-tier="dew"
+            className={`ctrl-pill ya-glass-strong ${isMobile ? 'icon-only' : ''}`}
+            onClick={onOpenAdd}
+            aria-label="新增地点"
+          >
+            <Plus size={17} strokeWidth={2} />
+            {!isMobile && <span>新增地点</span>}
+          </motion.button>
+        </Magnetic>
 
         {/* Desktop Dynamic-Island-style morphing route basket pill */}
         {!isMobile && (
-          <motion.button
-            layout
-            transition={{ layout: PILL_SPRING, scale: PILL_SPRING }}
-            animate={basketPulse ? { scale: [1, 1.07, 1] } : { scale: 1 }}
-            type="button"
-            className={`ctrl-pill ya-glass-strong basket-pill ${basketOpen ? 'active' : ''} ${basketPulse ? 'lg-pulse' : ''}`}
-            onClick={onToggleBasket}
-            aria-expanded={basketOpen}
-          >
-            <MapIcon size={16} strokeWidth={1.75} />
-            <span className="basket-pill-label">路线清单</span>
-            <span className="basket-pill-count pill-inline-metric">
-              {basketCount > 0 ? (
-                <>
-                  <span>已选</span>
-                  <NumberFlow value={basketCount} className="ya-mono basket-flow-num" />
-                  <span>个地点</span>
-                </>
-              ) : (
-                '空'
-              )}
-            </span>
-          </motion.button>
+          <Magnetic layout>
+            <motion.button
+              layout
+              transition={{ layout: GLASS_SPRING, scale: GLASS_SPRING }}
+              animate={basketPulse ? { scale: [1, 1.07, 1] } : { scale: 1 }}
+              type="button"
+              data-glass-tier="prism"
+              className={`ctrl-pill ya-glass-strong basket-pill ${basketOpen ? 'active' : ''} ${basketPulse ? 'lg-pulse' : ''}`}
+              onClick={onToggleBasket}
+              aria-expanded={basketOpen}
+            >
+              <MapIcon size={16} strokeWidth={1.75} />
+              <span className="basket-pill-label">路线清单</span>
+              <span className="basket-pill-count pill-inline-metric">
+                <TextMorph>{basketCount > 0 ? '已选' : '空'}</TextMorph>
+                {basketCount > 0 && (
+                  <>
+                    <NumberFlow value={basketCount} className="ya-mono basket-flow-num" />
+                    <span>个地点</span>
+                  </>
+                )}
+              </span>
+            </motion.button>
+          </Magnetic>
         )}
 
         {/* Settings / backup button */}
-        <motion.button
-          layout
-          transition={{ layout: PILL_SPRING }}
-          type="button"
-          className="ctrl-pill ya-glass-strong icon-only"
-          onClick={onOpenSettings}
-          title="设置与备份"
-          aria-label="设置与备份"
-        >
-          <Settings size={16} strokeWidth={1.75} />
-        </motion.button>
+        <Magnetic layout>
+          <motion.button
+            layout
+            transition={{ layout: GLASS_SPRING }}
+            type="button"
+            data-glass-tier="dew"
+            className="ctrl-pill ya-glass-strong icon-only"
+            onClick={onOpenSettings}
+            title="设置与备份"
+            aria-label="设置与备份"
+          >
+            <Settings size={16} strokeWidth={1.75} />
+          </motion.button>
+        </Magnetic>
       </div>
 
       {/* Mobile second row: Dynamic-Island-style route basket pill */}
       {isMobile && (
         <div className="mobile-sub-row">
-          <motion.button
-            layout
-            transition={{ layout: PILL_SPRING, scale: PILL_SPRING }}
-            animate={basketPulse ? { scale: [1, 1.08, 1] } : { scale: 1 }}
-            type="button"
-            className={`mobile-basket-pill ya-glass-strong ${basketOpen ? 'active' : ''} ${basketPulse ? 'lg-pulse' : ''}`}
-            onClick={onToggleBasket}
-          >
-            <Flag size={14} strokeWidth={1.85} />
-            <span className="pill-inline-metric">
-              {basketCount > 0 ? (
-                <>
-                  <span>已选</span>
-                  <NumberFlow value={basketCount} className="ya-mono basket-flow-num" />
-                  <span>个地点</span>
-                </>
-              ) : (
-                '路线清单'
-              )}
-            </span>
-            <ChevronRight size={14} strokeWidth={1.85} />
-          </motion.button>
+          <Magnetic layout>
+            <motion.button
+              layout
+              transition={{ layout: GLASS_SPRING, scale: GLASS_SPRING }}
+              animate={basketPulse ? { scale: [1, 1.08, 1] } : { scale: 1 }}
+              type="button"
+              data-glass-tier="prism"
+              className={`mobile-basket-pill ya-glass-strong ${basketOpen ? 'active' : ''} ${basketPulse ? 'lg-pulse' : ''}`}
+              onClick={onToggleBasket}
+            >
+              <Flag size={14} strokeWidth={1.85} />
+              <span className="pill-inline-metric">
+                <TextMorph>{basketCount > 0 ? '已选' : '路线清单'}</TextMorph>
+                {basketCount > 0 && (
+                  <>
+                    <NumberFlow value={basketCount} className="ya-mono basket-flow-num" />
+                    <span>个地点</span>
+                  </>
+                )}
+              </span>
+              <ChevronRight size={14} strokeWidth={1.85} />
+            </motion.button>
+          </Magnetic>
         </div>
       )}
     </div>

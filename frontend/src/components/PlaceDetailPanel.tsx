@@ -41,7 +41,9 @@ import {
   getAccessBadgeTone,
   getStatusBadgeTone,
 } from '../utils/format';
+import { applyRubberBand } from '../utils/glassOptics';
 import { sharePlace } from '../utils/sharing';
+import { TextMorph } from './glass/TextMorph';
 
 export type MobileSheetSnap = 'half' | 'expanded';
 
@@ -257,12 +259,11 @@ export function PlaceDetailPanel({
     drag.lastY = e.clientY;
     drag.lastTime = now;
 
-    // 1:1 follow downward; rubber-band dampened upward past full expansion
+    // 1:1 follow downward; GLASS rubber-band (0.32) dampened upward past full expansion
     let visualDy = rawDy;
     if (rawDy < 0) {
       const limit = mobileSnap === 'expanded' ? 38 : 140;
-      const abs = Math.abs(rawDy);
-      visualDy = -((abs * limit) / (abs + limit));
+      visualDy = applyRubberBand(rawDy, limit);
     }
     setSheetDragY(visualDy);
   };
@@ -680,7 +681,7 @@ export function PlaceDetailPanel({
         </button>
 
         {statusMenuOpen && (
-          <div className="inline-menu ya-glass-strong">
+          <div className="inline-menu ya-glass-strong" data-glass-tier="veil">
             <div className="inline-menu-head">切换个人状态</div>
             {PLACE_STATUS_ORDER.map((st) => (
               <button
@@ -718,7 +719,7 @@ export function PlaceDetailPanel({
         </button>
 
         {accessMenuOpen && (
-          <div className="inline-menu wide ya-glass-strong">
+          <div className="inline-menu wide ya-glass-strong" data-glass-tier="veil">
             <div className="inline-menu-head">能不能进与情报时间</div>
             <div className="inline-menu-date">
               <label htmlFor="quick-access-date">情报时间（可选，如 2026-11）</label>
@@ -824,6 +825,7 @@ export function PlaceDetailPanel({
                   </button>
                   <button
                     type="button"
+                    data-glass-tier="dew"
                     className="mobile-hero-close ya-glass-strong"
                     onClick={onClose}
                     aria-label="关闭详情"
@@ -863,16 +865,11 @@ export function PlaceDetailPanel({
                   onClick={() => onToggleBasket(place.id)}
                 >
                   {inBasket ? (
-                    <>
-                      <Check size={15} strokeWidth={2.2} />
-                      <span>已加入</span>
-                    </>
+                    <Check size={15} strokeWidth={2.2} />
                   ) : (
-                    <>
-                      <Plus size={15} strokeWidth={2.2} />
-                      <span>加入路线</span>
-                    </>
+                    <Plus size={15} strokeWidth={2.2} />
                   )}
+                  <TextMorph>{inBasket ? '已加入' : '加入路线'}</TextMorph>
                 </button>
               </div>
 
@@ -958,16 +955,11 @@ export function PlaceDetailPanel({
                     onClick={() => onToggleBasket(place.id)}
                   >
                     {inBasket ? (
-                      <>
-                        <Check size={16} strokeWidth={2} />
-                        <span>已在路线清单</span>
-                      </>
+                      <Check size={16} strokeWidth={2} />
                     ) : (
-                      <>
-                        <Plus size={16} strokeWidth={2} />
-                        <span>加入路线</span>
-                      </>
+                      <Plus size={16} strokeWidth={2} />
                     )}
+                    <TextMorph>{inBasket ? '已在路线清单' : '加入路线'}</TextMorph>
                   </button>
                   <button
                     type="button"
@@ -1030,7 +1022,7 @@ export function PlaceDetailPanel({
                     <MoreHorizontal size={18} strokeWidth={1.75} />
                   </button>
                   {menuOpen && (
-                    <div className="inline-menu align-right ya-glass-strong">
+                    <div className="inline-menu align-right ya-glass-strong" data-glass-tier="veil">
                       <button
                         type="button"
                         className="inline-menu-item"
@@ -1106,16 +1098,11 @@ export function PlaceDetailPanel({
               onClick={() => onToggleBasket(place.id)}
             >
               {inBasket ? (
-                <>
-                  <Check size={16} strokeWidth={2} />
-                  <span>已在路线清单</span>
-                </>
+                <Check size={16} strokeWidth={2} />
               ) : (
-                <>
-                  <Plus size={16} strokeWidth={2} />
-                  <span>加入路线</span>
-                </>
+                <Plus size={16} strokeWidth={2} />
               )}
+              <TextMorph>{inBasket ? '已在路线清单' : '加入路线'}</TextMorph>
             </button>
             <button
               type="button"

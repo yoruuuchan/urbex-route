@@ -52,6 +52,7 @@ import {
 } from '../../utils/routeExport';
 import type { MapRouteOverlay, MapRoutePoint } from '../MapCanvas/FallbackCanvasMap';
 import { LiquidSegmented } from '../LiquidSegmented';
+import { TextMorph } from '../glass/TextMorph';
 import { OrderedRouteStops } from './OrderedRouteStops';
 import { RouteExportSheet } from './RouteExportSheet';
 import { RoutePointPicker } from './RoutePointPicker';
@@ -1187,6 +1188,7 @@ export function RoutePanel({
                       {!deleted && (
                         <button
                           type="button"
+                          data-glass-tier={done ? undefined : 'dew'}
                           className={`trip-check-btn ${done ? 'checked' : ''}`}
                           aria-pressed={done}
                           aria-label={`${done ? '取消完成' : '标记完成'}「${stop.name}」`}
@@ -1194,7 +1196,7 @@ export function RoutePanel({
                           disabled={busy}
                         >
                           <Check size={14} strokeWidth={2.2} />
-                          <span>{done ? '已去' : '打卡'}</span>
+                          <TextMorph>{done ? '已去' : '打卡'}</TextMorph>
                         </button>
                       )}
                     </div>

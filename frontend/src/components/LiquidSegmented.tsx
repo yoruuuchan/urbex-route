@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { applyRubberBand } from '../utils/glassOptics';
 
 export interface SegmentedOption<T extends string> {
   value: T;
@@ -21,17 +22,12 @@ interface SlotRect {
   width: number;
 }
 
-/** Authentic iOS rubber-band dampening when dragging past track bounds. */
-function rubberBand(overshoot: number, limit = 16): number {
-  const abs = Math.abs(overshoot);
-  return Math.sign(overshoot) * ((abs * limit) / (abs + limit));
-}
-
 /**
- * Apple Liquid Glass tactile segmented control:
+ * GLASS prism tactile segmented control:
  * - Click any option for spring-glide + mid-flight droplet swell
  * - Press & drag the crystal lens directly across options with 1:1 tracking,
- *   velocity stretch, edge rubber-banding, and spring snap to nearest option
+ *   velocity stretch, GLASS rubber-band (0.32) edge resistance, and spring snap
+ * - Immediately re-measures on breakpoint/viewport resize without width lag
  */
 export function LiquidSegmented<T extends string>({
   options,
@@ -54,8 +50,10 @@ export function LiquidSegmented<T extends string>({
     ready: false,
   });
   const [gliding, setGliding] = useState(false);
+  const [resizing, setResizing] = useState(false);
   const [pressing, setPressing] = useState(false);
   const [dragging, setDragging] = useState(false);
+  const resizeRafRef = useRef<number | null>(null);
   const [dragVisual, setDragVisual] = useState<{
     left: number;
     width: number;
@@ -118,10 +116,35 @@ export function LiquidSegmented<T extends string>({
   useEffect(() => {
     const track = trackRef.current;
     if (!track) return;
-    const observer = new ResizeObserver(measure);
+
+    const handleInstantRemeasure = () => {
+      setResizing(true);
+      measure();
+      if (resizeRafRef.current !== null) window.cancelAnimationFrame(resizeRafRef.current);
+      resizeRafRef.current = window.requestAnimationFrame(() => {
+        measure();
+        setResizing(false);
+        resizeRafRef.current = null;
+      });
+    };
+
+    const observer = new ResizeObserver(handleInstantRemeasure);
     observer.observe(track);
+    for (const btn of btnRefs.current) {
+      if (btn) observer.observe(btn);
+    }
+
+    window.addEventListener('resize', handleInstantRemeasure, { passive: true });
+    let cancelled = false;
+    document.fonts?.ready.then(() => {
+      if (!cancelled) measure();
+    });
+
     return () => {
+      cancelled = true;
       observer.disconnect();
+      window.removeEventListener('resize', handleInstantRemeasure);
+      if (resizeRafRef.current !== null) window.cancelAnimationFrame(resizeRafRef.current);
       if (glideTimerRef.current !== null) window.clearTimeout(glideTimerRef.current);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -197,10 +220,10 @@ export function LiquidSegmented<T extends string>({
     let overshoot = 0;
     if (rawLeft < minLeft) {
       overshoot = rawLeft - minLeft;
-      clampedLeft = minLeft + rubberBand(overshoot, 15);
+      clampedLeft = minLeft + applyRubberBand(overshoot, 15);
     } else if (rawLeft > maxLeft) {
       overshoot = rawLeft - maxLeft;
-      clampedLeft = maxLeft + rubberBand(overshoot, 15);
+      clampedLeft = maxLeft + applyRubberBand(overshoot, 15);
     }
 
     const vx = event.clientX - drag.lastX;
@@ -289,7 +312,8 @@ export function LiquidSegmented<T extends string>({
       onPointerCancel={(e) => finishPointer(e, true)}
     >
       <span
-        className={`ya-seg-thumb ${thumb.ready ? 'ready' : ''} ${gliding ? 'gliding' : ''} ${dragging ? 'dragging' : ''} ${pressing ? 'pressing' : ''}`}
+        data-glass-tier="prism"
+        className={`ya-seg-thumb ${thumb.ready ? 'ready' : ''} ${resizing ? 'resizing' : ''} ${gliding ? 'gliding' : ''} ${dragging ? 'dragging' : ''} ${pressing ? 'pressing' : ''}`}
         style={{
           width: displayedWidth > 0 ? `${displayedWidth}px` : undefined,
           transform: thumbTransform,

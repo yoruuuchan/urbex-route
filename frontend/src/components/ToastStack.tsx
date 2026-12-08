@@ -1,5 +1,6 @@
 import { AnimatePresence, motion } from 'motion/react';
 import { RotateCcw, X } from 'lucide-react';
+import { GLASS_SPRING } from '../utils/glassOptics';
 
 export interface ToastMessage {
   id: string;
@@ -14,13 +15,6 @@ interface ToastStackProps {
   onDismiss: (id: string) => void;
 }
 
-const TOAST_SPRING = {
-  type: 'spring' as const,
-  stiffness: 460,
-  damping: 32,
-  mass: 0.75,
-};
-
 export function ToastStack({ toasts, onDismiss }: ToastStackProps) {
   return (
     <div className="toast-stack" role="status" aria-live="polite">
@@ -32,7 +26,8 @@ export function ToastStack({ toasts, onDismiss }: ToastStackProps) {
             initial={{ opacity: 0, y: 18, scale: 0.86 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 10, scale: 0.88 }}
-            transition={TOAST_SPRING}
+            transition={GLASS_SPRING}
+            data-glass-tier="veil"
             className="toast-item ya-glass-strong"
           >
             <span

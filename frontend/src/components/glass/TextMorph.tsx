@@ -1,0 +1,53 @@
+import type { ElementType } from 'react';
+import { useId, useMemo } from 'react';
+import { AnimatePresence, motion, type Transition } from 'motion/react';
+import { GLASS_SPRING } from '../../utils/glassOptics';
+
+export interface TextMorphProps {
+  children: string;
+  as?: ElementType;
+  className?: string;
+  transition?: Transition;
+}
+
+/**
+ * Character-level layoutId spring morphing for short status/label transitions.
+ * Ported from D:\DESIGN\GLASS Design System\web\TextMorph.tsx (MIT).
+ */
+export function TextMorph({
+  children,
+  as: Component = 'span',
+  className = '',
+  transition = GLASS_SPRING,
+}: TextMorphProps) {
+  const uid = useId();
+  const chars = useMemo(() => {
+    const seen: Record<string, number> = {};
+    return Array.from(children).map((ch) => {
+      const key = ch.toLowerCase();
+      seen[key] = (seen[key] || 0) + 1;
+      return { id: `${uid}-${key}-${seen[key]}`, label: ch === ' ' ? '\u00A0' : ch };
+    });
+  }, [children, uid]);
+
+  return (
+    <Component className={`glass-text-morph ${className}`.trim()} aria-label={children}>
+      <AnimatePresence mode="popLayout" initial={false}>
+        {chars.map((c) => (
+          <motion.span
+            key={c.id}
+            layoutId={c.id}
+            className="glass-text-morph-char"
+            aria-hidden="true"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={transition}
+          >
+            {c.label}
+          </motion.span>
+        ))}
+      </AnimatePresence>
+    </Component>
+  );
+}

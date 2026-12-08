@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import { AlertTriangle, GripVertical, Pencil, X } from 'lucide-react';
 import type { RouteLocation } from '../../api/types';
+import { GLASS_SPRING } from '../../utils/glassOptics';
 
 interface Props {
   places: RouteLocation[];
@@ -10,13 +11,6 @@ interface Props {
   onRemove: (index: number) => void;
   onFocusCoordinate?: (lng: number, lat: number) => void;
 }
-
-const FLIP_SPRING = {
-  type: 'spring' as const,
-  stiffness: 520,
-  damping: 36,
-  mass: 0.72,
-};
 
 export function OrderedRouteStops({
   places,
@@ -66,7 +60,7 @@ export function OrderedRouteStops({
                 ? { scale: 1.03, y: -2, zIndex: 12 }
                 : { scale: 1, y: 0, zIndex: 1 }
             }
-            transition={{ layout: FLIP_SPRING, scale: FLIP_SPRING, y: FLIP_SPRING }}
+            transition={{ layout: GLASS_SPRING, scale: GLASS_SPRING, y: GLASS_SPRING }}
             className={`basket-item route-stop ${isDragging ? 'dragging' : ''} ${deleted ? 'deleted' : ''}`}
             data-route-index={index}
             key={place.endpoint.kind === 'place' ? place.endpoint.placeId : `${place.name}-${index}`}

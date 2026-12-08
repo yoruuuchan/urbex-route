@@ -3,6 +3,8 @@ import { Crosshair, Layers, Minus, Plus, Map as MapIcon, Satellite } from 'lucid
 import type { CoordinateInput, MapConfig, PlaceSummary } from '../../api/types';
 import { wgs84ToGcj02Display } from '../../utils/format';
 import { getPreciseLocation } from '../../utils/location';
+import { Magnetic } from '../glass/Magnetic';
+import { TextMorph } from '../glass/TextMorph';
 import { AmapView } from './AmapView';
 import {
   FallbackCanvasMap,
@@ -106,7 +108,9 @@ export const MapStage = forwardRef<MapCameraHandle, MapStageProps>(function MapS
   }, []);
 
   const mapModeCaption = useLiveAmap
-    ? '高德 2.0'
+    ? layerMode === 'satellite'
+      ? '高德 2.0 · 卫星'
+      : '高德 2.0 · 矢量'
     : mapConfig?.mode === 'mock'
       ? 'Mock 示意底图'
       : sdkError
@@ -163,7 +167,7 @@ export const MapStage = forwardRef<MapCameraHandle, MapStageProps>(function MapS
 
       {/* Pick-location top hint pill */}
       {pickMode && (
-        <div className="map-pick-banner ya-glass-strong">
+        <div className="map-pick-banner ya-glass-strong" data-glass-tier="dew">
           <span className="ya-dot ember" />
           <span>{pickBannerText || '点击地图任意位置落针'}</span>
           <button
@@ -185,34 +189,43 @@ export const MapStage = forwardRef<MapCameraHandle, MapStageProps>(function MapS
             : undefined
         }
       >
-        <button
-          type="button"
-          className="map-ctrl-btn ya-glass-strong"
-          onClick={handleLocate}
-          disabled={locating}
-          title="定位到当前位置"
-          aria-label="定位到当前位置"
-        >
-          {locating ? (
-            <span className="ya-breathe" />
-          ) : (
-            <Crosshair size={18} strokeWidth={1.75} />
-          )}
-        </button>
-
-        <div className="map-ctrl-layer-wrap">
+        <Magnetic>
           <button
             type="button"
-            className={`map-ctrl-btn ya-glass-strong ${layerMenuOpen ? 'active' : ''}`}
-            onClick={() => setLayerMenuOpen((v) => !v)}
-            title="切换图层"
-            aria-label="切换图层"
+            data-glass-tier="dew"
+            className="map-ctrl-btn ya-glass-strong"
+            onClick={handleLocate}
+            disabled={locating}
+            title="定位到当前位置"
+            aria-label="定位到当前位置"
           >
-            <Layers size={18} strokeWidth={1.75} />
+            {locating ? (
+              <span className="ya-breathe" />
+            ) : (
+              <Crosshair size={18} strokeWidth={1.75} />
+            )}
           </button>
+        </Magnetic>
+
+        <div className="map-ctrl-layer-wrap">
+          <Magnetic>
+            <button
+              type="button"
+              data-glass-tier="dew"
+              className={`map-ctrl-btn ya-glass-strong ${layerMenuOpen ? 'active' : ''}`}
+              onClick={() => setLayerMenuOpen((v) => !v)}
+              title="切换图层"
+              aria-label="切换图层"
+            >
+              <Layers size={18} strokeWidth={1.75} />
+            </button>
+          </Magnetic>
 
           {layerMenuOpen && (
-            <div className={`map-layer-popover ya-glass-strong ${isMobile ? 'from-right' : 'from-left'}`}>
+            <div
+              data-glass-tier="veil"
+              className={`map-layer-popover ya-glass-strong ${isMobile ? 'from-right' : 'from-left'}`}
+            >
               <div className="layer-pop-head">底图图层</div>
               <button
                 type="button"
@@ -242,7 +255,7 @@ export const MapStage = forwardRef<MapCameraHandle, MapStageProps>(function MapS
         </div>
 
         {!isMobile && (
-          <div className="map-zoom-group ya-glass-strong">
+          <div className="map-zoom-group ya-glass-strong" data-glass-tier="dew">
             <button
               type="button"
               className="map-zoom-btn"
@@ -273,9 +286,13 @@ export const MapStage = forwardRef<MapCameraHandle, MapStageProps>(function MapS
             <span className="map-scale-text ya-mono">{scaleLabel}</span>
             <span className="map-scale-line" />
           </div>
-          <span className="map-mode-pill ya-glass" title={sdkError || undefined}>
+          <span
+            className="map-mode-pill ya-glass"
+            data-glass-tier="prism"
+            title={sdkError || undefined}
+          >
             <span className={`ya-dot ${useLiveAmap ? 'success' : 'frost'}`} />
-            <span>{mapModeCaption}</span>
+            <TextMorph>{mapModeCaption}</TextMorph>
           </span>
         </div>
       )}

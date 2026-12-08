@@ -120,7 +120,10 @@ export function FilterPopover({
   }
 
   const content = (
-    <div className={`filter-panel ${isMobile ? 'mobile-sheet-body' : 'ya-glass-strong'}`}>
+    <div
+      className={`filter-panel ${isMobile ? 'mobile-sheet-body' : 'ya-glass-strong'}`}
+      data-glass-tier={isMobile ? undefined : 'veil'}
+    >
       {isMobile && <div className="sheet-handle" />}
       <div className="filter-header">
         <div>
