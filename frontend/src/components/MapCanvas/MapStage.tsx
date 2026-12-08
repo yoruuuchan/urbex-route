@@ -1,6 +1,15 @@
 import { forwardRef, useCallback, useImperativeHandle, useRef, useState } from 'react';
-import { Crosshair, Layers, Minus, Plus, Map as MapIcon, Satellite } from 'lucide-react';
-import type { CoordinateInput, MapConfig, PlaceSummary } from '../../api/types';
+import {
+  Activity,
+  Crosshair,
+  Layers,
+  Map as MapIcon,
+  Minus,
+  Navigation,
+  Plus,
+  Satellite,
+} from 'lucide-react';
+import type { CoordinateInput, MapConfig, MapLayerMode, PlaceSummary } from '../../api/types';
 import { wgs84ToGcj02Display } from '../../utils/format';
 import { getPreciseLocation } from '../../utils/location';
 import { Magnetic } from '../glass/Magnetic';
@@ -13,6 +22,7 @@ import {
   type MapRouteOverlay,
   type MapUserLocation,
 } from './FallbackCanvasMap';
+import { MapModeSheet } from './MapModeSheet';
 
 interface MapStageProps {
   mapConfig: MapConfig | null;
@@ -28,12 +38,22 @@ interface MapStageProps {
   isMobile: boolean;
   rightInsetPx: number;
   bottomInsetPx: number;
+  mobileControlsBottomPx?: number;
+  hideMobileControls?: boolean;
   onSelectPlace: (placeId: string) => void;
   onClearSelection: () => void;
   onMapPick: (coord: CoordinateInput) => void;
   onCancelPickMode: () => void;
   onLocateFeedback: (message: string, tone?: 'info' | 'error') => void;
+  onUserLocationChange?: (loc: { wgsLng: number; wgsLat: number; accuracy: number }) => void;
+  onOpenKeyGuide?: () => void;
 }
+
+const LAYER_LABELS: Record<MapLayerMode, string> = {
+  vector: '标准',
+  traffic: '路况',
+  satellite: '卫星',
+};
 
 export const MapStage = forwardRef<MapCameraHandle, MapStageProps>(function MapStage(
   {
@@ -50,11 +70,15 @@ export const MapStage = forwardRef<MapCameraHandle, MapStageProps>(function MapS
     isMobile,
     rightInsetPx,
     bottomInsetPx,
+    mobileControlsBottomPx,
+    hideMobileControls = false,
     onSelectPlace,
     onClearSelection,
     onMapPick,
     onCancelPickMode,
     onLocateFeedback,
+    onUserLocationChange,
+    onOpenKeyGuide,
   },
   ref,
 ) {
@@ -64,15 +88,17 @@ export const MapStage = forwardRef<MapCameraHandle, MapStageProps>(function MapS
   const [locating, setLocating] = useState(false);
   const [userLocation, setUserLocation] = useState<MapUserLocation | null>(null);
   const [layerMenuOpen, setLayerMenuOpen] = useState(false);
-  const [layerMode, setLayerMode] = useState<'vector' | 'satellite'>('vector');
+  const [layerMode, setLayerMode] = useState<MapLayerMode>('vector');
 
   const useLiveAmap = Boolean(mapConfig?.sdk && !sdkError);
   const pickSession = useRef({ mode: pickMode, label: pickBannerText, version: 0, onMapPick });
   const previous = pickSession.current;
   const changedPick = previous.mode !== pickMode || previous.label !== pickBannerText;
   pickSession.current = {
-    mode: pickMode, label: pickBannerText,
-    version: changedPick ? previous.version + 1 : previous.version, onMapPick,
+    mode: pickMode,
+    label: pickBannerText,
+    version: changedPick ? previous.version + 1 : previous.version,
+    onMapPick,
   };
 
   useImperativeHandle(ref, () => ({
@@ -92,34 +118,42 @@ export const MapStage = forwardRef<MapCameraHandle, MapStageProps>(function MapS
       const { coordinate, accuracy } = await getPreciseLocation();
       const [lng, lat] = wgs84ToGcj02Display(coordinate.lng, coordinate.lat);
       setUserLocation({ lng, lat, accuracy });
+      onUserLocationChange?.({ wgsLng: coordinate.lng, wgsLat: coordinate.lat, accuracy });
       if (pickSession.current.mode && pickSession.current.version === session) {
         pickSession.current.onMapPick(coordinate);
       }
       onLocateFeedback(`已定位，精度约 ${Math.ceil(accuracy)} 米`, 'info');
     } catch (error) {
-      onLocateFeedback(error instanceof Error ? error.message : '定位失败，请在地图上选点', 'error');
+      onLocateFeedback(
+        error instanceof Error ? error.message : '定位失败，请在地图上选点',
+        'error',
+      );
     } finally {
       setLocating(false);
     }
-  }, [locating, onLocateFeedback]);
+  }, [locating, onLocateFeedback, onUserLocationChange]);
 
   const handleSdkError = useCallback((reason: string) => {
     setSdkError(reason);
   }, []);
 
   const mapModeCaption = useLiveAmap
-    ? layerMode === 'satellite'
-      ? '高德 2.0 · 卫星'
-      : '高德 2.0 · 矢量'
+    ? `高德 2.0 · ${LAYER_LABELS[layerMode]}`
     : mapConfig?.mode === 'mock'
-      ? 'Mock 示意底图'
+      ? `Mock 底图 · ${LAYER_LABELS[layerMode]}`
       : sdkError
         ? '底图降级模式'
-        : '未配高德 JS Key · 示意底图';
+        : '未配高德 Key · 示意底图';
 
+  const resolvedMobileBottom =
+    mobileControlsBottomPx !== undefined
+      ? mobileControlsBottomPx
+      : bottomInsetPx > 0
+        ? Math.min(bottomInsetPx + 16, 440)
+        : 92;
 
   return (
-    <div className="map-stage" data-map-layer={useLiveAmap ? layerMode : 'vector'}>
+    <div className="map-stage" data-map-layer={layerMode}>
       {useLiveAmap && mapConfig?.sdk ? (
         <AmapView
           ref={cameraRef}
@@ -146,6 +180,7 @@ export const MapStage = forwardRef<MapCameraHandle, MapStageProps>(function MapS
       ) : (
         <FallbackCanvasMap
           ref={cameraRef}
+          mapLayerMode={layerMode}
           places={places}
           selectedPlaceId={selectedPlaceId}
           basketIds={basketIds}
@@ -180,81 +215,115 @@ export const MapStage = forwardRef<MapCameraHandle, MapStageProps>(function MapS
         </div>
       )}
 
-      {/* Map controls: bottom-left on desktop (ref-1), right-mid on mobile (ref-2) */}
-      <div
-        className={`map-controls ${isMobile ? 'mobile' : 'desktop'}`}
-        style={
-          isMobile && bottomInsetPx > 0
-            ? { bottom: `${Math.min(bottomInsetPx + 18, 430)}px` }
-            : undefined
-        }
-      >
-        <Magnetic>
-          <button
-            type="button"
+      {/* Mobile: Apple Maps iOS 26 unified vertical glass capsule (图1) */}
+      {isMobile ? (
+        !hideMobileControls && (
+          <div
+            className="am-map-fab-stack"
             data-glass-tier="dew"
-            className="map-ctrl-btn ya-glass-strong"
-            onClick={handleLocate}
-            disabled={locating}
-            title="定位到当前位置"
-            aria-label="定位到当前位置"
+            style={{ bottom: `calc(${resolvedMobileBottom}px + env(safe-area-inset-bottom))` }}
           >
-            {locating ? (
-              <span className="ya-breathe" />
-            ) : (
-              <Crosshair size={18} strokeWidth={1.75} />
-            )}
-          </button>
-        </Magnetic>
-
-        <div className="map-ctrl-layer-wrap">
+            <button
+              type="button"
+              className={`am-map-fab-btn ${layerMenuOpen || layerMode !== 'vector' ? 'active' : ''}`}
+              onClick={() => setLayerMenuOpen((v) => !v)}
+              title="地图模式"
+              aria-label="地图模式"
+            >
+              <MapIcon size={19} strokeWidth={1.85} />
+            </button>
+            <span className="am-map-fab-divider" aria-hidden="true" />
+            <button
+              type="button"
+              className={`am-map-fab-btn locate ${userLocation ? 'located' : ''}`}
+              onClick={handleLocate}
+              disabled={locating}
+              title="定位到当前位置"
+              aria-label="定位到当前位置"
+            >
+              {locating ? (
+                <span className="ya-breathe" />
+              ) : (
+                <Navigation size={18} strokeWidth={2} />
+              )}
+            </button>
+          </div>
+        )
+      ) : (
+        /* Desktop: bottom-left floating controls */
+        <div className="map-controls desktop">
           <Magnetic>
             <button
               type="button"
               data-glass-tier="dew"
-              className={`map-ctrl-btn ya-glass-strong ${layerMenuOpen ? 'active' : ''}`}
-              onClick={() => setLayerMenuOpen((v) => !v)}
-              title="切换图层"
-              aria-label="切换图层"
+              className="map-ctrl-btn ya-glass-strong"
+              onClick={handleLocate}
+              disabled={locating}
+              title="定位到当前位置"
+              aria-label="定位到当前位置"
             >
-              <Layers size={18} strokeWidth={1.75} />
+              {locating ? (
+                <span className="ya-breathe" />
+              ) : (
+                <Crosshair size={18} strokeWidth={1.75} />
+              )}
             </button>
           </Magnetic>
 
-          {layerMenuOpen && (
-            <div
-              data-glass-tier="veil"
-              className={`map-layer-popover ya-glass-strong ${isMobile ? 'from-right' : 'from-left'}`}
-            >
-              <div className="layer-pop-head">底图图层</div>
+          <div className="map-ctrl-layer-wrap">
+            <Magnetic>
               <button
                 type="button"
-                className={`layer-option ${layerMode === 'vector' ? 'selected' : ''}`}
-                onClick={() => {
-                  setLayerMode('vector');
-                  setLayerMenuOpen(false);
-                }}
+                data-glass-tier="dew"
+                className={`map-ctrl-btn ya-glass-strong ${layerMenuOpen || layerMode !== 'vector' ? 'active' : ''}`}
+                onClick={() => setLayerMenuOpen((v) => !v)}
+                title="地图模式"
+                aria-label="切换地图模式"
               >
-                <MapIcon size={15} strokeWidth={1.75} />
-                <span>{mapConfig?.baseMap.name || '高德矢量底图'}</span>
+                <Layers size={18} strokeWidth={1.75} />
               </button>
-              <button
-                type="button"
-                className={`layer-option ${layerMode === 'satellite' ? 'selected' : ''}`}
-                disabled={!useLiveAmap}
-                onClick={() => {
-                  setLayerMode('satellite');
-                  setLayerMenuOpen(false);
-                }}
-              >
-                <Satellite size={15} strokeWidth={1.75} />
-                <span>高德卫星影像</span>
-              </button>
-            </div>
-          )}
-        </div>
+            </Magnetic>
 
-        {!isMobile && (
+            {layerMenuOpen && (
+              <div data-glass-tier="veil" className="map-layer-popover ya-glass-strong from-left">
+                <div className="layer-pop-head">地图模式</div>
+                <button
+                  type="button"
+                  className={`layer-option ${layerMode === 'vector' ? 'selected' : ''}`}
+                  onClick={() => {
+                    setLayerMode('vector');
+                    setLayerMenuOpen(false);
+                  }}
+                >
+                  <MapIcon size={15} strokeWidth={1.75} />
+                  <span>标准底图</span>
+                </button>
+                <button
+                  type="button"
+                  className={`layer-option ${layerMode === 'traffic' ? 'selected' : ''}`}
+                  onClick={() => {
+                    setLayerMode('traffic');
+                    setLayerMenuOpen(false);
+                  }}
+                >
+                  <Activity size={15} strokeWidth={1.75} />
+                  <span>实时路况</span>
+                </button>
+                <button
+                  type="button"
+                  className={`layer-option ${layerMode === 'satellite' ? 'selected' : ''}`}
+                  onClick={() => {
+                    setLayerMode('satellite');
+                    setLayerMenuOpen(false);
+                  }}
+                >
+                  <Satellite size={15} strokeWidth={1.75} />
+                  <span>卫星影像</span>
+                </button>
+              </div>
+            )}
+          </div>
+
           <div className="map-zoom-group ya-glass-strong" data-glass-tier="dew">
             <button
               type="button"
@@ -276,8 +345,20 @@ export const MapStage = forwardRef<MapCameraHandle, MapStageProps>(function MapS
               <Minus size={17} strokeWidth={1.75} />
             </button>
           </div>
-        )}
-      </div>
+        </div>
+      )}
+
+      {/* Mobile Map Mode Bottom Sheet (图2) */}
+      {isMobile && (
+        <MapModeSheet
+          open={layerMenuOpen}
+          mode={layerMode}
+          useLiveAmap={useLiveAmap}
+          onSelect={setLayerMode}
+          onClose={() => setLayerMenuOpen(false)}
+          onOpenKeyGuide={onOpenKeyGuide}
+        />
+      )}
 
       {/* Bottom-left scale & subtle engine indicator (desktop) */}
       {!isMobile && (

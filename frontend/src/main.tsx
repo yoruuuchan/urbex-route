@@ -4,6 +4,7 @@ import { MotionConfig } from 'motion/react';
 import './styles/tokens.css';
 import './styles/global.css';
 import './styles/app.css';
+import './styles/mobile-apple-maps.css';
 import { App } from './App';
 import { initLiquidGlassPointer } from './utils/liquidGlass';
 

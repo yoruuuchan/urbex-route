@@ -1,5 +1,5 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
-import type { AmapSdk, CoordinateInput, PlaceSummary } from '../../api/types';
+import type { AmapSdk, CoordinateInput, MapLayerMode, PlaceSummary } from '../../api/types';
 import type { MapCameraHandle, MapCanvasCommonProps } from './FallbackCanvasMap';
 import { buildMarkerSvgHtml, getMarkerVisual } from './markerStyle';
 
@@ -15,7 +15,7 @@ declare global {
 
 interface AmapViewProps extends MapCanvasCommonProps {
   sdk: AmapSdk;
-  mapLayerMode: 'vector' | 'satellite';
+  mapLayerMode: MapLayerMode;
   onSdkError: (reason: string) => void;
   onGeolocateResult?: (coord: CoordinateInput) => void;
 }
@@ -129,6 +129,8 @@ export const AmapView = forwardRef<MapCameraHandle, AmapViewProps>(function Amap
   const routeOverlaysRef = useRef<any[]>([]);
   const distanceOverlaysRef = useRef<any[]>([]);
   const satelliteLayerRef = useRef<any>(null);
+  const roadNetLayerRef = useRef<any>(null);
+  const trafficLayerRef = useRef<any>(null);
   const hasFittedRef = useRef(false);
 
   const pickModeRef = useRef(pickMode);
@@ -286,6 +288,8 @@ export const AmapView = forwardRef<MapCameraHandle, AmapViewProps>(function Amap
       routeOverlaysRef.current = [];
       distanceOverlaysRef.current = [];
       satelliteLayerRef.current = null;
+      roadNetLayerRef.current = null;
+      trafficLayerRef.current = null;
       hasFittedRef.current = false;
       if (instance) {
         instance.destroy();
@@ -433,19 +437,36 @@ export const AmapView = forwardRef<MapCameraHandle, AmapViewProps>(function Amap
     map.add(overlays);
   }, [map, routeOverlay, theme]);
 
-  // Toggle optional satellite overlay when available
+  // Toggle 3-mode map layers: vector (标准) / traffic (路况) / satellite (卫星)
   useEffect(() => {
     const AMap = window.AMap;
     if (!map || !AMap) return;
+
     if (mapLayerMode === 'satellite') {
       if (!satelliteLayerRef.current && AMap.TileLayer?.Satellite) {
         satelliteLayerRef.current = new AMap.TileLayer.Satellite();
       }
-      if (satelliteLayerRef.current) {
-        map.add(satelliteLayerRef.current);
+      if (!roadNetLayerRef.current && AMap.TileLayer?.RoadNet) {
+        roadNetLayerRef.current = new AMap.TileLayer.RoadNet({ zIndex: 11 });
       }
-    } else if (satelliteLayerRef.current) {
-      map.remove(satelliteLayerRef.current);
+      if (satelliteLayerRef.current) map.add(satelliteLayerRef.current);
+      if (roadNetLayerRef.current) map.add(roadNetLayerRef.current);
+    } else {
+      if (satelliteLayerRef.current) map.remove(satelliteLayerRef.current);
+      if (roadNetLayerRef.current) map.remove(roadNetLayerRef.current);
+    }
+
+    if (mapLayerMode === 'traffic') {
+      if (!trafficLayerRef.current && AMap.TileLayer?.Traffic) {
+        trafficLayerRef.current = new AMap.TileLayer.Traffic({
+          zIndex: 10,
+          autoRefresh: true,
+          interval: 180,
+        });
+      }
+      if (trafficLayerRef.current) map.add(trafficLayerRef.current);
+    } else if (trafficLayerRef.current) {
+      map.remove(trafficLayerRef.current);
     }
   }, [map, mapLayerMode]);
 

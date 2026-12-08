@@ -7,7 +7,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import type { CoordinateInput, PlaceSummary, RouteMode } from '../../api/types';
+import type { CoordinateInput, MapLayerMode, PlaceSummary, RouteMode } from '../../api/types';
 import { getMarkerVisual } from './markerStyle';
 
 export interface MapCameraHandle {
@@ -57,6 +57,7 @@ export interface MapCanvasCommonProps {
   routeOverlay?: MapRouteOverlay | null;
   distanceOverlay?: MapDistanceOverlay | null;
   theme: 'akari' | 'yoru';
+  mapLayerMode?: MapLayerMode;
   isMobile: boolean;
   rightInsetPx: number;
   bottomInsetPx: number;
@@ -230,6 +231,7 @@ export const FallbackCanvasMap = forwardRef<MapCameraHandle, MapCanvasCommonProp
       routeOverlay,
       distanceOverlay,
       theme,
+      mapLayerMode = 'vector',
       isMobile,
       rightInsetPx,
       bottomInsetPx,
@@ -415,37 +417,55 @@ export const FallbackCanvasMap = forwardRef<MapCameraHandle, MapCanvasCommonProp
       ctx.scale(dpr, dpr);
 
       const isDark = theme === 'yoru';
-      const palette = isDark
+      const isSat = mapLayerMode === 'satellite';
+      const isTraffic = mapLayerMode === 'traffic';
+      const palette = isSat
         ? {
-            land: '#101727',
-            grid: 'rgba(130, 152, 205, 0.055)',
-            park: 'rgba(42, 92, 74, 0.28)',
-            parkInner: 'rgba(46, 114, 88, 0.24)',
-            parkEdge: 'rgba(63, 203, 148, 0.12)',
-            water: '#162848',
-            waterEdge: 'rgba(122, 149, 250, 0.22)',
-            roadMajor: 'rgba(206, 218, 245, 0.16)',
-            roadMajorCasing: 'rgba(122, 149, 250, 0.08)',
-            roadMinor: 'rgba(148, 165, 205, 0.09)',
-            labelMajor: 'rgba(222, 228, 246, 0.56)',
-            labelMinor: 'rgba(168, 178, 204, 0.42)',
-            labelRiver: 'rgba(146, 178, 248, 0.52)',
+            land: '#243127',
+            grid: 'rgba(255, 255, 255, 0.04)',
+            park: 'rgba(54, 84, 52, 0.52)',
+            parkInner: 'rgba(42, 70, 40, 0.56)',
+            parkEdge: 'rgba(130, 168, 118, 0.18)',
+            water: '#163147',
+            waterEdge: 'rgba(92, 164, 210, 0.28)',
+            roadMajor: 'rgba(235, 232, 220, 0.72)',
+            roadMajorCasing: 'rgba(15, 22, 18, 0.55)',
+            roadMinor: 'rgba(218, 222, 212, 0.24)',
+            labelMajor: 'rgba(244, 248, 244, 0.78)',
+            labelMinor: 'rgba(218, 228, 220, 0.58)',
+            labelRiver: 'rgba(156, 206, 245, 0.72)',
           }
-        : {
-            land: '#ECF0EA',
-            grid: 'rgba(79, 108, 232, 0.04)',
-            park: '#DCE8D6',
-            parkInner: '#CFE1C7',
-            parkEdge: 'rgba(43, 147, 101, 0.14)',
-            water: '#BDD5EE',
-            waterEdge: 'rgba(92, 138, 198, 0.36)',
-            roadMajor: '#FCFBF8',
-            roadMajorCasing: 'rgba(196, 190, 175, 0.55)',
-            roadMinor: 'rgba(255, 255, 255, 0.66)',
-            labelMajor: 'rgba(57, 69, 96, 0.62)',
-            labelMinor: 'rgba(107, 119, 147, 0.56)',
-            labelRiver: 'rgba(66, 104, 154, 0.62)',
-          };
+        : isDark
+          ? {
+              land: '#101727',
+              grid: 'rgba(130, 152, 205, 0.055)',
+              park: 'rgba(42, 92, 74, 0.28)',
+              parkInner: 'rgba(46, 114, 88, 0.24)',
+              parkEdge: 'rgba(63, 203, 148, 0.12)',
+              water: '#162848',
+              waterEdge: 'rgba(122, 149, 250, 0.22)',
+              roadMajor: 'rgba(206, 218, 245, 0.16)',
+              roadMajorCasing: 'rgba(122, 149, 250, 0.08)',
+              roadMinor: 'rgba(148, 165, 205, 0.09)',
+              labelMajor: 'rgba(222, 228, 246, 0.56)',
+              labelMinor: 'rgba(168, 178, 204, 0.42)',
+              labelRiver: 'rgba(146, 178, 248, 0.52)',
+            }
+          : {
+              land: '#ECF0EA',
+              grid: 'rgba(79, 108, 232, 0.04)',
+              park: '#DCE8D6',
+              parkInner: '#CFE1C7',
+              parkEdge: 'rgba(43, 147, 101, 0.14)',
+              water: '#BDD5EE',
+              waterEdge: 'rgba(92, 138, 198, 0.36)',
+              roadMajor: '#FCFBF8',
+              roadMajorCasing: 'rgba(196, 190, 175, 0.55)',
+              roadMinor: 'rgba(255, 255, 255, 0.66)',
+              labelMajor: 'rgba(57, 69, 96, 0.62)',
+              labelMinor: 'rgba(107, 119, 147, 0.56)',
+              labelRiver: 'rgba(66, 104, 154, 0.62)',
+            };
 
       // Base land fill
       ctx.fillStyle = palette.land;
@@ -556,9 +576,10 @@ export const FallbackCanvasMap = forwardRef<MapCameraHandle, MapCanvasCommonProp
       for (const road of ARTERIAL_ROADS) {
         drawSmoothPath(road, roadW + 1.8, palette.roadMajorCasing);
       }
-      for (const road of ARTERIAL_ROADS) {
-        drawSmoothPath(road, roadW, palette.roadMajor);
-      }
+      const trafficColors = ['#22c55e', '#f59e0b', '#ef4444', '#22c55e', '#f59e0b'];
+      ARTERIAL_ROADS.forEach((road, idx) => {
+        drawSmoothPath(road, roadW, isTraffic ? trafficColors[idx % trafficColors.length] : palette.roadMajor);
+      });
 
       // Subtle district & river labels
       ctx.textAlign = 'center';
@@ -635,7 +656,7 @@ export const FallbackCanvasMap = forwardRef<MapCameraHandle, MapCanvasCommonProp
       }
 
       ctx.restore();
-    }, [camera, viewport, theme, project, unproject, routeOverlay, distanceOverlay]);
+    }, [camera, viewport, theme, mapLayerMode, project, unproject, routeOverlay, distanceOverlay]);
 
     // Screen-space clustering (selected place never gets swallowed into a cluster)
     const clusters = useMemo<ClusterNode[]>(() => {

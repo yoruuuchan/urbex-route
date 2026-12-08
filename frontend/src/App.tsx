@@ -11,9 +11,12 @@ import type {
   PlaceFilters,
   PlaceStatus,
   PlaceSummary,
+  SavedRoute,
 } from './api/types';
+import { AmapKeyGuideModal } from './components/AmapKeyGuideModal';
 import { AuthGate } from './components/AuthGate';
 import { BasketPanel } from './components/BasketPanel';
+import { FeedbackSheet } from './components/FeedbackSheet';
 import { FilterPopover, countActiveFilters, type ActiveFilters } from './components/FilterPopover';
 import { FloatingControls } from './components/FloatingControls';
 import { ImageLightbox } from './components/ImageLightbox';
@@ -24,6 +27,8 @@ import type {
   MapRouteOverlay,
 } from './components/MapCanvas/FallbackCanvasMap';
 import { MapStage } from './components/MapCanvas/MapStage';
+import { MobileAddPlaceSheet, type MobileAddDraftPrefill } from './components/mobile/MobileAddPlaceSheet';
+import { MobileHomeSheet, type MobileHomeSnap } from './components/mobile/MobileHomeSheet';
 import { PlaceDetailPanel, type MobileSheetSnap } from './components/PlaceDetailPanel';
 import { PlaceFormSheet, type PlaceFormInitialCoord } from './components/PlaceFormSheet';
 import { RoutePanel } from './components/routes/RoutePanel';
@@ -31,6 +36,16 @@ import { SettingsModal } from './components/SettingsModal';
 import { ToastStack, type ToastMessage } from './components/ToastStack';
 import { useMediaQuery } from './hooks/useMediaQuery';
 import { formatNowHHMM, wgs84ToGcj02Display } from './utils/format';
+import { getPreciseLocation } from './utils/location';
+import {
+  clearRecentByScope,
+  loadRecentPlaces,
+  recordRecentPlace,
+  removeRecentPlace,
+  type RecentPlaceEntry,
+} from './utils/recentSearches';
+import { amapMarkerUrl } from './utils/routeExport';
+import { sharePlace, shareTextNative } from './utils/sharing';
 
 const EMPTY_FILTERS: ActiveFilters = {
   status: [],
@@ -73,6 +88,9 @@ export function App() {
   const [filterOptions, setFilterOptions] = useState<PlaceFilters>({ categories: [], tags: [], areas: [] });
   const [basket, setBasket] = useState<Basket>({ items: [], count: 0 });
   const [collections, setCollections] = useState<PlaceCollection[]>([]);
+  const [savedRoutes, setSavedRoutes] = useState<SavedRoute[]>([]);
+  const [recentPlaces, setRecentPlaces] = useState<RecentPlaceEntry[]>(() => loadRecentPlaces());
+  const [userWgsCoord, setUserWgsCoord] = useState<{ lng: number; lat: number } | null>(null);
 
   // Search & filter state
   const [searchText, setSearchText] = useState('');
@@ -83,7 +101,17 @@ export function App() {
   // Panels & selection
   const [surface, setSurface] = useState<RightSurface>({ kind: 'none' });
   const [mobileSnap, setMobileSnap] = useState<MobileSheetSnap>('half');
+  const [mobileHomeSnap, setMobileHomeSnap] = useState<MobileHomeSnap>('collapsed');
+  const [mobileHomeVisual, setMobileHomeVisual] = useState<{ heightPx: number; isCollapsed: boolean }>({
+    heightPx: 74,
+    isCollapsed: true,
+  });
+  const [mobileAddOpen, setMobileAddOpen] = useState(false);
+  const [createPrefill, setCreatePrefill] = useState<MobileAddDraftPrefill | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const [feedbackContext, setFeedbackContext] = useState<string | undefined>(undefined);
+  const [keyGuideOpen, setKeyGuideOpen] = useState(false);
 
   // Selected place detail & nearby
   const [placeDetail, setPlaceDetail] = useState<PlaceDetail | null>(null);
@@ -159,6 +187,9 @@ export function App() {
       setRouteOverlay(null);
       setSettingsOpen(false);
       setFilterOpen(false);
+      setMobileAddOpen(false);
+      setFeedbackOpen(false);
+      setKeyGuideOpen(false);
       mapPicker.current = null;
       setMapPickLabel(null);
     });
@@ -210,16 +241,18 @@ export function App() {
 
   const refreshMetadata = useCallback(async () => {
     try {
-      const [cfg, flt, bsk, library] = await Promise.all([
+      const [cfg, flt, bsk, library, routes] = await Promise.all([
         api.getMapConfig(),
         api.getPlaceFilters(),
         api.getBasket(),
         api.listCollections(),
+        api.listSavedRoutes().catch(() => [] as SavedRoute[]),
       ]);
       setMapConfig(cfg);
       setFilterOptions(flt);
       setBasket(bsk);
       setCollections(library);
+      setSavedRoutes(routes);
     } catch (err) {
       pushToast(getFriendlyErrorMessage(err, '初始化地图配置失败'), { tone: 'error' });
     }
@@ -252,6 +285,17 @@ export function App() {
         if (controller.signal.aborted) return;
         setPlaceDetail(detail);
         setLoadingDetail(false);
+        setRecentPlaces(
+          recordRecentPlace({
+            id: detail.id,
+            name: detail.name,
+            category: detail.category,
+            status: detail.status,
+            address: detail.address,
+            city: detail.city,
+            district: detail.district,
+          }),
+        );
 
         const nb = await api.getNearbyPlaces(
           placeId,
@@ -289,11 +333,84 @@ export function App() {
           basket.items.find((p) => p.id === placeId) ??
           nearbyPlaces.find((p) => p.id === placeId);
         if (target) {
+          setRecentPlaces(
+            recordRecentPlace({
+              id: target.id,
+              name: target.name,
+              category: target.category,
+              status: target.status,
+              address: target.address,
+            }),
+          );
           mapRef.current?.flyTo(target.amapCoordinate.lng, target.amapCoordinate.lat);
         }
       }
     },
     [loadPlaceDetail, places, basket.items, nearbyPlaces],
+  );
+
+  const handleShareMyLocation = useCallback(async () => {
+    try {
+      const { coordinate } = await getPreciseLocation();
+      setUserWgsCoord({ lng: coordinate.lng, lat: coordinate.lat });
+      const [gcjLng, gcjLat] = wgs84ToGcj02Display(coordinate.lng, coordinate.lat);
+      mapRef.current?.flyTo(gcjLng, gcjLat, 16);
+      const url = amapMarkerUrl('我的当前位置', {
+        lng: gcjLng,
+        lat: gcjLat,
+        coordinateSystem: 'GCJ02',
+      });
+      const text = [
+        '我的当前位置',
+        `高德地图：${url}`,
+        `GCJ-02：${gcjLng.toFixed(6)}, ${gcjLat.toFixed(6)}`,
+        `WGS84：${coordinate.lng.toFixed(6)}, ${coordinate.lat.toFixed(6)}`,
+      ].join('\n');
+      const result = await shareTextNative('我的当前位置', text, 'my-location.txt');
+      if (result) pushToast(result, { tone: 'ok' });
+    } catch (err) {
+      pushToast(getFriendlyErrorMessage(err, '获取当前位置失败'), { tone: 'error' });
+    }
+  }, [pushToast]);
+
+  const handleMarkMyLocation = useCallback(async () => {
+    try {
+      const { coordinate } = await getPreciseLocation();
+      setUserWgsCoord({ lng: coordinate.lng, lat: coordinate.lat });
+      const [gcjLng, gcjLat] = wgs84ToGcj02Display(coordinate.lng, coordinate.lat);
+      setDraftPin({ lng: gcjLng, lat: gcjLat });
+      setPickedFormCoord({
+        coordinate,
+        amapDisplay: { lng: gcjLng, lat: gcjLat },
+        triggerReverseGeocode: true,
+      });
+      setCreatePrefill(null);
+      setMobileAddOpen(false);
+      setFilterOpen(false);
+      setSurface({ kind: 'create' });
+      mapRef.current?.flyTo(gcjLng, gcjLat, 16);
+      pushToast('已标记当前位置，可补充地点信息后保存', { tone: 'ok' });
+    } catch (err) {
+      pushToast(getFriendlyErrorMessage(err, '定位失败，可直接点「地图选点」落针'), {
+        tone: 'error',
+      });
+    }
+  }, [pushToast]);
+
+  const handleSharePlaceSummary = useCallback(
+    async (placeId: string, fallbackName: string) => {
+      try {
+        const target =
+          places.find((p) => p.id === placeId) ??
+          basket.items.find((p) => p.id === placeId) ??
+          (await api.getPlace(placeId));
+        const res = await sharePlace(target);
+        if (res) pushToast(res, { tone: 'ok' });
+      } catch (err) {
+        pushToast(getFriendlyErrorMessage(err, `分享「${fallbackName}」失败`), { tone: 'error' });
+      }
+    },
+    [places, basket.items, pushToast],
   );
 
   const selectedPlaceId =
@@ -511,6 +628,7 @@ export function App() {
   ) => {
     setDraftPin(null);
     setPickedFormCoord(null);
+    setCreatePrefill(null);
     setPickMode(false);
     setPlaceDetail(saved);
     await Promise.all([
@@ -613,7 +731,26 @@ export function App() {
   const pickingOnMap = mapPickLabel !== null;
   const desktopRightInset = !isMobile && !pickingOnMap && surface.kind !== 'none' ? 404 : 0;
   const mobileBottomInset =
-    isMobile && surface.kind === 'detail' ? (mobileSnap === 'half' ? 310 : 0) : 0;
+    isMobile && surface.kind === 'detail'
+      ? mobileSnap === 'half'
+        ? 310
+        : 0
+      : isMobile && surface.kind === 'none'
+        ? mobileHomeVisual.heightPx
+        : 0;
+  const hideMobileMapControls =
+    pickingOnMap ||
+    (surface.kind !== 'none' && !(surface.kind === 'detail' && mobileSnap === 'half')) ||
+    (surface.kind === 'none' && !mobileHomeVisual.isCollapsed) ||
+    filterOpen ||
+    mobileAddOpen ||
+    settingsOpen ||
+    feedbackOpen ||
+    keyGuideOpen;
+  const mobileControlsBottomPx =
+    surface.kind === 'detail' && mobileSnap === 'half'
+      ? Math.round((typeof window !== 'undefined' ? window.innerHeight : 844) * 0.5) + 14
+      : mobileHomeVisual.heightPx + 24;
 
   // Render auth gate or loading state
   if (authState === 'checking') {
@@ -659,6 +796,8 @@ export function App() {
         isMobile={isMobile}
         rightInsetPx={desktopRightInset}
         bottomInsetPx={mobileBottomInset}
+        mobileControlsBottomPx={mobileControlsBottomPx}
+        hideMobileControls={hideMobileMapControls}
         onSelectPlace={(id) => {
           if (pickingOnMap) {
             const point = places.find((place) => place.id === id);
@@ -672,6 +811,8 @@ export function App() {
           if (surface.kind === 'detail') {
             setSurface({ kind: 'none' });
             setPlaceDetail(null);
+          } else if (isMobile && mobileHomeSnap !== 'collapsed') {
+            setMobileHomeSnap('collapsed');
           }
         }}
         onMapPick={mapPick}
@@ -685,38 +826,101 @@ export function App() {
         onLocateFeedback={(msg, tone) =>
           pushToast(msg, { tone: tone === 'error' ? 'error' : 'info' })
         }
+        onUserLocationChange={(loc) => {
+          setUserWgsCoord({ lng: loc.wgsLng, lat: loc.wgsLat });
+        }}
+        onOpenKeyGuide={() => setKeyGuideOpen(true)}
       />
 
-      {/* Floating top controls */}
-      {!pickingOnMap && <FloatingControls
-        isMobile={isMobile}
-        searchText={searchText}
-        onSearchChange={setSearchText}
-        places={places}
-        loadingPlaces={loadingPlaces}
-        activeFilterCount={activeFilterCount}
-        filterOpen={filterOpen}
-        onToggleFilter={() => setFilterOpen((v) => !v)}
-        onOpenAdd={() => {
-          setFilterOpen(false);
-          setRelocatingPlace(null);
-          setPickedFormCoord(null);
-          setDraftPin(null);
-          setSurface({ kind: 'create' });
-        }}
-        basketCount={basket.count}
-        basketOpen={surface.kind === 'basket' || surface.kind === 'routes'}
-        onToggleBasket={() => {
-          setFilterOpen(false);
-          setPickMode(false);
-          setSurface((prev) =>
-            prev.kind === 'basket' || prev.kind === 'routes' ? { kind: 'none' } : { kind: 'basket' },
-          );
-        }}
-        onOpenSettings={() => setSettingsOpen(true)}
-        onSelectPlace={(id) => openPlaceDetail(id)}
-        rightInsetPx={desktopRightInset}
-      />}
+      {/* Floating top controls — Desktop only; Mobile uses Apple Maps bottom sheet */}
+      {!isMobile && !pickingOnMap && (
+        <FloatingControls
+          isMobile={false}
+          searchText={searchText}
+          onSearchChange={setSearchText}
+          places={places}
+          loadingPlaces={loadingPlaces}
+          activeFilterCount={activeFilterCount}
+          filterOpen={filterOpen}
+          onToggleFilter={() => setFilterOpen((v) => !v)}
+          onOpenAdd={() => {
+            setFilterOpen(false);
+            setRelocatingPlace(null);
+            setPickedFormCoord(null);
+            setCreatePrefill(null);
+            setDraftPin(null);
+            setSurface({ kind: 'create' });
+          }}
+          basketCount={basket.count}
+          basketOpen={surface.kind === 'basket' || surface.kind === 'routes'}
+          onToggleBasket={() => {
+            setFilterOpen(false);
+            setPickMode(false);
+            setSurface((prev) =>
+              prev.kind === 'basket' || prev.kind === 'routes'
+                ? { kind: 'none' }
+                : { kind: 'basket' },
+            );
+          }}
+          onOpenSettings={() => setSettingsOpen(true)}
+          onSelectPlace={(id) => openPlaceDetail(id)}
+          rightInsetPx={desktopRightInset}
+        />
+      )}
+
+      {/* Apple Maps iOS 26 Mobile Home Sheet (图1 / 图3 / 图4 / 图6 / 图7 / 图8 / 图9) */}
+      {isMobile && !pickingOnMap && surface.kind === 'none' && (
+        <MobileHomeSheet
+          snap={mobileHomeSnap}
+          onSnapChange={setMobileHomeSnap}
+          searchText={searchText}
+          onSearchChange={setSearchText}
+          places={places}
+          loadingPlaces={loadingPlaces}
+          activeFilterCount={activeFilterCount}
+          onOpenFilter={() => setFilterOpen(true)}
+          onOpenSettings={() => setSettingsOpen(true)}
+          onOpenAddSheet={() => {
+            setFilterOpen(false);
+            setMobileAddOpen(true);
+          }}
+          onOpenLibrary={(section) => {
+            setFilterOpen(false);
+            setSurface({ kind: 'library', section });
+          }}
+          onOpenRoutePlanner={() => {
+            setFilterOpen(false);
+            setSurface({ kind: 'routes', initialView: 'edit' });
+          }}
+          onOpenSavedRoutes={() => {
+            setFilterOpen(false);
+            setSurface({ kind: 'routes', initialView: 'saved' });
+          }}
+          onSelectPlace={(id) => openPlaceDetail(id)}
+          basket={basket}
+          basketIds={basketIds}
+          onToggleBasket={(id) => void handleToggleBasket(id)}
+          savedRoutes={savedRoutes}
+          collections={collections}
+          recentPlaces={recentPlaces}
+          onRemoveRecent={(id) => setRecentPlaces(removeRecentPlace(id))}
+          onClearRecentScope={(scope) => {
+            setRecentPlaces(clearRecentByScope(scope));
+            pushToast(scope === 'today' ? '已清除今天的浏览记录' : '已清除更早的浏览记录', {
+              tone: 'info',
+            });
+          }}
+          onSharePlaceSummary={(id, name) => void handleSharePlaceSummary(id, name)}
+          onShareMyLocation={handleShareMyLocation}
+          onMarkMyLocation={handleMarkMyLocation}
+          onOpenFeedback={() => {
+            setFeedbackContext('移动端主页');
+            setFeedbackOpen(true);
+          }}
+          onToast={(msg, tone) => pushToast(msg, { tone: tone ?? 'info' })}
+          onVisualStateChange={setMobileHomeVisual}
+        />
+      )}
 
       {/* Filter Popover / Mobile Sheet */}
       {filterOpen && (
@@ -771,15 +975,27 @@ export function App() {
           uploadingImages={uploadingImages}
           uploadFeedback={uploadFeedback}
           onCopySuccess={(msg) => pushToast(msg, { tone: 'ok' })}
+          userWgsCoord={userWgsCoord}
+          collections={collections}
+          onOpenRoutes={() => setSurface({ kind: 'routes', initialView: 'edit' })}
+          onReportIssue={(placeName) => {
+            setFeedbackContext(`地点详情：${placeName}`);
+            setFeedbackOpen(true);
+          }}
         />
       )}
 
       {/* Create / Edit Place Form */}
       {(surface.kind === 'create' || surface.kind === 'edit') && (
         <PlaceFormSheet
-          key={surface.kind === 'edit' ? `edit-${surface.place.id}` : 'create-place'}
+          key={
+            surface.kind === 'edit'
+              ? `edit-${surface.place.id}`
+              : `create-place-${createPrefill?.linkUrl || createPrefill?.name || 'blank'}`
+          }
           mode={surface.kind}
           editingPlace={surface.kind === 'edit' ? surface.place : null}
+          initialPrefill={surface.kind === 'create' ? createPrefill : null}
           isMobile={isMobile}
           mapConfig={mapConfig}
           availableCategories={filterOptions.categories}
@@ -798,6 +1014,7 @@ export function App() {
             setPickMode(false);
             setDraftPin(null);
             setPickedFormCoord(null);
+            setCreatePrefill(null);
             if (surface.kind === 'edit') {
               setSurface({ kind: 'detail', placeId: surface.place.id });
             } else {
@@ -832,7 +1049,8 @@ export function App() {
           onClose={() => {
             stopMapPick();
             setRouteOverlay(null);
-            setSurface({ kind: 'basket' });
+            void api.listSavedRoutes().then(setSavedRoutes).catch(() => {});
+            setSurface(isMobile ? { kind: 'none' } : { kind: 'basket' });
           }}
         />
       )}
@@ -891,10 +1109,54 @@ export function App() {
           onGeoJsonImported={async () => {
             await Promise.all([fetchPlaces(), api.getPlaceFilters().then(setFilterOptions)]);
           }}
+          onOpenKeyGuide={() => setKeyGuideOpen(true)}
+          onOpenFeedback={() => {
+            setFeedbackContext('设置页面');
+            setFeedbackOpen(true);
+          }}
           onLogout={handleLogout}
           onClose={() => setSettingsOpen(false)}
         />
       )}
+
+      {/* Mobile Add Place Sheet (图5 — link smart parse + quick entry) */}
+      <MobileAddPlaceSheet
+        open={mobileAddOpen}
+        onClose={() => setMobileAddOpen(false)}
+        onProceedToForm={(prefill) => {
+          setRelocatingPlace(null);
+          setPickedFormCoord(null);
+          setDraftPin(null);
+          setCreatePrefill(prefill ?? null);
+          setSurface({ kind: 'create' });
+        }}
+        onPickOnMap={() => {
+          setMobileAddOpen(false);
+          setRelocatingPlace(null);
+          setCreatePrefill(null);
+          setPickMode(true);
+          pushToast('点击地图任意位置落针，自动带入新增地点表单', { tone: 'info' });
+        }}
+        onMarkCurrentLocation={() => {
+          void handleMarkMyLocation();
+        }}
+      />
+
+      {/* Anti-abuse Email Feedback Sheet */}
+      <FeedbackSheet
+        open={feedbackOpen}
+        isMobile={isMobile}
+        contextHint={feedbackContext}
+        onClose={() => setFeedbackOpen(false)}
+      />
+
+      {/* Amap Key Setup Guide Modal */}
+      <AmapKeyGuideModal
+        open={keyGuideOpen}
+        isMobile={isMobile}
+        mapConfig={mapConfig}
+        onClose={() => setKeyGuideOpen(false)}
+      />
 
       {/* Image Lightbox */}
       {lightboxIndex !== null && placeDetail && placeDetail.images.length > 0 && (

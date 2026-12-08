@@ -32,6 +32,7 @@ import {
   type Poi,
 } from '../api/types';
 import { formatCoordPair, formatDistance } from '../utils/format';
+import type { MobileAddDraftPrefill } from './mobile/MobileAddPlaceSheet';
 
 export interface PlaceFormInitialCoord {
   coordinate: CoordinateInput;
@@ -55,6 +56,7 @@ interface PlaceFormSheetProps {
   availableCategories: string[];
   availableTags: string[];
   pickedCoordinate: PlaceFormInitialCoord | null;
+  initialPrefill?: MobileAddDraftPrefill | null;
   pickMode: boolean;
   onStartPickMode: () => void;
   onStopPickMode: () => void;
@@ -75,6 +77,7 @@ export function PlaceFormSheet({
   availableCategories,
   availableTags,
   pickedCoordinate,
+  initialPrefill,
   pickMode,
   onStartPickMode,
   onStopPickMode,
@@ -88,31 +91,36 @@ export function PlaceFormSheet({
   );
 
   // Core fields
-  const [name, setName] = useState(editingPlace?.name ?? '');
+  const [name, setName] = useState(editingPlace?.name ?? initialPrefill?.name ?? '');
   const [coordinate, setCoordinate] = useState<CoordinateInput | null>(
     editingPlace
       ? editingPlace.coordinate
       : pickedCoordinate?.coordinate ?? null,
   );
-  const [address, setAddress] = useState(editingPlace?.address ?? '');
+  const [address, setAddress] = useState(editingPlace?.address ?? initialPrefill?.address ?? '');
   const [province, setProvince] = useState<string | null>(editingPlace?.province ?? null);
   const [city, setCity] = useState<string | null>(editingPlace?.city ?? null);
   const [district, setDistrict] = useState<string | null>(editingPlace?.district ?? null);
   const [adcode, setAdcode] = useState<string | null>(editingPlace?.adcode ?? null);
-  const [category, setCategory] = useState(editingPlace?.category ?? '');
+  const [category, setCategory] = useState(editingPlace?.category ?? initialPrefill?.category ?? '');
   const [customCategoryMode, setCustomCategoryMode] = useState(false);
   const [additionalCategories, setAdditionalCategories] = useState(editingPlace?.additionalCategories ?? []);
   const [categoryInput, setCategoryInput] = useState('');
-  const [tags, setTags] = useState<string[]>(editingPlace?.tags ?? []);
+  const [tags, setTags] = useState<string[]>(editingPlace?.tags ?? initialPrefill?.tags ?? []);
   const [tagInput, setTagInput] = useState('');
   const [status, setStatus] = useState<PlaceStatus>(editingPlace?.status ?? 'want_to_go');
   const [accessStatus, setAccessStatus] = useState<AccessStatus>(
     editingPlace?.accessStatus ?? 'unknown',
   );
   const [accessInfoDate, setAccessInfoDate] = useState(editingPlace?.accessInfoDate ?? '');
-  const [note, setNote] = useState(editingPlace?.note ?? '');
+  const [note, setNote] = useState(editingPlace?.note ?? initialPrefill?.note ?? '');
   const [transportNote, setTransportNote] = useState(editingPlace?.transportNote ?? '');
-  const [links, setLinks] = useState<LinkItem[]>(editingPlace?.links ?? []);
+  const [links, setLinks] = useState<LinkItem[]>(
+    editingPlace?.links ??
+      (initialPrefill?.linkUrl
+        ? [{ url: initialPrefill.linkUrl, title: initialPrefill.linkTitle ?? null }]
+        : []),
+  );
 
   // Share text extraction
   const [shareText, setShareText] = useState('');

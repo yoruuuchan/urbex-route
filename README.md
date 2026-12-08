@@ -23,9 +23,9 @@ Mock 在 `http://127.0.0.1:8001` 启动，测试密码为 `urbex-mock-only`。�
 uv run --locked uvicorn urbex.app:create_app --factory --host 127.0.0.1 --port 8000 --no-access-log
 ```
 
-地点、图片、路线清单和备份可独立使用。高德 JS 底图需要 Web 端 Key 和对应安全密钥。POI 与逆地理编码需要另一把 Web 服务 Key。各变量的含义和上线前的核对项见架构说明与交接文档。 [后端架构](docs/backend-architecture.md) · [前端交接](docs/frontend-handoff.md)
+地点、图片、路线清单和备份可独立使用。高德 JS 底图需要 Web 端 Key 和对应安全密钥。POI 与逆地理编码需要另一把 Web 服务 Key。各变量的含义和上线前的核对项见架构说明与交接文档。 [高德 Key 配置指引](docs/amap-key-guide.md) · [后端架构](docs/backend-architecture.md) · [前端交接](docs/frontend-handoff.md)
 
-在地图的「切换图层」菜单可以选「高德卫星影像」，沿用上述 Web 端 Key。
+在地图的「切换模式」面板可以选「标准 / 路况 / 卫星」，沿用上述 Web 端 Key。
 
 ## 规划与出行
 
