@@ -299,7 +299,6 @@ export const OpenMapView = forwardRef<MapCameraHandle, OpenMapViewProps>(functio
       minZoom: AIRSPACE_MIN_ZOOM,
       maxZoom: map.getMaxZoom(),
       maxNativeZoom: AIRSPACE_MAX_NATIVE_ZOOM,
-      crossOrigin: true,
     }).addTo(map);
 
     return () => {
@@ -370,11 +369,11 @@ export const OpenMapView = forwardRef<MapCameraHandle, OpenMapViewProps>(functio
       timer = window.setTimeout(refresh, 280);
     };
 
-    map.on('moveend zoomend', schedule);
+    map.on('moveend zoomend resize', schedule);
     refresh();
 
     return () => {
-      map.off('moveend zoomend', schedule);
+      map.off('moveend zoomend resize', schedule);
       if (timer !== null) window.clearTimeout(timer);
       controller?.abort();
       clear();

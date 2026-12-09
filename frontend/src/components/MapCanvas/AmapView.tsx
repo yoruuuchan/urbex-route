@@ -3,7 +3,11 @@ import { api } from '../../api/client';
 import type { AmapSdk, CoordinateInput, MapLayerMode, PlaceSummary } from '../../api/types';
 import { loadLocalAmapConfig } from '../../local/amapKeys';
 import { gcj02ToWgs84, wgs84ToGcj02 } from '../../local/coords';
-import { AIRSPACE_TILE_BASE_URL, airspaceTileBounds, visibleAirspaceTiles } from './airspaceTiles';
+import {
+  AIRSPACE_MIN_ZOOM,
+  AIRSPACE_TILE_BASE_URL,
+  visibleAirspaceTiles,
+} from './airspaceTiles';
 import { djiRequestBounds } from './djiZones';
 import type { MapCameraHandle, MapCanvasCommonProps } from './FallbackCanvasMap';
 import { buildMarkerSvgHtml, getMarkerVisual } from './markerStyle';
@@ -27,6 +31,25 @@ interface AmapViewProps extends MapCanvasCommonProps {
 }
 
 const sdkLoadCache = new Map<string, Promise<any>>();
+
+type AirspaceTileCacheEntry =
+  | { status: 'loading'; img: HTMLImageElement }
+  | { status: 'loaded'; img: HTMLImageElement }
+  | { status: 'error' };
+
+const AIRSPACE_TILE_CACHE_LIMIT = 256;
+const airspaceTileCache = new Map<string, AirspaceTileCacheEntry>();
+const airspaceTileListeners = new Set<() => void>();
+
+function putAirspaceTileCache(key: string, entry: AirspaceTileCacheEntry): void {
+  airspaceTileCache.delete(key);
+  airspaceTileCache.set(key, entry);
+  while (airspaceTileCache.size > AIRSPACE_TILE_CACHE_LIMIT) {
+    const oldest = airspaceTileCache.keys().next().value;
+    if (oldest === undefined) break;
+    airspaceTileCache.delete(oldest);
+  }
+}
 
 function loadAmapSdk(sdk: AmapSdk): Promise<any> {
   const localCfg = loadLocalAmapConfig();
@@ -229,6 +252,9 @@ export const AmapView = forwardRef<MapCameraHandle, AmapViewProps>(function Amap
           viewMode: '2D',
           mapStyle: theme === 'yoru' ? 'amap://styles/darkblue' : 'amap://styles/whitesmoke',
           showBuildingBlock: false,
+          WebGLParams: {
+            preserveDrawingBuffer: true,
+          },
         });
         instance = map;
         setMap(map);
@@ -494,58 +520,148 @@ export const AmapView = forwardRef<MapCameraHandle, AmapViewProps>(function Amap
 
   useEffect(() => {
     const AMap = window.AMap;
-    if (!map || !AMap || !airspaceOverlayEnabled) return;
+    if (!map || !AMap || !airspaceOverlayEnabled || !AMap.CustomLayer) return;
 
-    const layersByTile = new Map<string, object>();
-    const updateAirspaceTiles = () => {
-      const bounds = map.getBounds();
+    const canvas = document.createElement('canvas');
+    canvas.style.pointerEvents = 'none';
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    let disposed = false;
+    let rafId: number | null = null;
+
+    const renderTiles = () => {
+      if (disposed) return;
+      const size = map.getSize?.();
+      const width = Math.round(size?.width ?? containerRef.current?.clientWidth ?? 0);
+      const height = Math.round(size?.height ?? containerRef.current?.clientHeight ?? 0);
+      if (width <= 0 || height <= 0) return;
+
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const pixelWidth = Math.round(width * dpr);
+      const pixelHeight = Math.round(height * dpr);
+      if (canvas.width !== pixelWidth || canvas.height !== pixelHeight) {
+        canvas.width = pixelWidth;
+        canvas.height = pixelHeight;
+        canvas.style.width = `${width}px`;
+        canvas.style.height = `${height}px`;
+      }
+
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, width, height);
+
+      const zoom = map.getZoom?.();
+      if (typeof zoom !== 'number' || !Number.isFinite(zoom)) return;
+      const bounds = map.getBounds?.();
       if (!bounds) return;
 
       const southwest = bounds.getSouthWest();
       const northeast = bounds.getNorthEast();
       const wgsSouthwest = gcj02ToWgs84(southwest.getLng(), southwest.getLat());
       const wgsNortheast = gcj02ToWgs84(northeast.getLng(), northeast.getLat());
-      const visibleKeys = new Set<string>();
-      const entering: object[] = [];
+      const midLng = (wgsSouthwest.lng + wgsNortheast.lng) / 2;
+      const midLat = (wgsSouthwest.lat + wgsNortheast.lat) / 2;
+      const colEdges = new Map<number, number>();
+      const rowEdges = new Map<number, number>();
 
-      for (const tile of visibleAirspaceTiles(map.getZoom(), wgsSouthwest, wgsNortheast)) {
+      const getColEdgeX = (z: number, col: number): number | null => {
+        const cached = colEdges.get(col);
+        if (cached !== undefined) return cached;
+        const lng = (col / 2 ** z) * 360 - 180;
+        const gcj = wgs84ToGcj02(lng, midLat);
+        const pt = map.lngLatToContainer([gcj.lng, gcj.lat]);
+        if (!pt || !Number.isFinite(pt.x)) return null;
+        const x = Math.round(pt.x);
+        colEdges.set(col, x);
+        return x;
+      };
+
+      const getRowEdgeY = (z: number, row: number): number | null => {
+        const cached = rowEdges.get(row);
+        if (cached !== undefined) return cached;
+        const lat = (Math.atan(Math.sinh(Math.PI * (1 - (2 * row) / 2 ** z))) * 180) / Math.PI;
+        const gcj = wgs84ToGcj02(midLng, lat);
+        const pt = map.lngLatToContainer([gcj.lng, gcj.lat]);
+        if (!pt || !Number.isFinite(pt.y)) return null;
+        const y = Math.round(pt.y);
+        rowEdges.set(row, y);
+        return y;
+      };
+
+      for (const tile of visibleAirspaceTiles(zoom, wgsSouthwest, wgsNortheast)) {
         const key = `${tile.z}/${tile.x}/${tile.y}`;
-        visibleKeys.add(key);
-        if (layersByTile.has(key)) continue;
+        let entry = airspaceTileCache.get(key);
+        if (!entry) {
+          const img = new Image();
+          img.crossOrigin = 'anonymous';
+          img.decoding = 'async';
+          entry = { status: 'loading', img };
+          putAirspaceTileCache(key, entry);
+          img.onload = () => {
+            putAirspaceTileCache(key, { status: 'loaded', img });
+            for (const notify of airspaceTileListeners) notify();
+          };
+          img.onerror = () => {
+            putAirspaceTileCache(key, { status: 'error' });
+          };
+          img.src = `${AIRSPACE_TILE_BASE_URL}/${key}.png`;
+          continue;
+        }
+        if (entry.status !== 'loaded') continue;
+        putAirspaceTileCache(key, entry);
 
-        const { west, south, east, north } = airspaceTileBounds(tile);
-        const sw = wgs84ToGcj02(west, south);
-        const ne = wgs84ToGcj02(east, north);
-        const layer = new AMap.ImageLayer({
-          url: `${AIRSPACE_TILE_BASE_URL}/${key}.png`,
-          bounds: new AMap.Bounds([sw.lng, sw.lat], [ne.lng, ne.lat]),
-          // Above base, road and traffic layers, below route and distance overlays.
-          zIndex: 20,
-        });
-        layersByTile.set(key, layer);
-        entering.push(layer);
-      }
+        const x0 = getColEdgeX(tile.z, tile.x);
+        const x1 = getColEdgeX(tile.z, tile.x + 1);
+        const y0 = getRowEdgeY(tile.z, tile.y);
+        const y1 = getRowEdgeY(tile.z, tile.y + 1);
+        if (x0 === null || x1 === null || y0 === null || y1 === null) continue;
 
-      const leaving: object[] = [];
-      for (const [key, layer] of layersByTile) {
-        if (visibleKeys.has(key)) continue;
-        layersByTile.delete(key);
-        leaving.push(layer);
+        const drawW = x1 - x0;
+        const drawH = y1 - y0;
+        if (drawW <= 0 || drawH <= 0) continue;
+        if (x1 < 0 || y1 < 0 || x0 > width || y0 > height) continue;
+
+        ctx.drawImage(entry.img, x0, y0, drawW, drawH);
       }
-      if (leaving.length) map.remove(leaving);
-      if (entering.length) map.add(entering);
     };
 
-    const events = ['complete', 'moveend', 'zoomend', 'resize'] as const;
-    for (const event of events) map.on(event, updateAirspaceTiles);
-    updateAirspaceTiles();
+    const scheduleRender = () => {
+      if (disposed || rafId !== null) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = null;
+        renderTiles();
+      });
+    };
+
+    airspaceTileListeners.add(scheduleRender);
+
+    const layer = new AMap.CustomLayer(canvas, {
+      zooms: [AIRSPACE_MIN_ZOOM, 20],
+      // Above base, road and traffic layers, below DJI zones, route and distance overlays.
+      zIndex: 20,
+      alwaysRender: true,
+    });
+    layer.render = renderTiles;
+    layer.setMap(map);
+    scheduleRender();
 
     const stop = () => {
       if (stopAirspaceOverlayRef.current !== stop) return;
       stopAirspaceOverlayRef.current = null;
-      for (const event of events) map.off(event, updateAirspaceTiles);
-      if (layersByTile.size) map.remove([...layersByTile.values()]);
-      layersByTile.clear();
+      disposed = true;
+      airspaceTileListeners.delete(scheduleRender);
+      if (rafId !== null) {
+        window.cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      layer.render = () => {};
+      layer.hide?.();
+      layer.setMap?.(null);
+      map.removeLayer?.(layer);
+      layer.destroy?.();
+      canvas.remove();
     };
     stopAirspaceOverlayRef.current = stop;
     return stop;
@@ -620,15 +736,14 @@ export const AmapView = forwardRef<MapCameraHandle, AmapViewProps>(function Amap
       timer = window.setTimeout(refresh, 280);
     };
 
-    map.on('moveend', schedule);
-    map.on('zoomend', schedule);
+    const events = ['complete', 'moveend', 'zoomend', 'resize'] as const;
+    for (const event of events) map.on(event, schedule);
     refresh();
 
     const stop = () => {
       if (stopDjiOverlayRef.current !== stop) return;
       stopDjiOverlayRef.current = null;
-      map.off('moveend', schedule);
-      map.off('zoomend', schedule);
+      for (const event of events) map.off(event, schedule);
       if (timer !== null) window.clearTimeout(timer);
       controller?.abort();
       clear();

@@ -196,3 +196,20 @@ def test_dji_zones_requires_session_unless_public_demo(settings):
     with login(settings, respond, public_demo=True) as client:
         response = client.get(ZONES, params=BOUNDS)
     assert response.status_code == 200 and response.json() == {"zones": []}
+
+
+def test_dji_zones_handles_polar_circle_without_domain_error(settings):
+    def respond(_request):
+        return httpx.Response(
+            200,
+            json=payload(
+                area(area_id=99, sub_areas=[circle(90.0, 0.0, 1000)]),
+            ),
+        )
+
+    with login(settings, respond) as client:
+        response = client.get(ZONES, params=BOUNDS)
+    assert response.status_code == 200
+    zones = response.json()["zones"]
+    assert len(zones) == 1
+    assert len(zones[0]["polygons"][0]) == 73

@@ -219,6 +219,36 @@ export function isLocalFirstMode(): boolean {
   return getStorageRuntimeMode() !== 'server_private';
 }
 
+let serverMapProbePromise: Promise<void> | null = null;
+
+function probeServerMapConfig(): Promise<void> {
+  if (isNativeApp()) return Promise.resolve();
+  if (serverMapProbePromise) return serverMapProbePromise;
+  const probe = (async () => {
+    try {
+      const sRes = await fetch('/api/v1/auth/session', { credentials: 'same-origin' });
+      if (sRes.ok) {
+        const sData = (await sRes.json()) as { authenticated?: boolean; demoMode?: boolean };
+        if (sData.demoMode || sData.authenticated) {
+          const cfgRes = await fetch('/api/v1/map/config', { credentials: 'same-origin' });
+          if (cfgRes.ok) {
+            const cfg = (await cfgRes.json()) as MapConfig;
+            setCachedServerMapConfig(cfg);
+          }
+        }
+      }
+    } catch {
+      // ignore; free no-key map works seamlessly without server
+    }
+  })().finally(() => {
+    if (serverMapProbePromise === probe) {
+      serverMapProbePromise = null;
+    }
+  });
+  serverMapProbePromise = probe;
+  return probe;
+}
+
 export const api = {
   // System & Auth
   health: () =>
@@ -229,23 +259,7 @@ export const api = {
   getSession: async (): Promise<Session & { demoMode?: boolean }> => {
     if (isLocalFirstMode()) {
       // On web demo, silently check session first; only fetch public map-config when server advertises demoMode
-      if (!isNativeApp()) {
-        try {
-          const sRes = await fetch('/api/v1/auth/session', { credentials: 'same-origin' });
-          if (sRes.ok) {
-            const sData = (await sRes.json()) as { authenticated?: boolean; demoMode?: boolean };
-            if (sData.demoMode || sData.authenticated) {
-              const cfgRes = await fetch('/api/v1/map/config', { credentials: 'same-origin' });
-              if (cfgRes.ok) {
-                const cfg = (await cfgRes.json()) as MapConfig;
-                setCachedServerMapConfig(cfg);
-              }
-            }
-          }
-        } catch {
-          // ignore; free no-key map works seamlessly without server
-        }
-      }
+      await probeServerMapConfig();
       return { authenticated: true, demoMode: !isNativeApp() };
     }
     return request<Session>('/api/v1/auth/session', {
@@ -528,7 +542,15 @@ export const api = {
       : request<RouteLeg>('/api/v1/routes/plan/leg', { method: 'POST', body, signal }),
 
   // Map
-  getMapConfig: () => (isLocalFirstMode() ? localStore.getMapConfig() : request<MapConfig>('/api/v1/map/config')),
+  getMapConfig: async () => {
+    if (isLocalFirstMode()) {
+      if (serverMapProbePromise) {
+        await serverMapProbePromise;
+      }
+      return localStore.getMapConfig();
+    }
+    return request<MapConfig>('/api/v1/map/config');
+  },
 
   getDjiAirspaceZones: (bounds: MapBoundsWgs84, signal?: AbortSignal) => {
     const qs = toQueryString([
@@ -537,7 +559,10 @@ export const api = {
       ['east', bounds.east],
       ['north', bounds.north],
     ]);
-    return request<DjiAirspaceZones>(`/api/v1/airspace/dji-zones${qs}`, { signal });
+    return request<DjiAirspaceZones>(`/api/v1/airspace/dji-zones${qs}`, {
+      signal,
+      suppressUnauthorized: isLocalFirstMode(),
+    });
   },
 
   searchPoi: (

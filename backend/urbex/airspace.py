@@ -98,10 +98,10 @@ def circle_ring(center: dict) -> list[tuple[float, float]] | None:
     ring = []
     for index in range(CIRCLE_POINTS):
         bearing = math.tau * index / CIRCLE_POINTS
-        point_lat = math.asin(
-            math.sin(start_lat) * math.cos(angular)
-            + math.cos(start_lat) * math.sin(angular) * math.cos(bearing)
-        )
+        sin_lat = math.sin(start_lat) * math.cos(angular) + math.cos(start_lat) * math.sin(
+            angular
+        ) * math.cos(bearing)
+        point_lat = math.asin(max(-1.0, min(1.0, sin_lat)))
         point_lng = start_lng + math.atan2(
             math.sin(bearing) * math.sin(angular) * math.cos(start_lat),
             math.cos(angular) - math.sin(start_lat) * math.sin(point_lat),

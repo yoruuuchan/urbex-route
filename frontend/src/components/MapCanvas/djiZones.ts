@@ -6,6 +6,14 @@ import type { MapBoundsWgs84 } from '../../api/types';
 export const DJI_MAX_VIEW_SPAN_DEGREES = 6;
 
 export function djiRequestBounds(bounds: MapBoundsWgs84): MapBoundsWgs84 | null {
+  if (
+    !Number.isFinite(bounds.west) ||
+    !Number.isFinite(bounds.south) ||
+    !Number.isFinite(bounds.east) ||
+    !Number.isFinite(bounds.north)
+  ) {
+    return null;
+  }
   const west = Math.max(bounds.west, -180);
   const east = Math.min(bounds.east, 180);
   const south = Math.max(bounds.south, -90);
