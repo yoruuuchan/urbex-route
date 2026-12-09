@@ -512,10 +512,10 @@ export const OpenMapView = forwardRef<MapCameraHandle, OpenMapViewProps>(functio
       <div ref={containerRef} className="open-map-canvas" />
       {mapLayerMode === 'traffic' && (
         <div className="am-traffic-notice ya-glass-strong" data-glass-tier="veil">
-          <span>免费开源底图暂不含实时路况</span>
+          <span>免费默认地图暂不含实时路况</span>
           {onOpenKeyGuide && (
             <button type="button" onClick={onOpenKeyGuide}>
-              填高德 Key 解锁
+              接入高德开启
             </button>
           )}
         </div>

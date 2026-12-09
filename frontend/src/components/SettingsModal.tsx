@@ -486,18 +486,18 @@ export function SettingsModal({
                 <span>当前地图底图</span>
                 <span className="status-flag">
                   <span className={`ya-dot ${mapConfig?.sdk ? 'success' : 'frost'}`} />
-                  <span>{mapConfig?.sdk ? '高德 2.0 实时底图' : '免费开源实景地图（Esri · 免 Key）'}</span>
+                  <span>{mapConfig?.sdk ? '高德地图' : '免费默认地图'}</span>
                 </span>
               </div>
               <div className="status-kv">
-                <span>高德 POI / 精准算路</span>
+                <span>搜地点 / 精准算路</span>
                 <span className="status-flag">
                   <span
                     className={`ya-dot ${
                       mapConfig?.placeSearchAvailable ? 'success' : 'warning'
                     }`}
                   />
-                  <span>{mapConfig?.placeSearchAvailable ? '已启用' : '离线直线估算（填 Key 可升级）'}</span>
+                  <span>{mapConfig?.placeSearchAvailable ? '已启用' : '离线估算（接入高德可升级）'}</span>
                 </span>
               </div>
               <div className="status-kv">
@@ -517,7 +517,7 @@ export function SettingsModal({
                     }}
                   >
                     <KeyRound size={14} strokeWidth={1.85} />
-                    <span>配置高德 Key / 切换地图源</span>
+                    <span>接入高德地图 / 切换地图源</span>
                   </button>
                 )}
                 {onOpenFeedback && (

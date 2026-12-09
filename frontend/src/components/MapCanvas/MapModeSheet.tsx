@@ -148,9 +148,7 @@ export function MapModeSheet({
 
             <div className="am-map-mode-foot">
               <span className="am-map-mode-provider">
-                {useLiveAmap
-                  ? '高德地图 2.0 · 实时底图服务'
-                  : '免费开源实景地图（Esri 街道 / 卫星 · 免 Key）'}
+                {useLiveAmap ? '当前使用高德地图' : '当前为免费默认地图'}
               </span>
               {!useLiveAmap && onOpenKeyGuide && (
                 <button
@@ -161,7 +159,7 @@ export function MapModeSheet({
                     onOpenKeyGuide();
                   }}
                 >
-                  <span>配置高德 Key 解锁路况与 POI</span>
+                  <span>接入高德地图，开启实时路况与搜地点</span>
                   <ChevronRight size={13} strokeWidth={2} />
                 </button>
               )}

@@ -112,8 +112,8 @@ export function AmapKeyGuideModal({
                   <KeyRound size={17} strokeWidth={2} />
                 </span>
                 <div>
-                  <h2 className="am-feedback-title">地图源与高德 Key 配置</h2>
-                  <p className="am-feedback-sub">默认免费开源真地图 · 填高德 Key 可解锁路况/POI</p>
+                  <h2 className="am-feedback-title">地图源与高德接入</h2>
+                  <p className="am-feedback-sub">当前为免费默认地图 · 接入高德可开启实时路况与搜地点</p>
                 </div>
               </div>
               <button
@@ -131,13 +131,13 @@ export function AmapKeyGuideModal({
               <div className="am-key-status-row">
                 <div className="am-key-status-pill">
                   <span className={`ya-dot ${mapConfig?.sdk ? 'success' : 'frost'}`} />
-                  <span>当前底图：{mapConfig?.sdk ? '高德 2.0' : '开源免费地图（免 Key）'}</span>
+                  <span>当前底图：{mapConfig?.sdk ? '高德地图' : '免费默认地图'}</span>
                 </div>
                 <div className="am-key-status-pill">
                   <span
                     className={`ya-dot ${mapConfig?.placeSearchAvailable ? 'success' : 'warning'}`}
                   />
-                  <span>POI / 实时算路：{mapConfig?.placeSearchAvailable ? '已启用' : '离线估算'}</span>
+                  <span>搜地点 / 实时算路：{mapConfig?.placeSearchAvailable ? '已启用' : '离线估算'}</span>
                 </div>
               </div>
 
@@ -162,8 +162,8 @@ export function AmapKeyGuideModal({
                     {(
                       [
                         { id: 'auto', label: '自动优先' },
-                        { id: 'open', label: '开源免 Key' },
-                        { id: 'amap', label: '高德 2.0' },
+                        { id: 'open', label: '免费默认地图' },
+                        { id: 'amap', label: '高德地图' },
                       ] as const
                     ).map((opt) => (
                       <button
