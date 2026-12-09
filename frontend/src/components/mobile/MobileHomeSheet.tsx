@@ -159,6 +159,7 @@ export function MobileHomeSheet({
     savedOrderIds,
     togglePin,
     setPinnedOrder,
+    addPinnedMany,
     removePinnedMany,
     setSavedOrder,
   } = useUserProfile();
@@ -447,6 +448,49 @@ export function MobileHomeSheet({
     () => activeEditablePlaces.filter((place) => selectedEditIds.has(place.id)),
     [activeEditablePlaces, selectedEditIds],
   );
+
+  const pinnedIdSet = useMemo(() => new Set(pinnedIds), [pinnedIds]);
+  const unpinnedSelectedPlaces = useMemo(
+    () => selectedEditablePlaces.filter((place) => !pinnedIdSet.has(place.id)),
+    [selectedEditablePlaces, pinnedIdSet],
+  );
+  const allSelectedArePinned =
+    selectedEditablePlaces.length > 0 && unpinnedSelectedPlaces.length === 0;
+
+  const handleBatchTogglePin = useCallback(() => {
+    if (selectedEditablePlaces.length === 0) return;
+    if (allSelectedArePinned) {
+      const ids = selectedEditablePlaces.map((place) => place.id);
+      removePinnedMany(ids);
+      setSelectedEditIds(new Set());
+      setMultiSelectMode(false);
+      onToast(
+        selectedEditablePlaces.length === 1
+          ? `已取消置顶「${selectedEditablePlaces[0].name}」`
+          : `已取消置顶 ${selectedEditablePlaces.length} 个地点`,
+        'ok',
+      );
+      return;
+    }
+    const idsToPin = unpinnedSelectedPlaces.map((place) => place.id);
+    const added = addPinnedMany(idsToPin);
+    setSelectedEditIds(new Set());
+    setMultiSelectMode(false);
+    if (added === 1 && selectedEditablePlaces.length === 1) {
+      onToast(`已置顶「${unpinnedSelectedPlaces[0].name}」`, 'ok');
+    } else if (added < selectedEditablePlaces.length) {
+      onToast(`已新置顶 ${added} 个地点（共 ${selectedEditablePlaces.length} 个已置顶）`, 'ok');
+    } else if (added > 0) {
+      onToast(`已置顶 ${added} 个地点`, 'ok');
+    }
+  }, [
+    selectedEditablePlaces,
+    allSelectedArePinned,
+    unpinnedSelectedPlaces,
+    removePinnedMany,
+    addPinnedMany,
+    onToast,
+  ]);
 
   const confirmDialogCopy = useMemo(() => {
     if (!pendingDelete) return null;
@@ -1574,33 +1618,69 @@ export function MobileHomeSheet({
         <div className="am-floating-pill-dock">
           <div className="am-glass-action-pill am-multiselect-dock-pill" data-glass-host="">
             <LiquidGlassLayer tier="prism" live />
-            <button
-              type="button"
-              className="am-multiselect-delete-btn"
-              disabled={selectedEditablePlaces.length === 0}
-              onClick={() => {
-                if (selectedEditablePlaces.length === 0) return;
-                setPendingDelete({
-                  scope: subview as 'places-pinned' | 'places-saved',
-                  items: selectedEditablePlaces,
-                });
-              }}
-            >
-              {subview === 'places-pinned' ? (
+            {subview === 'places-saved' ? (
+              <>
+                <button
+                  type="button"
+                  className="am-multiselect-action-btn am-multiselect-pin-btn"
+                  disabled={selectedEditablePlaces.length === 0}
+                  onClick={handleBatchTogglePin}
+                >
+                  {allSelectedArePinned ? (
+                    <PinOff size={16} strokeWidth={2.1} />
+                  ) : (
+                    <Pin size={16} strokeWidth={2.1} />
+                  )}
+                  <span>
+                    {selectedEditablePlaces.length > 0
+                      ? allSelectedArePinned
+                        ? `取消置顶 (${selectedEditablePlaces.length})`
+                        : `置顶 (${selectedEditablePlaces.length})`
+                      : '置顶'}
+                  </span>
+                </button>
+                <span className="am-multiselect-divider" aria-hidden="true" />
+                <button
+                  type="button"
+                  className="am-multiselect-action-btn am-multiselect-delete-btn"
+                  disabled={selectedEditablePlaces.length === 0}
+                  onClick={() => {
+                    if (selectedEditablePlaces.length === 0) return;
+                    setPendingDelete({
+                      scope: 'places-saved',
+                      items: selectedEditablePlaces,
+                    });
+                  }}
+                >
+                  <Trash2 size={16} strokeWidth={2.1} />
+                  <span>
+                    {selectedEditablePlaces.length > 0
+                      ? `删除 (${selectedEditablePlaces.length})`
+                      : '删除'}
+                  </span>
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                className="am-multiselect-action-btn am-multiselect-delete-btn"
+                disabled={selectedEditablePlaces.length === 0}
+                onClick={() => {
+                  if (selectedEditablePlaces.length === 0) return;
+                  setPendingDelete({
+                    scope: 'places-pinned',
+                    items: selectedEditablePlaces,
+                  });
+                }}
+              >
                 <PinOff size={17} strokeWidth={2.1} />
-              ) : (
-                <Trash2 size={17} strokeWidth={2.1} />
-              )}
-              <span>
-                {subview === 'places-pinned'
-                  ? selectedEditablePlaces.length > 0
+                <span>
+                  {selectedEditablePlaces.length > 0
                     ? `取消置顶 (${selectedEditablePlaces.length})`
-                    : '选择要取消置顶的地点'
-                  : selectedEditablePlaces.length > 0
-                    ? `删除地点 (${selectedEditablePlaces.length})`
-                    : '选择要删除的地点'}
-              </span>
-            </button>
+                    : '选择要取消置顶的地点'}
+                </span>
+              </button>
+            )}
           </div>
         </div>
       )}

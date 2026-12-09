@@ -120,6 +120,21 @@ export function togglePinnedPlaceId(placeId: string): { ids: string[]; pinned: b
   return { ids: savePinnedPlaceIds(next), pinned: !exists };
 }
 
+export function addPinnedPlaceIds(placeIds: string[]): { ids: string[]; added: number } {
+  const current = loadPinnedPlaceIds();
+  if (placeIds.length === 0) return { ids: current, added: 0 };
+  const existing = new Set(current);
+  const toAdd: string[] = [];
+  for (const id of placeIds) {
+    if (!existing.has(id)) {
+      existing.add(id);
+      toAdd.push(id);
+    }
+  }
+  if (toAdd.length === 0) return { ids: current, added: 0 };
+  return { ids: savePinnedPlaceIds([...toAdd, ...current]), added: toAdd.length };
+}
+
 export function removePinnedPlaceIds(placeIds: string[]): string[] {
   if (placeIds.length === 0) return loadPinnedPlaceIds();
   const removeSet = new Set(placeIds);
@@ -177,6 +192,12 @@ export function useUserProfile() {
     return saved;
   }, []);
 
+  const addPinnedMany = useCallback((ids: string[]) => {
+    const result = addPinnedPlaceIds(ids);
+    setPinnedIds(result.ids);
+    return result.added;
+  }, []);
+
   const removePinnedMany = useCallback((ids: string[]) => {
     const saved = removePinnedPlaceIds(ids);
     setPinnedIds(saved);
@@ -197,6 +218,7 @@ export function useUserProfile() {
     resetAvatar,
     togglePin,
     setPinnedOrder,
+    addPinnedMany,
     removePinnedMany,
     setSavedOrder,
   };

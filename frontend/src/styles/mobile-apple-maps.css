@@ -2388,27 +2388,55 @@
   filter: brightness(0.94);
 }
 
-/* Multi-select floating glass batch delete capsule */
+/* Multi-select floating glass batch action capsule */
 .am-multiselect-dock-pill {
   padding: 0 8px;
+  gap: 2px;
 }
 
-.am-multiselect-delete-btn {
+.am-multiselect-dock-pill[data-glass-ready]::after {
+  background: rgba(255, 255, 255, 0.44);
+}
+
+[data-theme='yoru'] .am-multiselect-dock-pill[data-glass-ready]::after {
+  background: rgba(28, 28, 34, 0.52);
+}
+
+.am-multiselect-divider {
+  width: 1px;
+  height: 22px;
+  background: var(--am-divider);
+  flex-shrink: 0;
+}
+
+.am-multiselect-action-btn {
   height: 42px;
-  padding: 0 18px;
+  padding: 0 16px;
   border: none;
   border-radius: 999px;
   background: transparent;
-  color: #ff3b30;
   font-size: var(--am-type-title);
   font-weight: var(--weight-medium);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 7px;
+  gap: 6px;
   cursor: pointer;
   white-space: nowrap;
   transition: transform var(--dur-tap) ease, background var(--dur-fast) ease, opacity var(--dur-fast) ease;
+}
+
+.am-multiselect-pin-btn {
+  color: var(--am-ios-blue);
+}
+
+.am-multiselect-pin-btn:active:not(:disabled) {
+  transform: scale(0.95);
+  background: var(--am-ios-pill-bg);
+}
+
+.am-multiselect-delete-btn {
+  color: #ff3b30;
 }
 
 [data-theme='yoru'] .am-multiselect-delete-btn {
@@ -2420,7 +2448,7 @@
   background: rgba(255, 59, 48, 0.1);
 }
 
-.am-multiselect-delete-btn:disabled {
+.am-multiselect-action-btn:disabled {
   color: var(--ink-3);
   opacity: 0.65;
   cursor: default;
