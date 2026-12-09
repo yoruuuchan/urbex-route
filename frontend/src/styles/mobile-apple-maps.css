@@ -424,16 +424,22 @@
 
 .am-map-mode-guide-link {
   border: none;
-  background: var(--am-blue-soft);
-  color: var(--am-blue);
+  background: transparent;
+  color: var(--am-ios-blue);
   font-size: var(--am-type-caption);
   font-weight: var(--weight-medium);
-  padding: 6px 12px;
-  border-radius: 999px;
+  padding: 4px 6px;
+  border-radius: 8px;
   display: inline-flex;
   align-items: center;
-  gap: 3px;
+  gap: 2px;
   cursor: pointer;
+  transition: opacity var(--dur-fast) ease, transform var(--dur-tap) ease;
+}
+
+.am-map-mode-guide-link:active {
+  opacity: 0.6;
+  transform: scale(0.98);
 }
 
 /* ==================== Mobile Home Sheet ==================== */
