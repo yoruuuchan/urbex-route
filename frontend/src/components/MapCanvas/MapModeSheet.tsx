@@ -148,7 +148,7 @@ export function MapModeSheet({
 
             <div className="am-map-mode-foot">
               <span className="am-map-mode-provider">
-                {useLiveAmap ? '当前使用高德地图' : '当前为免费默认地图'}
+                {useLiveAmap ? '当前为高德地图' : '当前为默认地图'}
               </span>
               {!useLiveAmap && onOpenKeyGuide && (
                 <button
@@ -159,7 +159,7 @@ export function MapModeSheet({
                     onOpenKeyGuide();
                   }}
                 >
-                  <span>接入高德地图，开启实时路况与搜地点</span>
+                  <span>免费接入高德地图，开启实时路况与搜地点</span>
                   <ChevronRight size={13} strokeWidth={2} />
                 </button>
               )}

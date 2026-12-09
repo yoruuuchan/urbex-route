@@ -3587,11 +3587,17 @@
 
 /* Amap Key Guide Modal */
 .am-key-guide-scroll {
-  padding: 16px 16px 22px;
+  flex: 1;
+  min-height: 0;
+  padding: 16px 16px calc(24px + env(safe-area-inset-bottom));
   overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 16px;
+}
+
+.am-key-guide-scroll > * {
+  flex-shrink: 0;
 }
 
 .am-key-status-row {
@@ -3828,6 +3834,151 @@
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+.am-key-active-banner {
+  padding: 10px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.am-key-active-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--am-type-body);
+  font-weight: var(--weight-medium);
+  color: var(--ink-1);
+}
+
+.am-key-step-card {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.am-key-step-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.am-key-step-head strong {
+  font-size: var(--am-type-title);
+  font-weight: var(--weight-semibold);
+  color: var(--ink-1);
+}
+
+.am-key-step-num {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--am-ios-pill-bg);
+  color: var(--am-ios-blue);
+  font-size: var(--am-type-caption);
+  font-weight: var(--weight-semibold);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.am-key-simple-list {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: var(--am-type-body);
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+
+.am-key-simple-list strong {
+  color: var(--ink-1);
+  font-weight: var(--weight-medium);
+}
+
+.am-key-portal-btn {
+  height: 42px;
+  padding: 0 16px;
+  border-radius: 999px;
+  background: var(--am-ios-pill-bg);
+  color: var(--am-ios-blue);
+  font-size: var(--am-type-body);
+  font-weight: var(--weight-medium);
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  transition: background var(--dur-fast) ease, transform var(--dur-tap) ease;
+}
+
+.am-key-portal-btn:active {
+  background: var(--am-ios-pill-bg-active);
+  transform: scale(0.98);
+}
+
+.am-key-privacy-note {
+  margin: 0;
+  text-align: center;
+  font-size: var(--am-type-caption);
+  line-height: 1.45;
+  color: var(--ink-3);
+}
+
+.am-key-advanced-card {
+  overflow: hidden;
+}
+
+.am-key-advanced-toggle {
+  width: 100%;
+  border: none;
+  background: transparent;
+  padding: 14px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: var(--am-type-caption);
+  font-weight: var(--weight-medium);
+  color: var(--ink-3);
+  text-align: left;
+  cursor: pointer;
+}
+
+.am-key-advanced-chevron {
+  flex-shrink: 0;
+  transition: transform var(--dur-fast) ease;
+}
+
+.am-key-advanced-chevron.open {
+  transform: rotate(180deg);
+}
+
+.am-key-advanced-body {
+  padding: 2px 16px 16px;
+  border-top: 1px solid var(--am-divider);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.am-key-field-hint {
+  font-size: var(--am-type-caption);
+  font-weight: var(--weight-regular);
+  line-height: 1.45;
+  color: var(--ink-3);
+}
+
+.am-key-doc-link {
+  align-self: center;
+  font-size: var(--am-type-caption);
+  padding: 4px 8px;
 }
 
 /* ==================== Global Mobile Consistency Sweep (< 860px) ==================== */

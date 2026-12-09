@@ -486,7 +486,7 @@ export function SettingsModal({
                 <span>当前地图底图</span>
                 <span className="status-flag">
                   <span className={`ya-dot ${mapConfig?.sdk ? 'success' : 'frost'}`} />
-                  <span>{mapConfig?.sdk ? '高德地图' : '免费默认地图'}</span>
+                  <span>{mapConfig?.sdk ? '高德地图' : '默认地图'}</span>
                 </span>
               </div>
               <div className="status-kv">
@@ -497,7 +497,7 @@ export function SettingsModal({
                       mapConfig?.placeSearchAvailable ? 'success' : 'warning'
                     }`}
                   />
-                  <span>{mapConfig?.placeSearchAvailable ? '已启用' : '离线估算（接入高德可升级）'}</span>
+                  <span>{mapConfig?.placeSearchAvailable ? '已启用' : '离线估算（可免费接入高德）'}</span>
                 </span>
               </div>
               <div className="status-kv">
@@ -517,7 +517,7 @@ export function SettingsModal({
                     }}
                   >
                     <KeyRound size={14} strokeWidth={1.85} />
-                    <span>接入高德地图 / 切换地图源</span>
+                    <span>免费接入高德地图</span>
                   </button>
                 )}
                 {onOpenFeedback && (
