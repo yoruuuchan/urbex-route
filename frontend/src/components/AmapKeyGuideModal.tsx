@@ -231,7 +231,7 @@ export function AmapKeyGuideModal({
                 </button>
 
                 <p className="am-key-privacy-note">
-                  仅保存在你当前设备本地，不会上传。这两串字符相当于你的个人地图通行证，请勿截图或外传给他人，以免免费额度被盗用。
+                  仅存当前设备，切勿截图或外传给他人。
                 </p>
               </div>
 
