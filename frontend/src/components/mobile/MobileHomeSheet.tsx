@@ -849,7 +849,7 @@ export function MobileHomeSheet({
     >
       {/* Grabber + Top Bar (1:1 draggable across collapsed / half / expanded) */}
       <div
-        className="am-sheet-header-drag"
+        className={`am-sheet-header-drag${subview !== 'home' ? ' is-subview' : ''}`}
         onPointerDown={handleGrabPointerDown}
         onPointerMove={handleGrabPointerMove}
         onPointerUp={(e) => finishGrabDrag(e, false)}

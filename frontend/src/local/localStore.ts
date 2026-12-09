@@ -61,6 +61,7 @@ import { DEMO_SEED_PLACES, generateDemoCoverBlob } from './seedDemo';
 
 const DB_NAME = 'urbex-route-local-v1';
 const DB_VERSION = 1;
+const DEMO_SEED_VERSION = 2;
 const MAX_IMAGES_PER_PLACE = 5;
 
 interface StoredPlace {
@@ -126,6 +127,7 @@ interface StoredStateDoc {
   key: 'singleton';
   basketIds: string[];
   seeded: boolean;
+  seedVersion?: number;
 }
 
 let dbPromise: Promise<IDBDatabase> | null = null;
@@ -324,7 +326,53 @@ export async function seedDemoDataset(): Promise<void> {
     key: 'singleton',
     basketIds: [DEMO_SEED_PLACES[0].id, DEMO_SEED_PLACES[2].id],
     seeded: true,
+    seedVersion: DEMO_SEED_VERSION,
   });
+}
+
+async function appendMissingDemoPlaces(existingPlaces: StoredPlace[]): Promise<void> {
+  const existingIds = new Set(existingPlaces.map((p) => p.id));
+  const missing = DEMO_SEED_PLACES.filter((seed) => !existingIds.has(seed.id));
+  if (missing.length === 0) return;
+
+  const now = new Date().toISOString();
+  for (const seed of missing) {
+    const coverId = generateUuid();
+    const cover = await generateDemoCoverBlob(seed.coverPalette, seed.name, seed.coverLabel);
+    await putOne<StoredImage>('images', {
+      id: coverId,
+      placeId: seed.id,
+      blob: cover.blob,
+      width: cover.width,
+      height: cover.height,
+      byteSize: cover.blob.size,
+      createdAt: now,
+    });
+    await putOne<StoredPlace>('places', {
+      id: seed.id,
+      name: seed.name,
+      wgsLng: seed.wgsLng,
+      wgsLat: seed.wgsLat,
+      address: seed.address,
+      province: seed.province,
+      city: seed.city,
+      district: seed.district,
+      adcode: seed.adcode,
+      category: seed.category,
+      additionalCategories: [...seed.additionalCategories],
+      tags: [...seed.tags],
+      status: seed.status,
+      accessStatus: seed.accessStatus,
+      accessInfoDate: seed.accessInfoDate,
+      note: seed.note,
+      transportNote: seed.transportNote,
+      links: [...seed.links],
+      imageIds: [coverId],
+      deletedAt: null,
+      createdAt: now,
+      updatedAt: now,
+    });
+  }
 }
 
 export async function clearAllLocalData(): Promise<void> {
@@ -338,7 +386,12 @@ export async function clearAllLocalData(): Promise<void> {
     clearStore('departures'),
     clearStore('routes'),
   ]);
-  await saveSingletonState({ key: 'singleton', basketIds: [], seeded: true });
+  await saveSingletonState({
+    key: 'singleton',
+    basketIds: [],
+    seeded: true,
+    seedVersion: DEMO_SEED_VERSION,
+  });
 }
 
 export async function ensureLocalInitialized(): Promise<void> {
@@ -352,8 +405,20 @@ export async function ensureLocalInitialized(): Promise<void> {
         await seedDemoDataset();
       } else {
         // Native Android APK: start clean for user's own private collection
-        await saveSingletonState({ key: 'singleton', basketIds: [], seeded: true });
+        await saveSingletonState({
+          key: 'singleton',
+          basketIds: [],
+          seeded: true,
+          seedVersion: DEMO_SEED_VERSION,
+        });
       }
+    } else if (!isNativeApp() && (state.seedVersion ?? 1) < DEMO_SEED_VERSION) {
+      // Incrementally top up newly added demo places without touching user edits or deletions
+      await appendMissingDemoPlaces(existingPlaces);
+      await saveSingletonState({
+        ...state,
+        seedVersion: DEMO_SEED_VERSION,
+      });
     }
   })();
   return initPromise;

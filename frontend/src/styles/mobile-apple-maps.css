@@ -506,6 +506,33 @@
   );
 }
 
+/* Subview sticky header: progressive frost + sheet-color fade on ::before (keeps child glass hosts out of nested backdrop roots) */
+.am-home-sheet:not(.is-collapsed) .am-sheet-header-drag.is-subview {
+  background: none;
+}
+
+.am-home-sheet:not(.is-collapsed) .am-sheet-header-drag.is-subview::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: -18px;
+  z-index: -1;
+  pointer-events: none;
+  background: linear-gradient(
+    to bottom,
+    rgba(var(--am-sheet-rgb), calc(0.98 * var(--am-pill-reveal, 1) * var(--am-sheet-alpha, 1))) 0%,
+    rgba(var(--am-sheet-rgb), calc(0.94 * var(--am-pill-reveal, 1) * var(--am-sheet-alpha, 1))) 64%,
+    rgba(var(--am-sheet-rgb), calc(0.68 * var(--am-pill-reveal, 1) * var(--am-sheet-alpha, 1))) 82%,
+    rgba(var(--am-sheet-rgb), 0) 100%
+  );
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 72%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 72%, transparent 100%);
+}
+
 .am-grabber-bar {
   width: calc(44px + 6px * var(--am-pill-reveal, 1));
   height: calc(4.5px + 0.5px * var(--am-pill-reveal, 1));
@@ -1975,12 +2002,12 @@
   inset: 1px;
   z-index: -1;
   border-radius: inherit;
-  background: rgba(var(--glass-tint-rgb), 0.34);
+  background: rgba(var(--glass-tint-rgb), 0.18);
   pointer-events: none;
 }
 
 [data-theme='yoru'] .am-glass-action-pill[data-glass-ready]::after {
-  background: rgba(34, 34, 40, 0.38);
+  background: rgba(34, 34, 40, 0.24);
 }
 
 .am-dock-icon-btn {
@@ -1994,6 +2021,14 @@
   place-items: center;
   cursor: pointer;
   transition: transform var(--dur-tap) ease, background var(--dur-fast) ease, color var(--dur-fast) ease;
+}
+
+.am-glass-action-pill[data-glass-ready] .am-dock-icon-btn svg {
+  filter: drop-shadow(0 1px 0 rgba(255, 255, 255, 0.72));
+}
+
+[data-theme='yoru'] .am-glass-action-pill[data-glass-ready] .am-dock-icon-btn svg {
+  filter: drop-shadow(0 1px 4px rgba(0, 0, 0, 0.55));
 }
 
 .am-dock-icon-btn:active {
@@ -2079,12 +2114,12 @@
   inset: 1px;
   z-index: -1;
   border-radius: inherit;
-  background: rgba(var(--glass-tint-rgb), 0.36);
+  background: rgba(var(--glass-tint-rgb), 0.22);
   pointer-events: none;
 }
 
 [data-theme='yoru'] .am-edit-header-pill[data-glass-ready]::after {
-  background: rgba(34, 34, 40, 0.42);
+  background: rgba(34, 34, 40, 0.28);
 }
 
 .am-edit-header-pill:active {
