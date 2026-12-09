@@ -13,7 +13,6 @@ import {
   ChevronLeft,
   ChevronRight,
   FolderOpen,
-  LayoutGrid,
   MapPin,
   MessageSquareWarning,
   MoreHorizontal,
@@ -41,7 +40,7 @@ import {
   type SavedRoute,
 } from '../../api/types';
 import { applyRubberBand, GLASS_SPRING } from '../../utils/glassOptics';
-import { isTodayTimestamp, type RecentPlaceEntry } from '../../utils/recentSearches';
+import { getRecentTimeBucket, type RecentPlaceEntry, type RecentTimeBucket } from '../../utils/recentSearches';
 import { useUserProfile } from '../../utils/userProfile';
 import { CategoryBadge } from '../CategoryBadge';
 import { GlassConfirmDialog } from '../glass/GlassConfirmDialog';
@@ -81,7 +80,7 @@ interface MobileHomeSheetProps {
   collections: PlaceCollection[];
   recentPlaces: RecentPlaceEntry[];
   onRemoveRecent: (id: string) => void;
-  onClearRecentScope: (scope: 'today' | 'earlier') => void;
+  onClearRecentScope: (scope: RecentTimeBucket) => void;
   onSharePlaceSummary: (placeId: string, fallbackName: string) => void;
   onDeletePlaces: (targets: Array<{ id: string; name: string }>) => Promise<void>;
   onShareMyLocation: () => Promise<void>;
@@ -548,11 +547,15 @@ export function MobileHomeSheet({
   }, [validRecentPlaces, places]);
 
   const todayRecents = useMemo(
-    () => validRecentPlaces.filter((item) => isTodayTimestamp(item.timestamp)),
+    () => validRecentPlaces.filter((item) => getRecentTimeBucket(item.timestamp) === 'today'),
+    [validRecentPlaces],
+  );
+  const weekRecents = useMemo(
+    () => validRecentPlaces.filter((item) => getRecentTimeBucket(item.timestamp) === 'week'),
     [validRecentPlaces],
   );
   const earlierRecents = useMemo(
-    () => validRecentPlaces.filter((item) => !isTodayTimestamp(item.timestamp)),
+    () => validRecentPlaces.filter((item) => getRecentTimeBucket(item.timestamp) === 'earlier'),
     [validRecentPlaces],
   );
 
@@ -1255,6 +1258,34 @@ export function MobileHomeSheet({
                     </div>
                   )}
 
+                  {weekRecents.length > 0 && (
+                    <div className="am-group-block">
+                      <div className="am-group-head">
+                        <span>本周</span>
+                        <button
+                          type="button"
+                          className="am-link-blue-btn"
+                          onClick={() => onClearRecentScope('week')}
+                        >
+                          清除
+                        </button>
+                      </div>
+                      <div className="am-card am-grouped-list">
+                        {weekRecents.map((entry) =>
+                          renderPlaceRow({
+                            menuKey: `rec-w-${entry.id}`,
+                            placeId: entry.placeId,
+                            name: entry.name,
+                            subtitle: entry.subtitle,
+                            category: entry.category,
+                            status: entry.status,
+                            removableRecentId: entry.id,
+                          }),
+                        )}
+                      </div>
+                    </div>
+                  )}
+
                   {earlierRecents.length > 0 && (
                     <div className="am-group-block">
                       <div className="am-group-head">
@@ -1685,10 +1716,10 @@ export function MobileHomeSheet({
         </div>
       )}
 
-      {/* 图8：你的路线清单全屏子页底部居中悬浮玻璃双钮 [ + | ⊞ ] */}
+      {/* 你的路线清单全屏子页底部居中悬浮玻璃按钮 [ + ] */}
       {!isCollapsed && subview === 'routes' && (
         <div className="am-floating-pill-dock">
-          <div className="am-glass-action-pill dual" data-glass-host="">
+          <div className="am-glass-action-pill single" data-glass-host="">
             <LiquidGlassLayer tier="prism" live />
             <button
               type="button"
@@ -1698,15 +1729,6 @@ export function MobileHomeSheet({
               aria-label="新建与规划路线"
             >
               <Plus size={20} strokeWidth={2.2} />
-            </button>
-            <button
-              type="button"
-              className="am-dock-icon-btn"
-              onClick={() => onOpenLibrary('collections')}
-              title="查看地点合集"
-              aria-label="查看地点合集"
-            >
-              <LayoutGrid size={19} strokeWidth={2} />
             </button>
           </div>
         </div>

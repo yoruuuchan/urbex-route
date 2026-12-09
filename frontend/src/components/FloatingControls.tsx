@@ -237,8 +237,8 @@ export function FloatingControls({
             data-glass-tier="dew"
             className="ctrl-pill ya-glass-strong icon-only"
             onClick={onOpenSettings}
-            title="设置与备份"
-            aria-label="设置与备份"
+            title="设置"
+            aria-label="设置"
           >
             <Settings size={16} strokeWidth={1.75} />
           </motion.button>

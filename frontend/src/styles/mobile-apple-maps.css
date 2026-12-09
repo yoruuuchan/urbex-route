@@ -244,8 +244,8 @@
 
 .am-map-fab-divider {
   width: 28px;
-  height: 1px;
-  background: var(--am-divider);
+  height: 0;
+  border-top: 1px solid var(--am-divider);
   flex-shrink: 0;
 }
 
@@ -970,7 +970,6 @@
 .am-home-sheet .am-list-row-wrap + .am-list-row-wrap::before {
   left: 70px;
   right: 16px;
-  height: 0.5px;
 }
 
 .am-home-sheet .am-list-title {
@@ -1015,8 +1014,9 @@
   top: 0;
   left: 64px;
   right: 16px;
-  height: 1px;
-  background: var(--am-divider);
+  height: 0;
+  border-top: 1px solid var(--am-divider);
+  pointer-events: none;
 }
 
 .am-list-row {
@@ -1116,8 +1116,9 @@
   top: 0;
   left: 50px;
   right: 0;
-  height: 1px;
-  background: var(--am-divider);
+  height: 0;
+  border-top: 1px solid var(--am-divider);
+  pointer-events: none;
 }
 
 .am-dir-icon {
@@ -1695,10 +1696,17 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 4px;
-  font-size: var(--am-type-caption);
-  font-weight: var(--weight-caption);
+  padding: 0 6px;
+  font-size: 13.5px;
+  font-weight: var(--weight-medium);
   color: var(--ink-3);
+}
+
+.am-group-head .am-link-blue-btn {
+  color: var(--am-ios-blue);
+  font-size: var(--am-type-body);
+  font-weight: var(--weight-medium);
+  padding: 2px 4px;
 }
 
 .am-routes-subview-body {
@@ -2055,6 +2063,17 @@
   backdrop-filter: blur(22px) saturate(170%);
   box-shadow: var(--am-glass-pill-rim), var(--am-glass-pill-shadow);
   border: 1px solid var(--am-card-border);
+}
+
+.am-glass-action-pill.single {
+  width: 54px;
+  padding: 0;
+  justify-content: center;
+}
+
+.am-glass-action-pill.single .am-dock-icon-btn {
+  width: 54px;
+  height: 54px;
 }
 
 .am-glass-action-pill[data-glass-ready]::after {
@@ -2522,7 +2541,6 @@
 .am-pin-sheet .am-list-row-wrap + .am-list-row-wrap::before {
   left: 70px;
   right: 16px;
-  height: 0.5px;
 }
 
 .am-pin-pick-btn {
@@ -2953,59 +2971,183 @@
 
 /* ==================== Mobile Apple Maps Place Detail Sheet ==================== */
 .am-detail-sheet {
+  --am-detail-dock: clamp(0, (var(--am-detail-lift) - var(--am-detail-collapsed-lift)) / var(--am-detail-dock-travel), 1);
+  --am-detail-inset: calc(var(--am-detail-open-inset) + (var(--am-detail-floating-inset) - var(--am-detail-open-inset)) * (1 - var(--am-detail-dock)));
+  --am-detail-height: calc(var(--am-detail-lift) - var(--am-detail-inset));
+  --am-detail-half: clamp(0, (var(--am-detail-height) - var(--am-detail-collapsed-height)) / (var(--am-detail-half-height) - var(--am-detail-collapsed-height)), 1);
+  --am-detail-coverage: clamp(0, (var(--am-detail-height) - var(--am-detail-collapsed-height)) / (var(--am-detail-opaque-height) - var(--am-detail-collapsed-height)), 1);
+  --am-detail-header-progress: clamp(0, var(--am-detail-half) / 0.4, 1);
+  --am-detail-reveal: calc(var(--am-detail-header-progress) * var(--am-detail-header-progress) * (3 - 2 * var(--am-detail-header-progress)));
+  --am-sheet-alpha: calc(0.13 + 0.87 * var(--am-detail-coverage) * var(--am-detail-coverage) * var(--am-detail-coverage));
+  --am-sheet-blur: calc(36px * var(--am-detail-coverage) * (1 - var(--am-detail-coverage)));
+  --am-detail-side: calc(1px * var(--am-detail-open-inset) + (22px - 1px * var(--am-detail-open-inset)) * (1 - var(--am-detail-dock)));
   position: fixed;
-  left: 0;
-  right: 0;
-  bottom: 0;
+  left: var(--am-detail-side);
+  right: var(--am-detail-side);
+  bottom: calc(var(--am-detail-inset) * 1px + env(safe-area-inset-bottom, 0px) * (1 - var(--am-detail-dock)));
+  height: calc(var(--am-detail-height) * 1px + env(safe-area-inset-bottom, 0px) * var(--am-detail-dock));
   z-index: 36;
-  border-radius: 28px 28px 0 0;
-  background: rgba(var(--am-sheet-rgb), var(--am-sheet-alpha, 0.8));
-  -webkit-backdrop-filter: blur(24px) saturate(165%);
-  backdrop-filter: blur(24px) saturate(165%);
-  box-shadow: inset 0 1px 0 var(--am-sheet-rim), var(--am-sheet-shadow);
-  border-top: 1px solid var(--am-card-border);
+  border-radius: calc(32px + 6px * var(--am-detail-dock));
+  background: rgba(var(--am-sheet-rgb), var(--am-sheet-alpha, 0.92));
+  -webkit-backdrop-filter: blur(var(--am-sheet-blur)) saturate(calc(1.65 - 0.65 * var(--am-detail-coverage)));
+  backdrop-filter: blur(var(--am-sheet-blur)) saturate(calc(1.65 - 0.65 * var(--am-detail-coverage)));
+  box-shadow:
+    inset 0 1px 0 var(--am-sheet-rim),
+    var(--am-sheet-shadow);
+  border: 1px solid var(--am-card-border);
+  border-color: color-mix(in srgb, var(--am-card-border) calc(var(--am-detail-reveal) * 100%), var(--am-search-glass-border));
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  transition: height 340ms var(--ease-crisp), transform 280ms var(--ease-crisp), background 240ms ease;
 }
 
-.am-detail-sheet.half {
-  height: 50dvh;
-  min-height: 356px;
+.am-detail-sheet.is-collapsed {
+  overflow: visible;
+  isolation: isolate;
 }
 
-.am-detail-sheet.expanded {
-  height: 92dvh;
-  background: rgba(var(--am-sheet-rgb), var(--am-sheet-alpha, 0.99));
-}
-
-.am-detail-sheet.dragging {
-  transition: none !important;
+/* Remove backdrop-filter on fully expanded solid sheet so child Liquid Glass bottom pill
+   composites cleanly without a nested Backdrop Root in Chromium */
+.am-detail-sheet.is-opaque {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 
 .am-detail-top {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 10;
   flex-shrink: 0;
-  padding: 8px 16px 10px;
+  padding: calc(4px + 3px * var(--am-detail-reveal, 1)) calc(12px + 4px * var(--am-detail-reveal, 1)) calc(8px + 4px * var(--am-detail-reveal, 1));
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
-  transition: border-color var(--dur-fast) ease, background var(--dur-fast) ease;
-  border-bottom: 1px solid transparent;
 }
 
-.am-detail-top.scrolled {
-  border-bottom-color: var(--am-divider);
-  background: rgba(var(--am-sheet-rgb), 0.92);
-  -webkit-backdrop-filter: blur(18px);
-  backdrop-filter: blur(18px);
+/* Progressive frost fade behind floating header when open (mirrors MobileHomeSheet subview header) */
+.am-detail-sheet:not(.is-pill-glass) .am-detail-top::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: -24px;
+  z-index: -1;
+  pointer-events: none;
+  background: linear-gradient(
+    to bottom,
+    rgba(var(--am-sheet-rgb), calc(0.84 * var(--am-detail-reveal, 1) * var(--am-sheet-alpha, 1))) 0%,
+    rgba(var(--am-sheet-rgb), calc(0.62 * var(--am-detail-reveal, 1) * var(--am-sheet-alpha, 1))) 42%,
+    rgba(var(--am-sheet-rgb), calc(0.24 * var(--am-detail-reveal, 1) * var(--am-sheet-alpha, 1))) 74%,
+    rgba(var(--am-sheet-rgb), 0) 100%
+  );
+  -webkit-backdrop-filter: blur(12px) saturate(145%);
+  backdrop-filter: blur(12px) saturate(145%);
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    #000 0%,
+    rgba(0, 0, 0, 0.92) 42%,
+    rgba(0, 0, 0, 0.4) 72%,
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    #000 0%,
+    rgba(0, 0, 0, 0.92) 42%,
+    rgba(0, 0, 0, 0.4) 72%,
+    transparent 100%
+  );
+}
+
+.am-detail-sheet.is-pill-glass .am-detail-top,
+.am-detail-sheet.is-pill-glass .am-detail-top[data-glass-host] {
+  height: calc(var(--am-detail-collapsed-height) * 1px);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 5px 12px 9px;
+  border-radius: inherit;
+  isolation: isolate;
+  cursor: pointer;
+  background: var(--am-search-glass-bg);
+  -webkit-backdrop-filter: var(--am-search-glass-filter);
+  backdrop-filter: var(--am-search-glass-filter);
+  border: 1px solid var(--am-search-glass-border);
+  box-shadow: var(--am-search-glass-shadow);
+}
+
+/* Match MobileHomeSheet collapsed search pill optical clarity (0.16 subtle sheet tint, zero opaque fog) */
+.am-detail-sheet.is-pill-glass .am-detail-top[data-glass-host][data-glass-ready]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: rgba(var(--am-sheet-rgb), calc(0.18 * (1 - var(--am-detail-reveal))));
+  pointer-events: none;
+}
+
+.am-detail-sheet.is-pill-glass .am-detail-title-center h2,
+.am-detail-sheet.is-pill-glass .am-detail-title-center p,
+.am-detail-sheet.is-pill-glass .am-detail-nav-btn {
+  text-shadow: var(--ink-shadow);
+}
+
+.am-detail-sheet .am-grabber-bar {
+  width: calc(44px + 6px * var(--am-detail-reveal, 1));
+  height: calc(4.5px + 0.5px * var(--am-detail-reveal, 1));
+  margin: 0 auto calc(2px + 8px * var(--am-detail-reveal, 1));
 }
 
 .am-detail-nav-bar {
   display: grid;
-  grid-template-columns: 36px minmax(0, 1fr) 36px;
+  grid-template-columns: 38px minmax(0, 1fr) 38px;
   align-items: center;
   gap: 10px;
+  min-height: 40px;
+}
+
+.am-detail-sheet .am-detail-nav-btn {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: none;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  color: var(--ink-1);
+  background: var(--lg-surface), var(--am-circle-btn-bg);
+  -webkit-backdrop-filter: blur(14px) saturate(150%);
+  backdrop-filter: blur(14px) saturate(150%);
+  box-shadow: var(--am-glass-pill-rim), 0 4px 12px -4px rgba(15, 23, 42, 0.14);
+  transition:
+    transform var(--dur-tap) ease,
+    background var(--dur-fast) ease,
+    box-shadow var(--dur-fast) ease,
+    opacity var(--dur-fast) ease;
+}
+
+.am-detail-sheet .am-detail-nav-btn:active {
+  transform: scale(0.92);
+}
+
+.am-detail-sheet .am-detail-nav-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.am-detail-sheet.is-pill-glass .am-detail-nav-btn {
+  background: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: none;
+}
+
+.am-detail-sheet.is-pill-glass .am-detail-nav-btn:active {
+  background: var(--am-input-bg);
 }
 
 .am-detail-title-center {
@@ -3015,9 +3157,9 @@
 
 .am-detail-title-center h2 {
   margin: 0;
-  font-size: var(--am-type-section);
+  font-size: calc(16px + 2px * var(--am-detail-reveal, 1));
   font-weight: var(--weight-semibold);
-  line-height: 1.28;
+  line-height: 1.24;
   color: var(--ink-1);
   letter-spacing: var(--tracking-tight);
   white-space: nowrap;
@@ -3029,10 +3171,15 @@
   margin: 2px 0 0;
   font-size: var(--am-type-caption);
   font-weight: var(--weight-regular);
-  color: var(--ink-3);
+  line-height: 1.3;
+  color: var(--ink-2);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.am-detail-sheet:not(.is-pill-glass) .am-detail-title-center p {
+  color: var(--ink-3);
 }
 
 .am-detail-scroll {
@@ -3041,7 +3188,21 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
-  padding: 6px 16px calc(94px + env(safe-area-inset-bottom));
+  scrollbar-width: none;
+  padding: 84px 16px calc(94px + env(safe-area-inset-bottom));
+}
+
+.am-detail-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.am-detail-sheet.is-moving .am-detail-scroll {
+  opacity: clamp(0, (var(--am-detail-height) - 94) / 54, 1);
+}
+
+.am-detail-sheet.is-moving .am-floating-pill-dock {
+  opacity: clamp(0, (var(--am-detail-height) - 210) / 80, 1);
+  pointer-events: none;
 }
 
 .am-detail-body {
@@ -4253,6 +4414,11 @@
     padding: 4px;
   }
 
+  .settings-modal .settings-nav-divider {
+    border-top-color: var(--am-divider);
+    margin: 2px 12px 2px 60px;
+  }
+
   .settings-modal .settings-nav-row {
     border-radius: 16px;
     padding: 10px 12px;
@@ -4263,7 +4429,13 @@
     height: 36px;
     border-radius: 50%;
     background: var(--am-input-bg);
-    color: var(--ink-1);
+    color: var(--am-blue);
+    box-shadow: none;
+  }
+
+  .settings-modal .settings-nav-ico.danger {
+    background: rgba(255, 59, 48, 0.1);
+    color: var(--error-500);
   }
 
   .settings-modal .settings-footer {

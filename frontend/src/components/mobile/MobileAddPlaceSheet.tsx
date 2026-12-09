@@ -4,8 +4,6 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
-  ClipboardPaste,
-  Crosshair,
   Link2,
   MapPin,
   PenLine,
@@ -29,7 +27,6 @@ interface MobileAddPlaceSheetProps {
   onClose: () => void;
   onProceedToForm: (prefill?: MobileAddDraftPrefill) => void;
   onPickOnMap: () => void;
-  onMarkCurrentLocation: () => void;
 }
 
 const LINK_OR_SHARE_RE = /https?:\/\/|xhslink|xiaohongshu|douyin|dianping|【|】/i;
@@ -44,7 +41,6 @@ export function MobileAddPlaceSheet({
   onClose,
   onProceedToForm,
   onPickOnMap,
-  onMarkCurrentLocation,
 }: MobileAddPlaceSheetProps) {
   const [inputText, setInputText] = useState('');
   const [parsing, setParsing] = useState(false);
@@ -313,26 +309,9 @@ export function MobileAddPlaceSheet({
                 </div>
               )}
 
-              {/* All directly actionable creation methods in one clean grouped card */}
-              <div className="am-section-kicker">快捷落点方式</div>
+              {/* Directly actionable map/manual creation methods (link paste lives in the top input bar) */}
+              <div className="am-section-kicker">其他落点方式</div>
               <div className="am-card am-grouped-list">
-                <div className="am-list-row-wrap">
-                  <button
-                    type="button"
-                    className="am-list-row"
-                    onClick={() => void handleClipboardPaste()}
-                  >
-                    <span className="am-action-icon-circle">
-                      <ClipboardPaste size={18} strokeWidth={1.9} />
-                    </span>
-                    <span className="am-list-main">
-                      <span className="am-list-title">粘贴剪贴板链接自动识别</span>
-                      <span className="am-list-sub">支持小红书、抖音、网页分享文案</span>
-                    </span>
-                    <ChevronRight size={16} strokeWidth={2} className="am-muted-chevron" />
-                  </button>
-                </div>
-
                 <div className="am-list-row-wrap">
                   <button
                     type="button"
@@ -348,26 +327,6 @@ export function MobileAddPlaceSheet({
                     <span className="am-list-main">
                       <span className="am-list-title">在地图上点选落针</span>
                       <span className="am-list-sub">回到地图点击任意位置精准定坐标</span>
-                    </span>
-                    <ChevronRight size={16} strokeWidth={2} className="am-muted-chevron" />
-                  </button>
-                </div>
-
-                <div className="am-list-row-wrap">
-                  <button
-                    type="button"
-                    className="am-list-row"
-                    onClick={() => {
-                      onClose();
-                      onMarkCurrentLocation();
-                    }}
-                  >
-                    <span className="am-action-icon-circle">
-                      <Crosshair size={18} strokeWidth={1.9} />
-                    </span>
-                    <span className="am-list-main">
-                      <span className="am-list-title">标记我当前的位置</span>
-                      <span className="am-list-sub">读取当前 GPS 坐标并立刻创建地点</span>
                     </span>
                     <ChevronRight size={16} strokeWidth={2} className="am-muted-chevron" />
                   </button>

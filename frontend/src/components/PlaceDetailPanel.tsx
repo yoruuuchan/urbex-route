@@ -1,4 +1,13 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+  animate,
+  motion,
+  useMotionValue,
+  useMotionValueEvent,
+  useReducedMotion,
+  type AnimationPlaybackControls,
+  type MotionStyle,
+} from 'motion/react';
 import {
   Bus,
   Check,
@@ -11,7 +20,6 @@ import {
   ImagePlus,
   Link2,
   MapPin,
-  MessageSquareWarning,
   MoreHorizontal,
   Navigation,
   Pencil,
@@ -47,7 +55,7 @@ import {
   getAccessBadgeTone,
   getStatusBadgeTone,
 } from '../utils/format';
-import { applyRubberBand } from '../utils/glassOptics';
+import { applyRubberBand, GLASS_SPRING } from '../utils/glassOptics';
 import { sharePlace } from '../utils/sharing';
 import { useUserProfile } from '../utils/userProfile';
 import { CategoryBadge } from './CategoryBadge';
@@ -80,7 +88,46 @@ function buildDirectAmapNavUrl(place: PlaceDetail): string {
   return uri.href;
 }
 
-export type MobileSheetSnap = 'half' | 'expanded';
+export type MobileSheetSnap = 'collapsed' | 'half' | 'expanded';
+
+export interface MobileDetailVisualState {
+  heightPx: number;
+  liftPx: number;
+  mapControlsOpacity: number;
+}
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, value));
+}
+
+const DETAIL_COLLAPSED_BOTTOM_MARGIN = 24;
+const DETAIL_COLLAPSED_HEIGHT = 64;
+const DETAIL_OPEN_SHEET_INSET = 8;
+const DETAIL_DOCK_TRAVEL = 84 - (DETAIL_COLLAPSED_BOTTOM_MARGIN - DETAIL_OPEN_SHEET_INSET);
+const DETAIL_OPAQUE_VIEWPORT_RATIO = 0.64;
+const DETAIL_MAP_CONTROLS_FADE_FRACTION = 0.3;
+
+export const initialMobileDetailVisualState: MobileDetailVisualState = {
+  heightPx: 438,
+  liftPx: 438 + DETAIL_OPEN_SHEET_INSET,
+  mapControlsOpacity: 1,
+};
+
+function getDetailSnapHeights(viewportH: number) {
+  const collapsed = DETAIL_COLLAPSED_HEIGHT;
+  const half = Math.max(356, Math.round(viewportH * 0.52));
+  const expanded = Math.max(half + 140, Math.round(viewportH * 0.92));
+  return { collapsed, half, expanded };
+}
+
+function getDetailPanelHeight(lift: number, collapsedLift: number): number {
+  const dock = clamp((lift - collapsedLift) / DETAIL_DOCK_TRAVEL, 0, 1);
+  return (
+    lift -
+    (DETAIL_OPEN_SHEET_INSET +
+      (1 - dock) * (DETAIL_COLLAPSED_BOTTOM_MARGIN - DETAIL_OPEN_SHEET_INSET))
+  );
+}
 
 interface PlaceDetailPanelProps {
   place: PlaceDetail | null;
@@ -92,6 +139,7 @@ interface PlaceDetailPanelProps {
   isMobile: boolean;
   mobileSnap: MobileSheetSnap;
   onMobileSnapChange: (snap: MobileSheetSnap) => void;
+  onMobileVisualStateChange?: (state: MobileDetailVisualState) => void;
   onClose: () => void;
   onEdit: (place: PlaceDetail) => void;
   onRelocate: (place: PlaceDetail) => void;
@@ -116,7 +164,6 @@ interface PlaceDetailPanelProps {
   userWgsCoord?: { lng: number; lat: number } | null;
   collections?: PlaceCollection[];
   onOpenRoutes?: () => void;
-  onReportIssue?: (placeName: string) => void;
 }
 
 export function PlaceDetailPanel({
@@ -129,6 +176,7 @@ export function PlaceDetailPanel({
   isMobile,
   mobileSnap,
   onMobileSnapChange,
+  onMobileVisualStateChange,
   onClose,
   onEdit,
   onRelocate,
@@ -145,7 +193,6 @@ export function PlaceDetailPanel({
   userWgsCoord,
   collections = [],
   onOpenRoutes,
-  onReportIssue,
 }: PlaceDetailPanelProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [statusMenuOpen, setStatusMenuOpen] = useState(false);
@@ -154,8 +201,12 @@ export function PlaceDetailPanel({
   const [visitedPrompt, setVisitedPrompt] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [viewportH, setViewportH] = useState(() =>
+    typeof window !== 'undefined' ? window.innerHeight : 844,
+  );
   const [sheetDragging, setSheetDragging] = useState(false);
-  const [sheetDragY, setSheetDragY] = useState(0);
+  const [sheetSettling, setSheetSettling] = useState(false);
+  const [isPillGlass, setIsPillGlass] = useState(() => mobileSnap === 'collapsed');
   const [mobileScrolled, setMobileScrolled] = useState(false);
   const { avatarUrl, pinnedIds, togglePin } = useUserProfile();
 
@@ -164,11 +215,21 @@ export function PlaceDetailPanel({
   const sheetDragRef = useRef<{
     pointerId: number;
     startY: number;
+    startLift: number;
     lastY: number;
     lastTime: number;
     velocityY: number;
     moved: boolean;
   } | null>(null);
+  const settleAnimation = useRef<AnimationPlaybackControls | null>(null);
+  const releaseVelocity = useRef<number | null>(null);
+  const reduceMotion = useReducedMotion();
+
+  useEffect(() => {
+    const onResize = () => setViewportH(window.innerHeight);
+    window.addEventListener('resize', onResize, { passive: true });
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
 
   useEffect(() => {
     setMenuOpen(false);
@@ -179,6 +240,82 @@ export function PlaceDetailPanel({
     setMobileScrolled(false);
     setAccessDateDraft(place?.accessInfoDate || '');
   }, [place?.id, place?.accessInfoDate]);
+
+  useEffect(() => {
+    if (mobileSnap === 'collapsed') {
+      setMenuOpen(false);
+      setStatusMenuOpen(false);
+      setAccessMenuOpen(false);
+    }
+  }, [mobileSnap]);
+
+  const heights = useMemo(() => getDetailSnapHeights(viewportH), [viewportH]);
+  const opaqueHeight = clamp(
+    viewportH * DETAIL_OPAQUE_VIEWPORT_RATIO,
+    heights.collapsed + 1,
+    heights.expanded,
+  );
+  const mapControlsFadeDistance =
+    (heights.expanded - heights.half) * DETAIL_MAP_CONTROLS_FADE_FRACTION;
+  const collapsedLift = heights.collapsed + DETAIL_COLLAPSED_BOTTOM_MARGIN;
+  const targetLift =
+    mobileSnap === 'collapsed' ? collapsedLift : heights[mobileSnap] + DETAIL_OPEN_SHEET_INSET;
+  const visualLift = useMotionValue(reduceMotion ? targetLift : collapsedLift);
+  const isMoving = sheetDragging || sheetSettling;
+  const isCollapsed = mobileSnap === 'collapsed' && !isMoving;
+  const isOpaque = mobileSnap === 'expanded' && !isMoving;
+
+  useLayoutEffect(() => {
+    if (!isMobile || sheetDragging) return;
+    const distance = targetLift - visualLift.get();
+    const momentum = releaseVelocity.current ?? visualLift.getVelocity();
+    releaseVelocity.current = null;
+    if (reduceMotion || (Math.abs(distance) < 0.25 && Math.abs(momentum) < 6)) {
+      visualLift.jump(targetLift);
+      setSheetSettling(false);
+      return;
+    }
+
+    setSheetSettling(true);
+    const maxVelocity =
+      momentum * distance < 0 ? 310 : Math.min(1450, 140 + Math.abs(distance) * 12);
+    const animation = animate(visualLift, targetLift, {
+      ...GLASS_SPRING,
+      velocity: clamp(momentum, -maxVelocity, maxVelocity),
+      restDelta: 0.25,
+      restSpeed: 6,
+      onComplete: () => {
+        settleAnimation.current = null;
+        setSheetSettling(false);
+      },
+    });
+    settleAnimation.current = animation;
+    return () => animation.stop();
+  }, [isMobile, sheetDragging, reduceMotion, targetLift, visualLift]);
+
+  const reportLift = useCallback(
+    (lift: number) => {
+      if (!isMobile) return;
+      const heightPx = getDetailPanelHeight(lift, collapsedLift);
+      const fade = clamp((heightPx - heights.half) / mapControlsFadeDistance, 0, 1);
+      setIsPillGlass((prev) => {
+        const next = heightPx < 88;
+        return prev === next ? prev : next;
+      });
+      onMobileVisualStateChange?.({
+        heightPx,
+        liftPx: lift,
+        mapControlsOpacity: 1 - fade * fade * (3 - 2 * fade),
+      });
+    },
+    [isMobile, collapsedLift, heights.half, mapControlsFadeDistance, onMobileVisualStateChange],
+  );
+  useMotionValueEvent(visualLift, 'change', reportLift);
+
+  useEffect(() => {
+    if (!isMobile || (!place && !loading)) return;
+    reportLift(visualLift.get());
+  }, [isMobile, place, loading, reportLift, visualLift]);
 
   if (!place && !loading) return null;
 
@@ -237,16 +374,17 @@ export function PlaceDetailPanel({
   const handleSheetPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!e.isPrimary || e.button !== 0) return;
     if (e.target instanceof Element && e.target.closest('button, input, a')) return;
+    settleAnimation.current?.stop();
     sheetDragRef.current = {
       pointerId: e.pointerId,
       startY: e.clientY,
+      startLift: visualLift.get(),
       lastY: e.clientY,
       lastTime: performance.now(),
       velocityY: 0,
       moved: false,
     };
     setSheetDragging(true);
-    setSheetDragY(0);
     try {
       e.currentTarget.setPointerCapture(e.pointerId);
     } catch {
@@ -265,18 +403,20 @@ export function PlaceDetailPanel({
 
     const now = performance.now();
     const dt = Math.max(1, now - drag.lastTime);
-    const instantVy = (e.clientY - drag.lastY) / dt;
-    drag.velocityY = drag.velocityY * 0.55 + instantVy * 0.45;
+    const instantVy = dt < 100 ? (e.clientY - drag.lastY) / dt : 0;
+    drag.velocityY = drag.velocityY * 0.5 + instantVy * 0.5;
     drag.lastY = e.clientY;
     drag.lastTime = now;
 
-    // 1:1 follow downward; GLASS rubber-band (0.32) dampened upward past full expansion
-    let visualDy = rawDy;
-    if (rawDy < 0) {
-      const limit = mobileSnap === 'expanded' ? 38 : 140;
-      visualDy = applyRubberBand(rawDy, limit);
+    const lift = drag.startLift - rawDy;
+    const expandedLift = heights.expanded + DETAIL_OPEN_SHEET_INSET;
+    if (lift > expandedLift) {
+      visualLift.set(expandedLift + applyRubberBand(lift - expandedLift, 34));
+    } else if (lift < collapsedLift) {
+      visualLift.set(collapsedLift + applyRubberBand(lift - collapsedLift, 22));
+    } else {
+      visualLift.set(lift);
     }
-    setSheetDragY(visualDy);
   };
 
   const finishSheetDrag = (e: React.PointerEvent<HTMLDivElement>, cancelled: boolean) => {
@@ -292,31 +432,49 @@ export function PlaceDetailPanel({
       }
     }
 
-    const rawDy = e.clientY - drag.startY;
-    const vy = drag.velocityY;
+    const finalHeight = getDetailPanelHeight(visualLift.get(), collapsedLift);
+    const vy = !cancelled && drag.moved && performance.now() - drag.lastTime < 90 ? drag.velocityY : 0;
     const moved = drag.moved;
-
+    releaseVelocity.current = -vy * 1000;
     setSheetDragging(false);
-    setSheetDragY(0);
 
     if (cancelled) return;
     if (!moved) {
-      onMobileSnapChange(mobileSnap === 'expanded' ? 'half' : 'expanded');
+      onMobileSnapChange(
+        mobileSnap === 'collapsed' ? 'half' : mobileSnap === 'half' ? 'expanded' : 'half',
+      );
       return;
     }
 
-    if (mobileSnap === 'half') {
-      if (vy < -0.42 || rawDy < -48) {
-        onMobileSnapChange('expanded');
-      } else if (vy > 0.48 || rawDy > 86) {
-        onClose();
-      }
+    // Velocity-aware 3-stop snap (collapsed floating pill / half / expanded)
+    if (vy < -0.4) {
+      onMobileSnapChange(finalHeight > heights.half * 0.85 ? 'expanded' : 'half');
+      return;
+    }
+    if (vy > 0.36) {
+      onMobileSnapChange(finalHeight < heights.half * 1.15 ? 'collapsed' : 'half');
+      return;
+    }
+
+    const startHeight = getDetailPanelHeight(drag.startLift, collapsedLift);
+    if (mobileSnap === 'half' && startHeight - finalHeight > 55) {
+      onMobileSnapChange('collapsed');
+      return;
+    }
+    if (mobileSnap === 'collapsed' && finalHeight - startHeight > 40) {
+      onMobileSnapChange('half');
+      return;
+    }
+
+    const dCollapsed = Math.abs(finalHeight - heights.collapsed);
+    const dHalf = Math.abs(finalHeight - heights.half);
+    const dExpanded = Math.abs(finalHeight - heights.expanded);
+    if (dCollapsed <= dHalf && dCollapsed <= dExpanded) {
+      onMobileSnapChange('collapsed');
+    } else if (dExpanded <= dHalf) {
+      onMobileSnapChange('expanded');
     } else {
-      if ((vy > 0.85 && rawDy > 90) || rawDy > 240) {
-        onClose();
-      } else if (vy > 0.35 || rawDy > 64) {
-        onMobileSnapChange('half');
-      }
+      onMobileSnapChange('half');
     }
   };
 
@@ -735,7 +893,7 @@ export function PlaceDetailPanel({
     </div>
   );
 
-  // ---------------- MOBILE APPLE MAPS BOTTOM SHEET (图11–图14) ----------------
+  // ---------------- MOBILE APPLE MAPS BOTTOM SHEET (图11–图14 + 底部折叠浮窗) ----------------
   if (isMobile) {
     const isExpanded = mobileSnap === 'expanded';
     const distanceFromUser =
@@ -744,36 +902,53 @@ export function PlaceDetailPanel({
       ? collections.filter((col) => col.placeIds?.includes(place.id))
       : [];
 
-    const dragAlpha = isExpanded
-      ? Math.max(0.76, 0.99 - Math.max(0, sheetDragY) / 420)
-      : Math.min(0.99, 0.76 + Math.max(0, -sheetDragY) / 260);
-
-    const sheetStyle = {
-      ...(sheetDragY !== 0 ? { transform: `translate3d(0, ${sheetDragY.toFixed(1)}px, 0)` } : {}),
-      '--am-sheet-alpha': dragAlpha.toFixed(3),
-    } as React.CSSProperties;
+    const defaultSubtitle = place
+      ? `${place.category || '未分类'}${
+          place.city || place.district
+            ? ` · ${[place.city, place.district].filter(Boolean).join('')}`
+            : ''
+        }`
+      : '';
+    const subtitleText =
+      isPillGlass && distanceFromUser !== null
+        ? `距离：${formatDistance(distanceFromUser)}`
+        : defaultSubtitle;
 
     return (
       <>
-        <aside
-          className={`am-detail-sheet ${isExpanded ? 'expanded' : 'half'} ${sheetDragging ? 'dragging' : ''}`}
-          style={sheetStyle}
+        <motion.aside
+          className={`am-detail-sheet ${mobileSnap} ${isCollapsed ? 'is-collapsed' : ''} ${isPillGlass ? 'is-pill-glass' : ''} ${isMoving ? 'is-moving' : ''} ${isOpaque ? 'is-opaque' : ''}`}
+          style={
+            {
+              '--am-detail-lift': visualLift,
+              '--am-detail-collapsed-lift': collapsedLift,
+              '--am-detail-collapsed-height': heights.collapsed,
+              '--am-detail-half-height': heights.half,
+              '--am-detail-opaque-height': opaqueHeight,
+              '--am-detail-dock-travel': DETAIL_DOCK_TRAVEL,
+              '--am-detail-floating-inset': DETAIL_COLLAPSED_BOTTOM_MARGIN,
+              '--am-detail-open-inset': DETAIL_OPEN_SHEET_INSET,
+            } as MotionStyle
+          }
           aria-label="地点详情"
         >
-          {/* 1:1 physical drag zone + Apple Maps centered header / sticky bar (图11–14) */}
+          {/* 1:1 physical drag zone + Apple Maps centered header / collapsed floating pill */}
           <div
             className={`am-detail-top ${mobileScrolled && isExpanded ? 'scrolled' : ''}`}
+            data-glass-host={isPillGlass ? '' : undefined}
             onPointerDown={handleSheetPointerDown}
             onPointerMove={handleSheetPointerMove}
             onPointerUp={(e) => finishSheetDrag(e, false)}
             onPointerCancel={(e) => finishSheetDrag(e, true)}
+            onLostPointerCapture={(e) => finishSheetDrag(e, true)}
           >
+            {isPillGlass && <LiquidGlassLayer tier="prism" live />}
             <div className="am-grabber-bar" aria-hidden="true" />
             <div className="am-detail-nav-bar">
               <button
                 type="button"
-                className="am-circle-close"
-                data-glass-tier="dew"
+                className="am-detail-nav-btn"
+                data-glass-tier={isPillGlass ? undefined : 'dew'}
                 disabled={!place}
                 aria-label="分享地点"
                 onClick={() => {
@@ -788,20 +963,13 @@ export function PlaceDetailPanel({
 
               <div className="am-detail-title-center">
                 <h2>{place?.name || '载入中…'}</h2>
-                {place && (
-                  <p>
-                    {place.category || '未分类'}
-                    {place.city || place.district
-                      ? ` · ${[place.city, place.district].filter(Boolean).join('')}`
-                      : ''}
-                  </p>
-                )}
+                {place && subtitleText && <p>{subtitleText}</p>}
               </div>
 
               <button
                 type="button"
-                className="am-circle-close"
-                data-glass-tier="dew"
+                className="am-detail-nav-btn"
+                data-glass-tier={isPillGlass ? undefined : 'dew'}
                 onClick={onClose}
                 aria-label="关闭详情"
               >
@@ -810,14 +978,15 @@ export function PlaceDetailPanel({
             </div>
           </div>
 
-          <div
-            className="am-detail-scroll"
-            ref={scrollRef}
-            onScroll={(e) => {
-              const scrolled = e.currentTarget.scrollTop > 36;
-              if (scrolled !== mobileScrolled) setMobileScrolled(scrolled);
-            }}
-          >
+          {!isCollapsed && (
+            <div
+              className="am-detail-scroll"
+              ref={scrollRef}
+              onScroll={(e) => {
+                const scrolled = e.currentTarget.scrollTop > 36;
+                if (scrolled !== mobileScrolled) setMobileScrolled(scrolled);
+              }}
+            >
             {place ? (
               <div className="am-detail-body">
                 {/* Big Apple Maps blue primary CTA pill */}
@@ -1142,13 +1311,6 @@ export function PlaceDetailPanel({
                 <section className="am-detail-section">
                   <div className="am-detail-sec-head">
                     <h3>详细信息</h3>
-                    <button
-                      type="button"
-                      className="am-link-blue-btn"
-                      onClick={() => onEdit(place)}
-                    >
-                      编辑
-                    </button>
                   </div>
 
                   <div className="am-card am-info-card">
@@ -1216,7 +1378,7 @@ export function PlaceDetailPanel({
                   </div>
                 </section>
 
-                {/* 图14：底部淡蓝操作横条（置顶 / 修改坐标 / 报告问题） */}
+                {/* 底部快捷置顶横条（编辑与修改坐标统一收在底部 ••• 菜单，报告问题统一在主页） */}
                 <div className="am-detail-bottom-pills">
                   <button
                     type="button"
@@ -1231,24 +1393,6 @@ export function PlaceDetailPanel({
                     <Pin size={16} strokeWidth={2} />
                     <span>{pinnedIds.includes(place.id) ? '取消置顶' : '置顶'}</span>
                   </button>
-                  <button
-                    type="button"
-                    className="am-soft-pill-btn"
-                    onClick={() => onRelocate(place)}
-                  >
-                    <Crosshair size={16} strokeWidth={2} />
-                    <span>在地图上修改坐标</span>
-                  </button>
-                  {onReportIssue && (
-                    <button
-                      type="button"
-                      className="am-soft-pill-btn"
-                      onClick={() => onReportIssue(place.name)}
-                    >
-                      <MessageSquareWarning size={16} strokeWidth={2} />
-                      <span>报告问题</span>
-                    </button>
-                  )}
                 </div>
               </div>
             ) : (
@@ -1257,10 +1401,11 @@ export function PlaceDetailPanel({
                 <span>正在载入地点详情…</span>
               </div>
             )}
-          </div>
+            </div>
+          )}
 
           {/* 图11–14：底部居中悬浮玻璃三连胶囊 [ ✓ 标记去过 | ☆ 加入路线 | ••• 更多 ] */}
-          {place && (
+          {place && !isCollapsed && (
             <div className="am-floating-pill-dock">
               <div className="am-glass-action-pill tri" data-glass-host="">
                 <LiquidGlassLayer tier="prism" live />
@@ -1331,7 +1476,7 @@ export function PlaceDetailPanel({
               </div>
             </div>
           )}
-        </aside>
+        </motion.aside>
         {deleteModal}
       </>
     );
@@ -1359,67 +1504,6 @@ export function PlaceDetailPanel({
                 >
                   <Share2 size={16} strokeWidth={1.75} />
                 </button>
-              )}
-              {place && (
-                <div className="pill-dropdown-wrap">
-                  <button
-                    type="button"
-                    className="ya-icon-btn"
-                    onClick={() => setMenuOpen((v) => !v)}
-                    aria-label="更多操作"
-                    aria-expanded={menuOpen}
-                  >
-                    <MoreHorizontal size={18} strokeWidth={1.75} />
-                  </button>
-                  <GlassMenu open={menuOpen} className="inline-menu align-right">
-                    <button
-                      type="button"
-                      className="inline-menu-item"
-                      onClick={() => {
-                        setMenuOpen(false);
-                        void sharePlace(place).then((result) => {
-                          if (result) onCopySuccess(result);
-                        });
-                      }}
-                    >
-                      <Share2 size={14} strokeWidth={1.75} />
-                      <span>分享地点</span>
-                    </button>
-                    <button
-                      type="button"
-                      className="inline-menu-item"
-                      onClick={() => {
-                        setMenuOpen(false);
-                        onEdit(place);
-                      }}
-                    >
-                      <Pencil size={14} strokeWidth={1.75} />
-                      <span>编辑地点资料</span>
-                    </button>
-                    <button
-                      type="button"
-                      className="inline-menu-item"
-                      onClick={() => {
-                        setMenuOpen(false);
-                        onRelocate(place);
-                      }}
-                    >
-                      <Crosshair size={14} strokeWidth={1.75} />
-                      <span>在地图上修改坐标</span>
-                    </button>
-                    <button
-                      type="button"
-                      className="inline-menu-item danger"
-                      onClick={() => {
-                        setMenuOpen(false);
-                        setConfirmDelete(true);
-                      }}
-                    >
-                      <Trash2 size={14} strokeWidth={1.75} />
-                      <span>删除地点</span>
-                    </button>
-                  </GlassMenu>
-                </div>
               )}
               <button
                 type="button"

@@ -43,7 +43,12 @@ import {
   type MobileHomeSnap,
   type MobileHomeVisualState,
 } from './components/mobile/MobileHomeSheet';
-import { PlaceDetailPanel, type MobileSheetSnap } from './components/PlaceDetailPanel';
+import {
+  initialMobileDetailVisualState,
+  PlaceDetailPanel,
+  type MobileDetailVisualState,
+  type MobileSheetSnap,
+} from './components/PlaceDetailPanel';
 import { PlaceFormSheet, type PlaceFormInitialCoord } from './components/PlaceFormSheet';
 import { RoutePanel } from './components/routes/RoutePanel';
 import { SettingsModal } from './components/SettingsModal';
@@ -56,6 +61,8 @@ import {
   loadRecentPlaces,
   recordRecentPlace,
   removeRecentPlace,
+  resetDemoRecentSeedFlag,
+  seedDemoRecentPlacesIfNeeded,
   type RecentPlaceEntry,
 } from './utils/recentSearches';
 import { amapMarkerUrl } from './utils/routeExport';
@@ -120,6 +127,27 @@ export function App() {
   // Panels & selection
   const [surface, setSurface] = useState<RightSurface>({ kind: 'none' });
   const [mobileSnap, setMobileSnap] = useState<MobileSheetSnap>('half');
+  const [mobileDetailHeightPx, setMobileDetailHeightPx] = useState(
+    initialMobileDetailVisualState.heightPx,
+  );
+  const [mobileDetailControlsHidden, setMobileDetailControlsHidden] = useState(false);
+  const mobileDetailVisual = useMotionValue(initialMobileDetailVisualState);
+  const mobileDetailControlsBottom = useTransform(
+    mobileDetailVisual,
+    ({ liftPx }) => `calc(${liftPx + 14}px + env(safe-area-inset-bottom))`,
+  );
+  const mobileDetailControlsOpacity = useTransform(
+    mobileDetailVisual,
+    ({ mapControlsOpacity }) => mapControlsOpacity,
+  );
+  const updateMobileDetailVisual = useCallback(
+    (visual: MobileDetailVisualState) => {
+      mobileDetailVisual.set(visual);
+      setMobileDetailHeightPx(visual.heightPx);
+      setMobileDetailControlsHidden(visual.mapControlsOpacity === 0);
+    },
+    [mobileDetailVisual],
+  );
   const [mobileHomeSnap, setMobileHomeSnap] = useState<MobileHomeSnap>('collapsed');
   const [mobileHomeHeightPx, setMobileHomeHeightPx] = useState(initialMobileHomeVisualState.heightPx);
   const [mobileHomeControlsHidden, setMobileHomeControlsHidden] = useState(false);
@@ -306,6 +334,12 @@ export function App() {
     if (authState !== 'authenticated') return;
     void fetchPlaces(debouncedSearch, activeFilters);
   }, [authState, debouncedSearch, activeFilters, fetchPlaces]);
+
+  // Seed realistic multi-timeframe recent searches (today / this week / earlier) in local demo mode
+  useEffect(() => {
+    if (authState !== 'authenticated' || !isLocalFirstMode() || places.length === 0) return;
+    setRecentPlaces(seedDemoRecentPlacesIfNeeded(places));
+  }, [authState, places]);
 
   // Load detail & nearby for selected place
   const loadPlaceDetail = useCallback(
@@ -911,25 +945,20 @@ export function App() {
   const desktopRightInset = !isMobile && !pickingOnMap && surface.kind !== 'none' ? 404 : 0;
   const mobileBottomInset =
     isMobile && surface.kind === 'detail'
-      ? mobileSnap === 'half'
-        ? 310
-        : 0
+      ? mobileDetailHeightPx
       : isMobile && isHomeSurface
         ? mobileHomeHeightPx
         : 0;
   const hideMobileMapControls =
     pickingOnMap ||
-    (!isHomeSurface && !(surface.kind === 'detail' && mobileSnap === 'half')) ||
+    (!isHomeSurface && surface.kind !== 'detail') ||
     (isHomeSurface && mobileHomeControlsHidden) ||
+    (surface.kind === 'detail' && mobileDetailControlsHidden) ||
     filterOpen ||
     mobileAddOpen ||
     settingsOpen ||
     feedbackOpen ||
     keyGuideOpen;
-  const mobileControlsBottomPx =
-    surface.kind === 'detail' && mobileSnap === 'half'
-      ? Math.round((typeof window !== 'undefined' ? window.innerHeight : 844) * 0.5) + 14
-      : undefined;
 
   // Render auth gate or loading state
   if (authState === 'checking') {
@@ -975,8 +1004,13 @@ export function App() {
         isMobile={isMobile}
         rightInsetPx={desktopRightInset}
         bottomInsetPx={mobileBottomInset}
-        mobileControlsBottomPx={mobileControlsBottomPx}
-        mobileHomeControls={isHomeSurface ? { bottom: mobileHomeControlsBottom, opacity: mobileHomeControlsOpacity } : undefined}
+        mobileHomeControls={
+          isHomeSurface
+            ? { bottom: mobileHomeControlsBottom, opacity: mobileHomeControlsOpacity }
+            : surface.kind === 'detail'
+              ? { bottom: mobileDetailControlsBottom, opacity: mobileDetailControlsOpacity }
+              : undefined
+        }
         hideMobileControls={hideMobileMapControls}
         onSelectPlace={(id) => {
           if (pickingOnMap) {
@@ -989,8 +1023,12 @@ export function App() {
         onClearSelection={() => {
           if (filterOpen) setFilterOpen(false);
           if (surface.kind === 'detail') {
-            setSurface({ kind: 'none' });
-            setPlaceDetail(null);
+            if (isMobile) {
+              if (mobileSnap !== 'collapsed') setMobileSnap('collapsed');
+            } else {
+              setSurface({ kind: 'none' });
+              setPlaceDetail(null);
+            }
           } else if (isMobile && mobileHomeSnap !== 'collapsed') {
             setMobileHomeSnap('collapsed');
           }
@@ -1086,9 +1124,13 @@ export function App() {
           onRemoveRecent={(id) => setRecentPlaces(removeRecentPlace(id))}
           onClearRecentScope={(scope) => {
             setRecentPlaces(clearRecentByScope(scope));
-            pushToast(scope === 'today' ? '已清除今天的浏览记录' : '已清除更早的浏览记录', {
-              tone: 'info',
-            });
+            const label =
+              scope === 'today'
+                ? '已清除今天的浏览记录'
+                : scope === 'week'
+                  ? '已清除本周的浏览记录'
+                  : '已清除更早的浏览记录';
+            pushToast(label, { tone: 'info' });
           }}
           onSharePlaceSummary={(id, name) => void handleSharePlaceSummary(id, name)}
           onDeletePlaces={handleDeletePlaces}
@@ -1130,6 +1172,7 @@ export function App() {
           isMobile={isMobile}
           mobileSnap={mobileSnap}
           onMobileSnapChange={setMobileSnap}
+          onMobileVisualStateChange={updateMobileDetailVisual}
           onClose={() => {
             setSurface({ kind: 'none' });
             setPlaceDetail(null);
@@ -1143,7 +1186,7 @@ export function App() {
             setRelocatingPlace(place);
             setPickMode(true);
             setDraftPin({ lng: place.amapCoordinate.lng, lat: place.amapCoordinate.lat });
-            if (isMobile) setMobileSnap('half');
+            if (isMobile) setMobileSnap('collapsed');
             pushToast(`点击地图任意位置更新「${place.name}」的坐标`, { tone: 'info' });
           }}
           onToggleBasket={(id) => void handleToggleBasket(id)}
@@ -1159,10 +1202,6 @@ export function App() {
           userWgsCoord={userWgsCoord}
           collections={collections}
           onOpenRoutes={() => setSurface({ kind: 'routes', initialView: 'edit' })}
-          onReportIssue={(placeName) => {
-            setFeedbackContext(`地点详情：${placeName}`);
-            setFeedbackOpen(true);
-          }}
         />
       )}
 
@@ -1275,35 +1314,44 @@ export function App() {
         />
       )}
 
-      {/* Settings & Backup Modal */}
+      {/* Settings Modal */}
       {settingsOpen && (
         <SettingsModal
           theme={theme}
           onThemeChange={setTheme}
           mapConfig={mapConfig}
           onRestored={handleRestored}
-          onOpenLibrary={(section) => {
-            setSettingsOpen(false);
-            setFilterOpen(false);
-            setPickMode(false);
-            setSurface({ kind: 'library', section });
-          }}
+          onOpenLibrary={
+            !isMobile
+              ? (section) => {
+                  setSettingsOpen(false);
+                  setFilterOpen(false);
+                  setPickMode(false);
+                  setSurface({ kind: 'library', section });
+                }
+              : undefined
+          }
           onGeoJsonImported={async () => {
             await Promise.all([fetchPlaces(), api.getPlaceFilters().then(setFilterOptions)]);
           }}
           onResetDemo={
             isLocalFirstMode()
               ? async () => {
+                  resetDemoRecentSeedFlag();
                   await api.resetDemoData();
                   await handleRestored();
                 }
               : undefined
           }
           onOpenKeyGuide={() => setKeyGuideOpen(true)}
-          onOpenFeedback={() => {
-            setFeedbackContext('设置页面');
-            setFeedbackOpen(true);
-          }}
+          onOpenFeedback={
+            !isMobile
+              ? () => {
+                  setFeedbackContext('桌面端设置');
+                  setFeedbackOpen(true);
+                }
+              : undefined
+          }
           onLogout={handleLogout}
           onClose={() => setSettingsOpen(false)}
         />
@@ -1326,9 +1374,6 @@ export function App() {
           setCreatePrefill(null);
           setPickMode(true);
           pushToast('点击地图任意位置落针，自动带入新增地点表单', { tone: 'info' });
-        }}
-        onMarkCurrentLocation={() => {
-          void handleMarkMyLocation();
         }}
       />
 
