@@ -3,7 +3,7 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { api } from '../../api/client';
 import type { MapLayerMode, PlaceSummary } from '../../api/types';
-import { gcj02ToWgs84 } from '../../local/coords';
+import { gcj02ToWgs84, wgs84ToGcj02 } from '../../local/coords';
 import { AIRSPACE_MAX_NATIVE_ZOOM, AIRSPACE_MIN_ZOOM, AIRSPACE_TILE_BASE_URL } from './airspaceTiles';
 import { djiRequestBounds } from './djiZones';
 import type { MapCameraHandle, MapCanvasCommonProps } from './FallbackCanvasMap';
@@ -102,6 +102,7 @@ export const OpenMapView = forwardRef<MapCameraHandle, OpenMapViewProps>(functio
     onClearSelection,
     onMapPick,
     onScaleChange,
+    onCameraChange,
     onOpenKeyGuide,
   },
   ref,
@@ -119,8 +120,20 @@ export const OpenMapView = forwardRef<MapCameraHandle, OpenMapViewProps>(functio
   pickModeRef.current = pickMode;
   const insetRef = useRef({ isMobile, rightInsetPx, bottomInsetPx });
   insetRef.current = { isMobile, rightInsetPx, bottomInsetPx };
-  const callbacksRef = useRef({ onSelectPlace, onClearSelection, onMapPick, onScaleChange });
-  callbacksRef.current = { onSelectPlace, onClearSelection, onMapPick, onScaleChange };
+  const callbacksRef = useRef({
+    onSelectPlace,
+    onClearSelection,
+    onMapPick,
+    onScaleChange,
+    onCameraChange,
+  });
+  callbacksRef.current = {
+    onSelectPlace,
+    onClearSelection,
+    onMapPick,
+    onScaleChange,
+    onCameraChange,
+  };
 
   // Initialize Leaflet map once
   useEffect(() => {
@@ -154,10 +167,21 @@ export const OpenMapView = forwardRef<MapCameraHandle, OpenMapViewProps>(functio
     overlaysLayerRef.current = overlaysGroup;
     mapRef.current = map;
 
+    const emitCamera = () => {
+      const cb = callbacksRef.current.onCameraChange;
+      if (!cb) return;
+      const center = map.getCenter();
+      const zoom = map.getZoom();
+      const gcj = wgs84ToGcj02(center.lng, center.lat);
+      cb({ wgsLng: center.lng, wgsLat: center.lat, gcjLng: gcj.lng, gcjLat: gcj.lat, zoom });
+    };
+
     const updateScale = () => {
       setZoomLevel(map.getZoom());
       callbacksRef.current.onScaleChange?.(computeScale(map));
+      emitCamera();
     };
+    map.on('move zoom', emitCamera);
     map.on('zoomend moveend', updateScale);
     updateScale();
 
@@ -222,7 +246,14 @@ export const OpenMapView = forwardRef<MapCameraHandle, OpenMapViewProps>(functio
     el.addEventListener('touchend', clearLp, { passive: true });
     el.addEventListener('touchcancel', clearLp, { passive: true });
 
-    const ro = new ResizeObserver(() => map.invalidateSize());
+    const ro = new ResizeObserver(() => {
+      if (!el.isConnected || mapRef.current !== map) return;
+      try {
+        map.invalidateSize(false);
+      } catch {
+        // ignore if Leaflet is tearing down
+      }
+    });
     ro.observe(el);
 
     return () => {
@@ -232,8 +263,13 @@ export const OpenMapView = forwardRef<MapCameraHandle, OpenMapViewProps>(functio
       el.removeEventListener('touchend', clearLp);
       el.removeEventListener('touchcancel', clearLp);
       ro.disconnect();
-      map.remove();
       mapRef.current = null;
+      try {
+        map.stop();
+        map.remove();
+      } catch {
+        // ignore Leaflet cleanup race on fast unmount
+      }
       markersLayerRef.current = null;
       overlaysLayerRef.current = null;
       djiRendererRef.current = null;
@@ -397,6 +433,36 @@ export const OpenMapView = forwardRef<MapCameraHandle, OpenMapViewProps>(functio
         map.flyTo(shifted, targetZoom, { duration: 0.42 });
       } else {
         map.flyTo([wgs.lat, wgs.lng], targetZoom, { duration: 0.42 });
+      }
+    },
+    jumpTo: (amapLng, amapLat, zoom) => {
+      const map = mapRef.current;
+      if (!map) return;
+      const wgs = gcj02ToWgs84(amapLng, amapLat);
+      map.setView([wgs.lat, wgs.lng], zoom, { animate: false });
+    },
+    easeZoomTo: (amapLng, amapLat, zoom, durationMs = 950) => {
+      const map = mapRef.current;
+      if (!map) return;
+      const wgs = gcj02ToWgs84(amapLng, amapLat);
+      map.flyTo([wgs.lat, wgs.lng], zoom, {
+        duration: Math.max(0.25, durationMs / 1000),
+        easeLinearity: 0.22,
+      });
+    },
+    setCamera3d: (options) => {
+      const map = mapRef.current;
+      if (!map) return;
+      if (options.lng !== undefined && options.lat !== undefined && options.zoom !== undefined) {
+        const wgs = gcj02ToWgs84(options.lng, options.lat);
+        if (options.immediate) {
+          map.setView([wgs.lat, wgs.lng], options.zoom, { animate: false });
+        } else {
+          map.flyTo([wgs.lat, wgs.lng], options.zoom, {
+            duration: Math.max(0.25, (options.durationMs ?? 950) / 1000),
+            easeLinearity: 0.22,
+          });
+        }
       }
     },
     zoomIn: () => mapRef.current?.zoomIn(),

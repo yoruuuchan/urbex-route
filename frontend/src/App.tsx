@@ -50,7 +50,7 @@ import { SettingsModal } from './components/SettingsModal';
 import { ToastStack, type ToastMessage } from './components/ToastStack';
 import { useMediaQuery } from './hooks/useMediaQuery';
 import { formatNowHHMM, wgs84ToGcj02Display } from './utils/format';
-import { getPreciseLocation } from './utils/location';
+import { getPreciseLocation, getQuickLocationSilent } from './utils/location';
 import {
   clearRecentByScope,
   loadRecentPlaces,
@@ -140,6 +140,7 @@ export function App() {
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [feedbackContext, setFeedbackContext] = useState<string | undefined>(undefined);
   const [keyGuideOpen, setKeyGuideOpen] = useState(false);
+  const [droneHudActive, setDroneHudActive] = useState(false);
 
   // Selected place detail & nearby
   const [placeDetail, setPlaceDetail] = useState<PlaceDetail | null>(null);
@@ -954,7 +955,7 @@ export function App() {
   }
 
   return (
-    <div className="app-shell">
+    <div className="app-shell" data-drone-hud={droneHudActive ? 'true' : undefined}>
       {/* Full-viewport interactive map — always the first thing you see */}
       <MapStage
         ref={mapRef}
@@ -978,6 +979,9 @@ export function App() {
         mobileControlsBottomPx={mobileControlsBottomPx}
         mobileHomeControls={isHomeSurface ? { bottom: mobileHomeControlsBottom, opacity: mobileHomeControlsOpacity } : undefined}
         hideMobileControls={hideMobileMapControls}
+        droneHudActive={droneHudActive}
+        userWgsCoord={userWgsCoord}
+        onExitDroneHud={() => setDroneHudActive(false)}
         onSelectPlace={(id) => {
           if (pickingOnMap) {
             const point = places.find((place) => place.id === id);
@@ -1013,7 +1017,7 @@ export function App() {
       />
 
       {/* Floating top controls — Desktop only; Mobile uses Apple Maps bottom sheet */}
-      {!isMobile && !pickingOnMap && (
+      {!isMobile && !pickingOnMap && !droneHudActive && (
         <FloatingControls
           isMobile={false}
           searchText={searchText}
@@ -1049,7 +1053,7 @@ export function App() {
       )}
 
       {/* Apple Maps iOS 26 Mobile Home Sheet (图1 / 图3 / 图4 / 图6 / 图7 / 图8 / 图9) */}
-      {isMobile && !pickingOnMap && surface.kind === 'none' && (
+      {isMobile && !pickingOnMap && !droneHudActive && surface.kind === 'none' && (
         <MobileHomeSheet
           snap={mobileHomeSnap}
           onSnapChange={setMobileHomeSnap}
@@ -1099,6 +1103,16 @@ export function App() {
             setFeedbackOpen(true);
           }}
           onToast={(msg, tone) => pushToast(msg, { tone: tone ?? 'info' })}
+          onActivateDroneHud={() => {
+            setFilterOpen(false);
+            setSurface({ kind: 'none' });
+            setDroneHudActive(true);
+            if (!userWgsCoord) {
+              void getQuickLocationSilent(1100).then((coord) => {
+                if (coord) setUserWgsCoord({ lng: coord.lng, lat: coord.lat });
+              });
+            }
+          }}
           onVisualStateChange={updateMobileHomeVisual}
         />
       )}

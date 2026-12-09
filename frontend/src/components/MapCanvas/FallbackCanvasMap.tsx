@@ -10,8 +10,21 @@ import {
 import type { CoordinateInput, MapLayerMode, PlaceSummary, RouteMode } from '../../api/types';
 import { getMarkerVisual } from './markerStyle';
 
+export interface MapCamera3dOptions {
+  lng?: number;
+  lat?: number;
+  zoom?: number;
+  pitch?: number;
+  rotation?: number;
+  immediate?: boolean;
+  durationMs?: number;
+}
+
 export interface MapCameraHandle {
   flyTo: (lng: number, lat: number, zoom?: number) => void;
+  jumpTo?: (lng: number, lat: number, zoom: number) => void;
+  easeZoomTo?: (lng: number, lat: number, zoom: number, durationMs?: number) => void;
+  setCamera3d?: (options: MapCamera3dOptions) => void;
   zoomIn: () => void;
   zoomOut: () => void;
   fitPlaces: (places: PlaceSummary[]) => void;
@@ -47,6 +60,17 @@ export interface MapDistanceOverlay {
   radiusMeters: number;
 }
 
+export interface MapCameraState {
+  wgsLng: number;
+  wgsLat: number;
+  gcjLng: number;
+  gcjLat: number;
+  zoom: number;
+  pitch?: number;
+  rotation?: number;
+  supports3d?: boolean;
+}
+
 export interface MapCanvasCommonProps {
   places: PlaceSummary[];
   selectedPlaceId: string | null;
@@ -65,6 +89,7 @@ export interface MapCanvasCommonProps {
   onClearSelection: () => void;
   onMapPick: (coord: CoordinateInput) => void;
   onScaleChange?: (label: string) => void;
+  onCameraChange?: (camera: MapCameraState) => void;
 }
 
 // Web Mercator helpers (world width = 256 * 2^zoom)

@@ -49,6 +49,8 @@ import { GlassMenu } from '../glass/GlassMenu';
 import { LiquidGlassLayer } from '../glass/LiquidGlassLayer';
 import { EditablePlacesList } from './EditablePlacesList';
 import { PinPlacesSheet } from './PinPlacesSheet';
+import { requestFpvGyroPermission } from '../MapCanvas/DroneHudOverlay';
+import { preloadEarthDiveBundle } from '../MapCanvas/MapStage';
 
 export type MobileHomeSnap = 'collapsed' | 'half' | 'expanded';
 export interface MobileHomeVisualState {
@@ -88,6 +90,7 @@ interface MobileHomeSheetProps {
   onMarkMyLocation: () => Promise<void>;
   onOpenFeedback: () => void;
   onToast: (message: string, tone?: 'ok' | 'info' | 'error') => void;
+  onActivateDroneHud?: () => void;
   onVisualStateChange?: (state: MobileHomeVisualState) => void;
 }
 
@@ -150,6 +153,7 @@ export function MobileHomeSheet({
   onMarkMyLocation,
   onOpenFeedback,
   onToast,
+  onActivateDroneHud,
   onVisualStateChange,
 }: MobileHomeSheetProps) {
   const [subview, setSubview] = useState<HomeSubview>('home');
@@ -760,11 +764,17 @@ export function MobileHomeSheet({
     }
     tracker.lastTap = now;
 
+    if (tracker.count === 3) {
+      // Silently warm up Three.js chunk and Earth textures well ahead of the 10th tap.
+      preloadEarthDiveBundle();
+    }
     if (tracker.count === 10) {
       tracker.count = 0;
-      onToast('✦ 彩蛋位已触发（连点 10 次）— 惊喜内容待你钦定！', 'ok');
-    } else if (tracker.count >= 7) {
-      onToast(`再点 ${10 - tracker.count} 次触发隐藏惊喜…`, 'info');
+      // Trigger iOS DeviceOrientation permission inside the user tap gesture before entering FPV mode.
+      void requestFpvGyroPermission();
+      setSubview('home');
+      onSnapChange('collapsed');
+      onActivateDroneHud?.();
     }
   };
 

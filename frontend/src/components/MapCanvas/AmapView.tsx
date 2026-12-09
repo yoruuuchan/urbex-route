@@ -9,7 +9,7 @@ import {
   visibleAirspaceTiles,
 } from './airspaceTiles';
 import { djiRequestBounds } from './djiZones';
-import type { MapCameraHandle, MapCanvasCommonProps } from './FallbackCanvasMap';
+import type { MapCamera3dOptions, MapCameraHandle, MapCanvasCommonProps } from './FallbackCanvasMap';
 import { buildMarkerSvgHtml, getMarkerVisual } from './markerStyle';
 
 declare global {
@@ -26,6 +26,7 @@ interface AmapViewProps extends MapCanvasCommonProps {
   sdk: AmapSdk;
   mapLayerMode: MapLayerMode;
   airspaceOverlayEnabled: boolean;
+  fpv3dBuildings?: boolean;
   onSdkError: (reason: string) => void;
   onGeolocateResult?: (coord: CoordinateInput) => void;
 }
@@ -135,11 +136,48 @@ function computeScaleFromMap(map: any): string {
   }
 }
 
+function drawTexturedTriangle(
+  ctx: CanvasRenderingContext2D,
+  img: HTMLImageElement,
+  sx0: number,
+  sy0: number,
+  sx1: number,
+  sy1: number,
+  sx2: number,
+  sy2: number,
+  dx0: number,
+  dy0: number,
+  dx1: number,
+  dy1: number,
+  dx2: number,
+  dy2: number,
+): void {
+  const denom = sx0 * (sy1 - sy2) - sy0 * (sx1 - sx2) + (sx1 * sy2 - sx2 * sy1);
+  if (Math.abs(denom) < 1e-4) return;
+  const a = (dx0 * (sy1 - sy2) - sy0 * (dx1 - dx2) + (dx1 * sy2 - dx2 * sy1)) / denom;
+  const b = (dy0 * (sy1 - sy2) - sy0 * (dy1 - dy2) + (dy1 * sy2 - dy2 * sy1)) / denom;
+  const c = (sx0 * (dx1 - dx2) - dx0 * (sx1 - sx2) + (sx1 * dx2 - sx2 * dx1)) / denom;
+  const d = (sx0 * (dy1 - dy2) - dy0 * (sx1 - sx2) + (sx1 * dy2 - sx2 * dy1)) / denom;
+  const e = (sx0 * (sy1 * dx2 - sy2 * dx1) - sy0 * (sx1 * dx2 - sx2 * dx1) + dx0 * (sx1 * sy2 - sx2 * sy1)) / denom;
+  const f = (sx0 * (sy1 * dy2 - sy2 * dy1) - sy0 * (sx1 * dy2 - sx2 * dy1) + dy0 * (sx1 * sy2 - sx2 * sy1)) / denom;
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(dx0, dy0);
+  ctx.lineTo(dx1, dy1);
+  ctx.lineTo(dx2, dy2);
+  ctx.closePath();
+  ctx.clip();
+  ctx.transform(a, b, c, d, e, f);
+  ctx.drawImage(img, 0, 0);
+  ctx.restore();
+}
+
 export const AmapView = forwardRef<MapCameraHandle, AmapViewProps>(function AmapView(
   {
     sdk,
     mapLayerMode,
     airspaceOverlayEnabled,
+    fpv3dBuildings = false,
     places,
     selectedPlaceId,
     basketIds,
@@ -156,6 +194,7 @@ export const AmapView = forwardRef<MapCameraHandle, AmapViewProps>(function Amap
     onClearSelection,
     onMapPick,
     onScaleChange,
+    onCameraChange,
     onSdkError,
   },
   ref,
@@ -180,8 +219,20 @@ export const AmapView = forwardRef<MapCameraHandle, AmapViewProps>(function Amap
   pickModeRef.current = pickMode;
   const insetRef = useRef({ isMobile, rightInsetPx, bottomInsetPx });
   insetRef.current = { isMobile, rightInsetPx, bottomInsetPx };
-  const callbacksRef = useRef({ onSelectPlace, onClearSelection, onMapPick, onScaleChange });
-  callbacksRef.current = { onSelectPlace, onClearSelection, onMapPick, onScaleChange };
+  const callbacksRef = useRef({
+    onSelectPlace,
+    onClearSelection,
+    onMapPick,
+    onScaleChange,
+    onCameraChange,
+  });
+  callbacksRef.current = {
+    onSelectPlace,
+    onClearSelection,
+    onMapPick,
+    onScaleChange,
+    onCameraChange,
+  };
 
   useImperativeHandle(ref, () => ({
     flyTo: (lng: number, lat: number, zoom?: number) => {
@@ -193,6 +244,34 @@ export const AmapView = forwardRef<MapCameraHandle, AmapViewProps>(function Amap
         map.panBy(-Math.round(rIn / 2), 0, 220);
       } else if (mob && bIn > 0) {
         map.panBy(0, -Math.round(bIn / 2), 220);
+      }
+    },
+    jumpTo: (lng: number, lat: number, zoom: number) => {
+      if (!map) return;
+      map.setZoomAndCenter(zoom, [lng, lat], true);
+    },
+    easeZoomTo: (lng: number, lat: number, zoom: number, durationMs = 950) => {
+      if (!map) return;
+      map.setZoomAndCenter(zoom, [lng, lat], false, durationMs);
+    },
+    setCamera3d: (options: MapCamera3dOptions) => {
+      if (!map) return;
+      const immediate = Boolean(options.immediate);
+      const durationMs = options.durationMs ?? 950;
+      if (
+        options.lng !== undefined &&
+        options.lat !== undefined &&
+        options.zoom !== undefined
+      ) {
+        map.setZoomAndCenter(options.zoom, [options.lng, options.lat], immediate, durationMs);
+      } else if (options.zoom !== undefined) {
+        map.setZoom(options.zoom, immediate, durationMs);
+      }
+      if (options.pitch !== undefined && typeof map.setPitch === 'function') {
+        map.setPitch(options.pitch, immediate, durationMs);
+      }
+      if (options.rotation !== undefined && typeof map.setRotation === 'function') {
+        map.setRotation(options.rotation, immediate, durationMs);
       }
     },
     zoomIn: () => {
@@ -248,10 +327,16 @@ export const AmapView = forwardRef<MapCameraHandle, AmapViewProps>(function Amap
         if (cancelled || !containerRef.current) return;
         const map = new AMap.Map(containerRef.current, {
           zoom: 12.5,
+          zooms: [3, 20],
           center: [106.5715, 29.5473],
-          viewMode: '2D',
+          viewMode: '3D',
+          pitch: 0,
+          rotation: 0,
+          rotateEnable: false,
+          pitchEnable: false,
+          skyColor: '#091426',
           mapStyle: theme === 'yoru' ? 'amap://styles/darkblue' : 'amap://styles/whitesmoke',
-          showBuildingBlock: false,
+          showBuildingBlock: true,
           WebGLParams: {
             preserveDrawingBuffer: true,
           },
@@ -259,10 +344,30 @@ export const AmapView = forwardRef<MapCameraHandle, AmapViewProps>(function Amap
         instance = map;
         setMap(map);
 
+        const emitCamera = () => {
+          const cb = callbacksRef.current.onCameraChange;
+          if (!cb) return;
+          const center = map.getCenter?.();
+          const zoom = map.getZoom?.();
+          if (!center || typeof zoom !== 'number' || !Number.isFinite(zoom)) return;
+          const gcjLng = center.getLng();
+          const gcjLat = center.getLat();
+          const wgs = gcj02ToWgs84(gcjLng, gcjLat);
+          const pitch = typeof map.getPitch === 'function' ? Number(map.getPitch()) || 0 : 0;
+          const rotation = typeof map.getRotation === 'function' ? Number(map.getRotation()) || 0 : 0;
+          cb({ wgsLng: wgs.lng, wgsLat: wgs.lat, gcjLng, gcjLat, zoom, pitch, rotation, supports3d: true });
+        };
+
         const updateScale = () => {
           callbacksRef.current.onScaleChange?.(computeScaleFromMap(map));
+          emitCamera();
         };
         updateScale();
+        map.on('complete', emitCamera);
+        map.on('mapmove', emitCamera);
+        map.on('zoomchange', emitCamera);
+        map.on('rotatechange', emitCamera);
+        map.on('pitchchange', emitCamera);
         map.on('zoomend', updateScale);
         map.on('moveend', updateScale);
 
@@ -346,15 +451,44 @@ export const AmapView = forwardRef<MapCameraHandle, AmapViewProps>(function Amap
     };
   }, [sdkKey, sdkVersion, securityProxyPath, onSdkError]);
 
-  // Sync map style with akari / yoru theme
+  // Sync map style with akari / yoru theme (crisp charcoal dark style during FPV 3D buildings view for clear 3D wall contrast)
   useEffect(() => {
     if (!map) return;
     try {
-      map.setMapStyle(theme === 'yoru' ? 'amap://styles/darkblue' : 'amap://styles/whitesmoke');
+      const style = fpv3dBuildings
+        ? 'amap://styles/dark'
+        : theme === 'yoru'
+          ? 'amap://styles/darkblue'
+          : 'amap://styles/whitesmoke';
+      map.setMapStyle(style);
     } catch {
       // ignore if map is still booting
     }
-  }, [map, theme]);
+  }, [map, theme, fpv3dBuildings]);
+
+  // Toggle fog-free 3D extruded buildings view when explicitly activated inside FPV HUD
+  useEffect(() => {
+    if (!map) return;
+    try {
+      map.setStatus?.({
+        rotateEnable: Boolean(fpv3dBuildings),
+        pitchEnable: Boolean(fpv3dBuildings),
+      });
+      if (fpv3dBuildings) {
+        const curZoom = typeof map.getZoom === 'function' ? Number(map.getZoom()) : 16;
+        if (curZoom < 16.8) {
+          map.setZoom?.(16.8, false, 540);
+        }
+        map.setPitch?.(46, false, 580);
+        map.setRotation?.(-18, false, 580);
+      } else {
+        map.setPitch?.(0, false, 480);
+        map.setRotation?.(0, false, 480);
+      }
+    } catch {
+      // ignore if map is still booting
+    }
+  }, [map, fpv3dBuildings]);
 
   useEffect(() => {
     const AMap = window.AMap;
@@ -486,11 +620,13 @@ export const AmapView = forwardRef<MapCameraHandle, AmapViewProps>(function Amap
   }, [map, routeOverlay, theme]);
 
   // Toggle 3-mode map layers: vector (标准) / traffic (路况) / satellite (卫星)
+  // In FPV 3D buildings view, hide flat satellite imagery so extruded 3D vector skyscrapers stand out clearly.
   useEffect(() => {
     const AMap = window.AMap;
     if (!map || !AMap) return;
 
-    if (mapLayerMode === 'satellite') {
+    const showSatellite = mapLayerMode === 'satellite' && !fpv3dBuildings;
+    if (showSatellite) {
       if (!satelliteLayerRef.current && AMap.TileLayer?.Satellite) {
         satelliteLayerRef.current = new AMap.TileLayer.Satellite();
       }
@@ -504,7 +640,7 @@ export const AmapView = forwardRef<MapCameraHandle, AmapViewProps>(function Amap
       if (roadNetLayerRef.current) map.remove(roadNetLayerRef.current);
     }
 
-    if (mapLayerMode === 'traffic') {
+    if (mapLayerMode === 'traffic' && !fpv3dBuildings) {
       if (!trafficLayerRef.current && AMap.TileLayer?.Traffic) {
         trafficLayerRef.current = new AMap.TileLayer.Traffic({
           zIndex: 10,
@@ -516,7 +652,7 @@ export const AmapView = forwardRef<MapCameraHandle, AmapViewProps>(function Amap
     } else if (trafficLayerRef.current) {
       map.remove(trafficLayerRef.current);
     }
-  }, [map, mapLayerMode]);
+  }, [map, mapLayerMode, fpv3dBuildings]);
 
   useEffect(() => {
     const AMap = window.AMap;
@@ -588,7 +724,39 @@ export const AmapView = forwardRef<MapCameraHandle, AmapViewProps>(function Amap
         return y;
       };
 
-      for (const tile of visibleAirspaceTiles(zoom, wgsSouthwest, wgsNortheast)) {
+      const pitch = typeof map.getPitch === 'function' ? Number(map.getPitch()) || 0 : 0;
+      const rotation = typeof map.getRotation === 'function' ? Number(map.getRotation()) || 0 : 0;
+      const isFlat = Math.abs(pitch) < 0.25 && Math.abs(((rotation % 360) + 360) % 360) < 0.25;
+
+      const projectWgsCorner = (lng: number, lat: number): { x: number; y: number } | null => {
+        const gcj = wgs84ToGcj02(lng, lat);
+        const pt = map.lngLatToContainer([gcj.lng, gcj.lat]);
+        if (!pt || !Number.isFinite(pt.x) || !Number.isFinite(pt.y)) return null;
+        return { x: pt.x, y: pt.y };
+      };
+
+      let drawnCount = 0;
+      const maxTiles = isFlat ? Infinity : 72;
+      const latSpan = Math.max(0.005, wgsNortheast.lat - wgsSouthwest.lat);
+      const lngSpan = Math.max(0.005, wgsNortheast.lng - wgsSouthwest.lng);
+      const querySouthwest = isFlat
+        ? wgsSouthwest
+        : {
+            lng: wgsSouthwest.lng - lngSpan * 0.45,
+            lat: wgsSouthwest.lat - latSpan * 0.45,
+            coordinateSystem: 'WGS84' as const,
+          };
+      const queryNortheast = isFlat
+        ? wgsNortheast
+        : {
+            lng: wgsNortheast.lng + lngSpan * 0.45,
+            lat: wgsNortheast.lat + latSpan * 0.85,
+            coordinateSystem: 'WGS84' as const,
+          };
+
+      for (const tile of visibleAirspaceTiles(zoom, querySouthwest, queryNortheast)) {
+        if (drawnCount >= maxTiles) break;
+        drawnCount += 1;
         const key = `${tile.z}/${tile.x}/${tile.y}`;
         let entry = airspaceTileCache.get(key);
         if (!entry) {
@@ -610,18 +778,41 @@ export const AmapView = forwardRef<MapCameraHandle, AmapViewProps>(function Amap
         if (entry.status !== 'loaded') continue;
         putAirspaceTileCache(key, entry);
 
-        const x0 = getColEdgeX(tile.z, tile.x);
-        const x1 = getColEdgeX(tile.z, tile.x + 1);
-        const y0 = getRowEdgeY(tile.z, tile.y);
-        const y1 = getRowEdgeY(tile.z, tile.y + 1);
-        if (x0 === null || x1 === null || y0 === null || y1 === null) continue;
+        if (isFlat) {
+          const x0 = getColEdgeX(tile.z, tile.x);
+          const x1 = getColEdgeX(tile.z, tile.x + 1);
+          const y0 = getRowEdgeY(tile.z, tile.y);
+          const y1 = getRowEdgeY(tile.z, tile.y + 1);
+          if (x0 === null || x1 === null || y0 === null || y1 === null) continue;
 
-        const drawW = x1 - x0;
-        const drawH = y1 - y0;
-        if (drawW <= 0 || drawH <= 0) continue;
-        if (x1 < 0 || y1 < 0 || x0 > width || y0 > height) continue;
+          const drawW = x1 - x0;
+          const drawH = y1 - y0;
+          if (drawW <= 0 || drawH <= 0) continue;
+          if (x1 < 0 || y1 < 0 || x0 > width || y0 > height) continue;
 
-        ctx.drawImage(entry.img, x0, y0, drawW, drawH);
+          ctx.drawImage(entry.img, x0, y0, drawW, drawH);
+        } else {
+          const west = (tile.x / 2 ** tile.z) * 360 - 180;
+          const east = ((tile.x + 1) / 2 ** tile.z) * 360 - 180;
+          const north = (Math.atan(Math.sinh(Math.PI * (1 - (2 * tile.y) / 2 ** tile.z))) * 180) / Math.PI;
+          const south =
+            (Math.atan(Math.sinh(Math.PI * (1 - (2 * (tile.y + 1)) / 2 ** tile.z))) * 180) / Math.PI;
+          const nw = projectWgsCorner(west, north);
+          const ne = projectWgsCorner(east, north);
+          const se = projectWgsCorner(east, south);
+          const sw = projectWgsCorner(west, south);
+          if (!nw || !ne || !se || !sw) continue;
+          const minX = Math.min(nw.x, ne.x, se.x, sw.x);
+          const maxX = Math.max(nw.x, ne.x, se.x, sw.x);
+          const minY = Math.min(nw.y, ne.y, se.y, sw.y);
+          const maxY = Math.max(nw.y, ne.y, se.y, sw.y);
+          if (maxX < 0 || maxY < 0 || minX > width || minY > height) continue;
+          if (maxX - minX > width * 3.5 || maxY - minY > height * 3.5) continue;
+          const iw = entry.img.naturalWidth || 256;
+          const ih = entry.img.naturalHeight || 256;
+          drawTexturedTriangle(ctx, entry.img, 0, 0, iw, 0, iw, ih, nw.x, nw.y, ne.x, ne.y, se.x, se.y);
+          drawTexturedTriangle(ctx, entry.img, 0, 0, iw, ih, 0, ih, nw.x, nw.y, se.x, se.y, sw.x, sw.y);
+        }
       }
     };
 
