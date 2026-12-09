@@ -2738,6 +2738,44 @@
   color: var(--ink-3);
 }
 
+.am-inline-paste-btn {
+  border: none;
+  background: transparent;
+  color: var(--am-ios-blue);
+  font-size: var(--am-type-body);
+  font-weight: var(--weight-medium);
+  padding: 4px 6px;
+  border-radius: 8px;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: opacity var(--dur-fast) ease;
+}
+
+.am-inline-paste-btn:active {
+  opacity: 0.55;
+}
+
+.am-add-inline-hint {
+  margin: -2px 6px 0;
+  font-size: var(--am-type-caption);
+  font-weight: var(--weight-regular);
+  line-height: 1.45;
+  color: var(--ink-3);
+}
+
+.am-parsing-card {
+  padding: 14px 16px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: var(--am-type-body);
+  color: var(--ink-2);
+}
+
+.am-add-sheet .am-card {
+  border-radius: 24px;
+}
+
 .am-parse-trigger-btn {
   height: 44px;
   border: none;
