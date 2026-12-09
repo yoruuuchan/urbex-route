@@ -32,6 +32,7 @@ interface Props {
   section: LibrarySection;
   isMobile: boolean;
   pickingOnMap: boolean;
+  allowPoiSearch?: boolean;
   collections: PlaceCollection[];
   onSectionChange: (section: LibrarySection) => void;
   onCollectionsChange: (collections: PlaceCollection[]) => void;
@@ -50,6 +51,7 @@ interface Props {
 export function LibraryPanel({
   isMobile,
   pickingOnMap,
+  allowPoiSearch = true,
   collections,
   onCollectionsChange,
   onBrowseCollection,
@@ -67,6 +69,7 @@ export function LibraryPanel({
         onNotify={onNotify}
       />
       <DeparturePointsSection
+        allowPoiSearch={allowPoiSearch}
         onPickOnMap={onPickOnMap}
         onFocusCoordinate={onFocusCoordinate}
         onNotify={onNotify}
@@ -294,7 +297,7 @@ function CollectionsSection({
             <Search size={15} strokeWidth={2} className="am-search-ico" />
             <input
               className="am-search-input"
-              placeholder="按名称、地址或标签筛选收藏…"
+              placeholder="按名称、类型或地址筛选收藏…"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
             />
@@ -433,10 +436,12 @@ function CollectionsSection({
 }
 
 function DeparturePointsSection({
+  allowPoiSearch,
   onPickOnMap,
   onFocusCoordinate,
   onNotify,
 }: {
+  allowPoiSearch: boolean;
   onPickOnMap: MapPicker;
   onFocusCoordinate?: (lng: number, lat: number) => void;
   onNotify?: (message: string, tone?: 'ok' | 'info' | 'error') => void;
@@ -552,6 +557,7 @@ function DeparturePointsSection({
             label="选择出发点位置"
             stopOnly={false}
             allowSavedDepartures={false}
+            allowPoiSearch={allowPoiSearch}
             onChoose={select}
             onCancel={() => setChoosing(false)}
             onMap={() =>

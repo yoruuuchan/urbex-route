@@ -60,6 +60,11 @@ import {
 } from './utils/recentSearches';
 import { amapMarkerUrl } from './utils/routeExport';
 import { sharePlace, shareTextNative } from './utils/sharing';
+import {
+  loadPinnedPlaceIds,
+  removePinnedPlaceIds,
+  savePinnedPlaceIds,
+} from './utils/userProfile';
 
 const EMPTY_FILTERS: ActiveFilters = {
   status: [],
@@ -609,6 +614,95 @@ export function App() {
     }
   };
 
+  // Soft delete one or multiple places (sequential to avoid IndexedDB singleton state race) + Undo toast
+  const handleDeletePlaces = useCallback(
+    async (targets: Array<{ id: string; name: string }>) => {
+      if (targets.length === 0) return;
+      const prevPinnedIds = loadPinnedPlaceIds();
+      const deleted: Array<{ id: string; name: string }> = [];
+      let firstError: unknown = null;
+
+      for (const target of targets) {
+        try {
+          await api.deletePlace(target.id);
+          deleted.push(target);
+        } catch (err) {
+          if (!firstError) firstError = err;
+        }
+      }
+
+      if (deleted.length === 0) {
+        pushToast(getFriendlyErrorMessage(firstError, '删除地点失败'), { tone: 'error' });
+        return;
+      }
+
+      const deletedIdSet = new Set(deleted.map((item) => item.id));
+      const removedPinnedIds = prevPinnedIds.filter((id) => deletedIdSet.has(id));
+      if (removedPinnedIds.length > 0) {
+        removePinnedPlaceIds(removedPinnedIds);
+      }
+
+      if (placeDetail && deletedIdSet.has(placeDetail.id)) {
+        setPlaceDetail(null);
+        setSurface((prev) =>
+          prev.kind === 'detail' && deletedIdSet.has(prev.placeId) ? { kind: 'none' } : prev,
+        );
+      }
+
+      await Promise.all([
+        fetchPlaces(),
+        api.getPlaceFilters().then(setFilterOptions),
+        api.getBasket().then(setBasket),
+      ]);
+
+      const label =
+        deleted.length === 1
+          ? `已删除「${deleted[0].name}」`
+          : firstError
+            ? `已删除 ${deleted.length} 个地点（部分失败）`
+            : `已删除 ${deleted.length} 个地点`;
+
+      pushToast(label, {
+        tone: firstError ? 'error' : 'info',
+        durationMs: 9000,
+        actionLabel: '撤销',
+        onAction: () => {
+          void (async () => {
+            try {
+              for (const item of deleted) {
+                await api.restorePlace(item.id);
+              }
+              if (removedPinnedIds.length > 0) {
+                const currentPinned = loadPinnedPlaceIds();
+                const merged = prevPinnedIds.filter(
+                  (id) => deletedIdSet.has(id) || currentPinned.includes(id),
+                );
+                for (const id of currentPinned) {
+                  if (!merged.includes(id)) merged.push(id);
+                }
+                savePinnedPlaceIds(merged);
+              }
+              await Promise.all([
+                fetchPlaces(),
+                api.getPlaceFilters().then(setFilterOptions),
+                api.getBasket().then(setBasket),
+              ]);
+              pushToast(
+                deleted.length === 1
+                  ? `已撤销删除「${deleted[0].name}」`
+                  : `已恢复 ${deleted.length} 个地点`,
+                { tone: 'ok' },
+              );
+            } catch (restoreErr) {
+              pushToast(getFriendlyErrorMessage(restoreErr, '撤销删除失败'), { tone: 'error' });
+            }
+          })();
+        },
+      });
+    },
+    [fetchPlaces, placeDetail, pushToast],
+  );
+
   // Handle clicking / long-pressing map to pick a coordinate
   const handleMapPick = useCallback(
     async (coord: CoordinateInput) => {
@@ -997,6 +1091,7 @@ export function App() {
             });
           }}
           onSharePlaceSummary={(id, name) => void handleSharePlaceSummary(id, name)}
+          onDeletePlaces={handleDeletePlaces}
           onShareMyLocation={handleShareMyLocation}
           onMarkMyLocation={handleMarkMyLocation}
           onOpenFeedback={() => {
@@ -1085,7 +1180,6 @@ export function App() {
           isMobile={isMobile}
           mapConfig={mapConfig}
           availableCategories={filterOptions.categories}
-          availableTags={filterOptions.tags}
           pickedCoordinate={pickedFormCoord}
           pickMode={pickMode}
           onStartPickMode={() => setPickMode(true)}
@@ -1125,6 +1219,7 @@ export function App() {
         <RoutePanel
           isMobile={isMobile}
           basket={basket}
+          allowPoiSearch={Boolean(mapConfig?.placeSearchAvailable)}
           initialView={surface.initialView}
           pickingOnMap={pickingOnMap}
           onPickOnMap={(onPicked) => startMapPick('点击地图选择路线位置', onPicked)}
@@ -1145,6 +1240,7 @@ export function App() {
           section={surface.section}
           isMobile={isMobile}
           pickingOnMap={pickingOnMap}
+          allowPoiSearch={Boolean(mapConfig?.placeSearchAvailable)}
           collections={collections}
           onSectionChange={(section) => setSurface({ kind: 'library', section })}
           onCollectionsChange={(next) => {

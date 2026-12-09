@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   AlertTriangle,
   Check,
+  ChevronLeft,
   Crosshair,
   ImagePlus,
   Link2,
@@ -54,7 +55,6 @@ interface PlaceFormSheetProps {
   isMobile: boolean;
   mapConfig: MapConfig | null;
   availableCategories: string[];
-  availableTags: string[];
   pickedCoordinate: PlaceFormInitialCoord | null;
   initialPrefill?: MobileAddDraftPrefill | null;
   pickMode: boolean;
@@ -75,7 +75,6 @@ export function PlaceFormSheet({
   isMobile,
   mapConfig,
   availableCategories,
-  availableTags,
   pickedCoordinate,
   initialPrefill,
   pickMode,
@@ -86,9 +85,11 @@ export function PlaceFormSheet({
   onSaved,
   onClose,
 }: PlaceFormSheetProps) {
+  const canSearchPoi = Boolean(mapConfig?.placeSearchAvailable);
   const [locateTab, setLocateTab] = useState<'poi' | 'pin'>(
-    mode === 'edit' || pickedCoordinate ? 'pin' : 'poi',
+    mode === 'edit' || pickedCoordinate || !canSearchPoi ? 'pin' : 'poi',
   );
+  const effectiveLocateTab: 'poi' | 'pin' = canSearchPoi ? locateTab : 'pin';
 
   // Core fields
   const [name, setName] = useState(editingPlace?.name ?? initialPrefill?.name ?? '');
@@ -104,10 +105,6 @@ export function PlaceFormSheet({
   const [adcode, setAdcode] = useState<string | null>(editingPlace?.adcode ?? null);
   const [category, setCategory] = useState(editingPlace?.category ?? initialPrefill?.category ?? '');
   const [customCategoryMode, setCustomCategoryMode] = useState(false);
-  const [additionalCategories, setAdditionalCategories] = useState(editingPlace?.additionalCategories ?? []);
-  const [categoryInput, setCategoryInput] = useState('');
-  const [tags, setTags] = useState<string[]>(editingPlace?.tags ?? initialPrefill?.tags ?? []);
-  const [tagInput, setTagInput] = useState('');
   const [status, setStatus] = useState<PlaceStatus>(editingPlace?.status ?? 'want_to_go');
   const [accessStatus, setAccessStatus] = useState<AccessStatus>(
     editingPlace?.accessStatus ?? 'unknown',
@@ -165,6 +162,7 @@ export function PlaceFormSheet({
   // Submit state
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
 
   // Cleanup preview URLs on unmount
   useEffect(() => {
@@ -177,10 +175,15 @@ export function PlaceFormSheet({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const runReverseGeocode = async (coord: CoordinateInput) => {
+  const runReverseGeocode = async (coord: CoordinateInput, userTriggered = false) => {
     if (mapConfig && !mapConfig.reverseGeocodeAvailable) {
-      setRegeoStatus('error');
-      setRegeoMessage('服务端未配置高德 Web 服务密钥，可手动填地址或留空直接保存');
+      if (userTriggered) {
+        setRegeoStatus('error');
+        setRegeoMessage('当前未接入高德地址反查，可手动填地址或留空直接保存');
+      } else {
+        setRegeoStatus('idle');
+        setRegeoMessage(null);
+      }
       return;
     }
     regeoAbortRef.current?.abort();
@@ -293,24 +296,6 @@ export function PlaceFormSheet({
     }
   };
 
-  const addTag = (raw: string) => {
-    const pieces = raw
-      .split(/[,，\n]/)
-      .map((s) => s.trim())
-      .filter(Boolean);
-    if (pieces.length === 0) return;
-    setTags((prev) => {
-      const next = [...prev];
-      for (const piece of pieces) {
-        if (!next.includes(piece) && next.length < 50) {
-          next.push(piece.slice(0, 64));
-        }
-      }
-      return next;
-    });
-    setTagInput('');
-  };
-
   const handleExtractShareText = async () => {
     const trimmed = shareText.trim();
     if (!trimmed || extracting) return;
@@ -345,7 +330,7 @@ export function PlaceFormSheet({
     setNote((prev) => (prev.trim() ? `${prev.trim()}\n${extractFallback}` : extractFallback));
     setShareText('');
     setExtractFallback(null);
-    setExtractMessage('已将整段分享文案放入普通备注');
+    setExtractMessage('已将整段分享文案放入地点备注');
   };
 
   const handleAddManualLink = () => {
@@ -406,22 +391,26 @@ export function PlaceFormSheet({
     const trimmedName = name.trim();
     if (!trimmedName) {
       setFormError('请先填写地点名称');
+      scrollContainerRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
     if (!coordinate) {
-      setFormError('请先通过高德搜索或地图落针确定位置');
+      setFormError(
+        canSearchPoi ? '请先搜索地点或通过地图落针确定位置' : '请先在地图上点选落针确定位置',
+      );
+      scrollContainerRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
 
     const cleanDate = accessInfoDate.trim();
     if (accessStatus !== 'unknown' && cleanDate && !/^\d{4}-\d{2}(-\d{2})?$/.test(cleanDate)) {
       setFormError('情报时间格式请用 YYYY-MM 或 YYYY-MM-DD（如 2026-11）');
+      scrollContainerRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
 
     setSaving(true);
     setFormError(null);
-    const chosenCategories = additionalCategories.filter((item) => item !== category.trim());
 
     try {
       if (mode === 'create') {
@@ -435,8 +424,8 @@ export function PlaceFormSheet({
           district: district || null,
           adcode: adcode || null,
           category: category.trim() || null,
-          additionalCategories: chosenCategories,
-          tags,
+          additionalCategories: [],
+          tags: [],
           status,
           accessStatus,
           accessInfoDate: accessStatus === 'unknown' ? null : cleanDate || null,
@@ -496,8 +485,6 @@ export function PlaceFormSheet({
         if (adcode !== editingPlace.adcode) patch.adcode = adcode;
         const nextCat = category.trim() || null;
         if (nextCat !== editingPlace.category) patch.category = nextCat;
-        patch.additionalCategories = chosenCategories;
-        patch.tags = tags;
         if (status !== editingPlace.status) patch.status = status;
         if (accessStatus !== editingPlace.accessStatus) patch.accessStatus = accessStatus;
         const nextDate = accessStatus === 'unknown' ? null : cleanDate || null;
@@ -522,17 +509,6 @@ export function PlaceFormSheet({
   const mergedCategories = Array.from(
     new Set([...DEFAULT_CATEGORIES, ...availableCategories]),
   );
-  const canAddCategory =
-    Boolean(categoryInput.trim()) &&
-    categoryInput.trim() !== category.trim() &&
-    !additionalCategories.includes(categoryInput.trim()) &&
-    additionalCategories.length < 16;
-
-  function addCategory() {
-    if (!canAddCategory) return;
-    setAdditionalCategories((current) => [...current, categoryInput.trim()]);
-    setCategoryInput('');
-  }
 
   // On mobile, minimize sheet while actively picking a pin on the map
   if (isMobile && pickMode) {
@@ -544,54 +520,94 @@ export function PlaceFormSheet({
       className={`form-panel ${isMobile ? 'mobile' : 'desktop'}`}
       aria-label={mode === 'create' ? '新增地点' : '编辑地点'}
     >
-      {isMobile && <div className="sheet-handle" />}
-      <div className="form-head">
-        <div>
-          <h2 className="form-title">{mode === 'create' ? '新增地点' : '编辑地点'}</h2>
-          <p className="form-sub">
-            {mode === 'create'
-              ? '填名称和位置即可保存，其余资料随时补充'
-              : '修改后保存，未改动的字段保持原样'}
-          </p>
-        </div>
-        <button type="button" className="ya-icon-btn" onClick={onClose} aria-label="关闭表单">
-          <X size={18} strokeWidth={1.75} />
-        </button>
-      </div>
-
       <form className="form-body" onSubmit={handleSubmit}>
-        <div className="form-scroll">
-          {/* 1. Location picker (Amap POI search vs Map Pin drop) */}
-          <div className="form-section">
-            <div className="form-seg ya-sunken">
+        {isMobile ? (
+          <>
+            <div className="am-grabber-bar am-form-grabber" aria-hidden="true" />
+            <div className="am-form-mobile-head">
               <button
                 type="button"
-                className={`form-seg-btn ${locateTab === 'poi' ? 'active' : ''}`}
-                onClick={() => {
-                  setLocateTab('poi');
-                  if (pickMode) onStopPickMode();
-                }}
+                className="am-circle-close"
+                data-glass-tier="dew"
+                onClick={onClose}
+                aria-label="返回"
               >
-                <Search size={14} strokeWidth={1.85} />
-                <span>高德搜索</span>
+                <ChevronLeft size={19} strokeWidth={2.2} />
               </button>
+              <h2 className="am-form-mobile-title">{mode === 'create' ? '新增地点' : '编辑地点'}</h2>
               <button
-                type="button"
-                className={`form-seg-btn ${locateTab === 'pin' ? 'active' : ''}`}
-                onClick={() => setLocateTab('pin')}
+                type="submit"
+                className="am-circle-confirm"
+                disabled={saving || Boolean(savedPlaceId)}
+                aria-label={mode === 'create' ? '保存地点' : '保存修改'}
+                title={mode === 'create' ? '保存地点' : '保存修改'}
               >
-                <MapPin size={14} strokeWidth={1.85} />
-                <span>地图落针</span>
+                {saving ? (
+                  <span className="ya-breathe" style={{ background: '#ffffff' }} />
+                ) : (
+                  <Check size={19} strokeWidth={2.5} />
+                )}
               </button>
             </div>
+          </>
+        ) : (
+          <div className="form-head">
+            <div>
+              <h2 className="form-title">{mode === 'create' ? '新增地点' : '编辑地点'}</h2>
+              <p className="form-sub">
+                {mode === 'create'
+                  ? '填名称和位置即可保存，其余资料随时补充'
+                  : '修改后保存，未改动的字段保持原样'}
+              </p>
+            </div>
+            <button type="button" className="ya-icon-btn" onClick={onClose} aria-label="关闭表单">
+              <X size={18} strokeWidth={1.75} />
+            </button>
+          </div>
+        )}
 
-            {locateTab === 'poi' ? (
+        <div className="form-scroll" ref={scrollContainerRef}>
+          {isMobile && formError && (
+            <div className="form-error-banner" role="alert">
+              <span className="ya-dot error" />
+              <span>{formError}</span>
+            </div>
+          )}
+          {/* 1. Location picker (show POI search tab only when Amap search is available; otherwise pin-only) */}
+          <div className="form-section">
+            {canSearchPoi ? (
+              <div className="form-seg ya-sunken">
+                <button
+                  type="button"
+                  className={`form-seg-btn ${effectiveLocateTab === 'poi' ? 'active' : ''}`}
+                  onClick={() => {
+                    setLocateTab('poi');
+                    if (pickMode) onStopPickMode();
+                  }}
+                >
+                  <Search size={14} strokeWidth={1.85} />
+                  <span>搜索地点</span>
+                </button>
+                <button
+                  type="button"
+                  className={`form-seg-btn ${effectiveLocateTab === 'pin' ? 'active' : ''}`}
+                  onClick={() => setLocateTab('pin')}
+                >
+                  <MapPin size={14} strokeWidth={1.85} />
+                  <span>地图落针</span>
+                </button>
+              </div>
+            ) : (
+              <div className="form-label">地点位置</div>
+            )}
+
+            {effectiveLocateTab === 'poi' ? (
               <div className="poi-box">
                 <div className="poi-search-row">
                   <input
                     type="text"
                     className="ya-input"
-                    placeholder="搜高德地点，如 白象居、废弃工厂…"
+                    placeholder="搜索地点，如 白象居、废弃工厂…"
                     value={poiQuery}
                     onChange={(e) => setPoiQuery(e.target.value)}
                     onKeyDown={(e) => {
@@ -619,9 +635,6 @@ export function PlaceFormSheet({
                     value={poiRegion}
                     onChange={(e) => setPoiRegion(e.target.value)}
                   />
-                  {mapConfig && !mapConfig.placeSearchAvailable && (
-                    <span className="poi-unavail-hint">未配置高德 Web 服务 Key</span>
-                  )}
                 </div>
 
                 {poiError && <div className="field-feedback error">{poiError}</div>}
@@ -690,7 +703,7 @@ export function PlaceFormSheet({
             )}
 
             {/* Selected coordinate & independent reverse-geocode feedback */}
-            {coordinate && (
+            {coordinate && (regeoStatus !== 'idle' || mapConfig?.reverseGeocodeAvailable) && (
               <div className="regeo-bar">
                 <div className={`regeo-status ${regeoStatus}`}>
                   {regeoStatus === 'loading' && <span className="ya-breathe" />}
@@ -699,16 +712,18 @@ export function PlaceFormSheet({
                       `坐标 ${formatCoordPair(coordinate.lng, coordinate.lat)}`}
                   </span>
                 </div>
-                <button
-                  type="button"
-                  className="regeo-retry-btn"
-                  onClick={() => void runReverseGeocode(coordinate)}
-                  disabled={regeoStatus === 'loading'}
-                  title="重新反查地址"
-                >
-                  <RefreshCw size={12} strokeWidth={2} />
-                  <span>反查地址</span>
-                </button>
+                {mapConfig?.reverseGeocodeAvailable && (
+                  <button
+                    type="button"
+                    className="regeo-retry-btn"
+                    onClick={() => void runReverseGeocode(coordinate, true)}
+                    disabled={regeoStatus === 'loading'}
+                    title="重新反查地址"
+                  >
+                    <RefreshCw size={12} strokeWidth={2} />
+                    <span>反查地址</span>
+                  </button>
+                )}
               </div>
             )}
 
@@ -771,7 +786,9 @@ export function PlaceFormSheet({
               id="place-addr"
               type="text"
               className="ya-input"
-              placeholder="可由高德带出，解析失败也可留空"
+              placeholder={
+                canSearchPoi ? '选点后自动带出，也可手动修改或留空' : '手动填写地址，或留空直接保存'
+              }
               maxLength={500}
               value={address}
               onChange={(e) => setAddress(e.target.value)}
@@ -831,7 +848,7 @@ export function PlaceFormSheet({
             )}
           </div>
 
-          {/* 4. Category (presets + inline custom) & Tags */}
+          {/* 4. Category (presets + inline custom) */}
           <div className="form-section">
             <div className="form-label-row">
               <span className="form-label">类型</span>
@@ -866,155 +883,12 @@ export function PlaceFormSheet({
                 ))}
               </div>
             )}
-
-            <div className="tag-editor extra-categories">
-              <div className="form-label-row">
-                <label className="form-label" htmlFor="place-extra-category">
-                  补充分类（可选）
-                </label>
-                {additionalCategories.length > 0 && (
-                  <span className="route-muted ya-mono">{additionalCategories.length} / 16</span>
-                )}
-              </div>
-              {additionalCategories.length > 0 && (
-                <div className="chip-row">
-                  {additionalCategories.map((item) => (
-                    <span key={item} className="detail-tag ya-sunken">
-                      <span>{item}</span>
-                      <button
-                        type="button"
-                        className="detail-tag-x"
-                        aria-label={`移除分类 ${item}`}
-                        onClick={() =>
-                          setAdditionalCategories((current) =>
-                            current.filter((entry) => entry !== item),
-                          )
-                        }
-                      >
-                        <X size={11} strokeWidth={2.2} />
-                      </button>
-                    </span>
-                  ))}
-                </div>
-              )}
-              <div className="tag-input-row">
-                <input
-                  id="place-extra-category"
-                  className="ya-input"
-                  type="text"
-                  value={categoryInput}
-                  placeholder="输入补充分类后回车，或点下方快速选择"
-                  maxLength={64}
-                  onChange={(e) => setCategoryInput(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
-                      e.preventDefault();
-                      addCategory();
-                    }
-                  }}
-                />
-                <button
-                  type="button"
-                  className="ya-btn ya-btn-secondary"
-                  disabled={!canAddCategory}
-                  onClick={addCategory}
-                >
-                  添加
-                </button>
-              </div>
-              {mergedCategories.filter(
-                (item) => item !== category.trim() && !additionalCategories.includes(item),
-              ).length > 0 && (
-                <div className="tag-suggest-row">
-                  {mergedCategories
-                    .filter((item) => item !== category.trim() && !additionalCategories.includes(item))
-                    .slice(0, 8)
-                    .map((item) => (
-                      <button
-                        key={`sug-cat-${item}`}
-                        type="button"
-                        className="tag-suggest-pill"
-                        disabled={additionalCategories.length >= 16}
-                        onClick={() =>
-                          setAdditionalCategories((current) =>
-                            current.includes(item) || current.length >= 16
-                              ? current
-                              : [...current, item],
-                          )
-                        }
-                      >
-                        + {item}
-                      </button>
-                    ))}
-                </div>
-              )}
-            </div>
-
-            <div className="form-label" style={{ marginTop: 14 }}>标签</div>
-            <div className="tag-editor">
-              {tags.length > 0 && (
-                <div className="chip-row" style={{ marginBottom: 8 }}>
-                  {tags.map((tag) => (
-                    <span key={tag} className="detail-tag ya-sunken">
-                      <span># {tag}</span>
-                      <button
-                        type="button"
-                        className="detail-tag-x"
-                        onClick={() => setTags((prev) => prev.filter((t) => t !== tag))}
-                      >
-                        <X size={11} strokeWidth={2.2} />
-                      </button>
-                    </span>
-                  ))}
-                </div>
-              )}
-              <div className="tag-input-row">
-                <input
-                  type="text"
-                  className="ya-input"
-                  placeholder="输入标签回车添加，如 日落、无人机"
-                  value={tagInput}
-                  onChange={(e) => setTagInput(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ',') {
-                      e.preventDefault();
-                      addTag(tagInput);
-                    }
-                  }}
-                />
-                <button
-                  type="button"
-                  className="ya-btn ya-btn-secondary"
-                  onClick={() => addTag(tagInput)}
-                  disabled={!tagInput.trim()}
-                >
-                  添加
-                </button>
-              </div>
-              {availableTags.filter((t) => !tags.includes(t)).length > 0 && (
-                <div className="tag-suggest-row">
-                  {availableTags
-                    .filter((t) => !tags.includes(t))
-                    .slice(0, 8)
-                    .map((t) => (
-                      <button
-                        key={t}
-                        type="button"
-                        className="tag-suggest-pill"
-                        onClick={() => addTag(t)}
-                      >
-                        + {t}
-                      </button>
-                    ))}
-                </div>
-              )}
-            </div>
           </div>
 
-          {/* 5. Notes (Normal + Transport) */}
+          {/* 5. Notes (Place note + Transport note) */}
           <div className="form-section">
             <label className="form-label" htmlFor="place-note">
-              普通备注
+              地点备注
             </label>
             <textarea
               id="place-note"
@@ -1026,13 +900,13 @@ export function PlaceFormSheet({
             />
 
             <label className="form-label" htmlFor="place-transport" style={{ marginTop: 12 }}>
-              交通备注（最后一公里）
+              交通说明
             </label>
             <textarea
               id="place-transport"
               className="ya-textarea"
               style={{ minHeight: 58 }}
-              placeholder="地铁出站步行距离、公交班次、好不好打车…"
+              placeholder="地铁出站走多久、公交班次、好不好打车或停车…"
               maxLength={10000}
               value={transportNote}
               onChange={(e) => setTransportNote(e.target.value)}
@@ -1205,40 +1079,63 @@ export function PlaceFormSheet({
               />
             </div>
           )}
-        </div>
-
-        <div className="form-footer">
-          {formError && (
-            <div className="form-error-banner" role="alert">
-              <span className="ya-dot error" />
-              <span>{formError}</span>
+          {/* Scrollable end-of-form save button on mobile (zero permanent sticky bottom bar) */}
+          {isMobile && (
+            <div className="am-form-inline-submit">
+              <button
+                type="submit"
+                className="am-detail-primary-cta"
+                disabled={saving || Boolean(savedPlaceId)}
+              >
+                {saving ? (
+                  <>
+                    <span className="ya-breathe" style={{ background: 'currentColor' }} />
+                    <span>保存中…</span>
+                  </>
+                ) : savedPlaceId ? (
+                  <span>地点已保存</span>
+                ) : (
+                  <span>{mode === 'create' ? '保存地点' : '保存修改'}</span>
+                )}
+              </button>
             </div>
           )}
-          <div className="form-footer-btns">
-            <button type="button" className="ya-btn ya-btn-secondary" onClick={onClose}>
-              {savedPlaceId ? '完成' : '取消'}
-            </button>
-            <button
-              type="submit"
-              className="ya-btn ya-btn-primary form-submit-btn"
-              disabled={saving || Boolean(savedPlaceId)}
-            >
-              {saving ? (
-                <>
-                  <span className="ya-breathe" style={{ background: 'currentColor' }} />
-                  <span>保存中…</span>
-                </>
-              ) : savedPlaceId ? (
-                <span>地点已保存</span>
-              ) : (
-                <>
-                  <Plus size={16} strokeWidth={2} />
-                  <span>{mode === 'create' ? '保存地点' : '保存修改'}</span>
-                </>
-              )}
-            </button>
-          </div>
         </div>
+
+        {!isMobile && (
+          <div className="form-footer">
+            {formError && (
+              <div className="form-error-banner" role="alert">
+                <span className="ya-dot error" />
+                <span>{formError}</span>
+              </div>
+            )}
+            <div className="form-footer-btns">
+              <button type="button" className="ya-btn ya-btn-secondary" onClick={onClose}>
+                {savedPlaceId ? '完成' : '取消'}
+              </button>
+              <button
+                type="submit"
+                className="ya-btn ya-btn-primary form-submit-btn"
+                disabled={saving || Boolean(savedPlaceId)}
+              >
+                {saving ? (
+                  <>
+                    <span className="ya-breathe" style={{ background: 'currentColor' }} />
+                    <span>保存中…</span>
+                  </>
+                ) : savedPlaceId ? (
+                  <span>地点已保存</span>
+                ) : (
+                  <>
+                    <Plus size={16} strokeWidth={2} />
+                    <span>{mode === 'create' ? '保存地点' : '保存修改'}</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        )}
       </form>
     </aside>
   );

@@ -1,14 +1,14 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   Check,
+  ChevronLeft,
   ChevronRight,
+  ClipboardPaste,
   Crosshair,
   Link2,
   MapPin,
   PenLine,
-  Search,
-  Sparkles,
   X,
 } from 'lucide-react';
 import { api, getFriendlyErrorMessage } from '../../api/client';
@@ -19,7 +19,6 @@ export interface MobileAddDraftPrefill {
   name?: string;
   address?: string;
   category?: string;
-  tags?: string[];
   note?: string;
   linkUrl?: string;
   linkTitle?: string;
@@ -33,10 +32,12 @@ interface MobileAddPlaceSheetProps {
   onMarkCurrentLocation: () => void;
 }
 
+const LINK_OR_SHARE_RE = /https?:\/\/|xhslink|xiaohongshu|douyin|dianping|【|】/i;
+
 /**
- * Apple Maps iOS 26 "添加地点" sheet (图5):
- * Replaces Siri Suggestions with Xiaohongshu / social-platform link parsing & auto-fill,
- * plus one-tap map pin pick, current-location mark, and manual form entry.
+ * Mobile "添加地点" sheet:
+ * Every card and row is directly actionable — pasting a social share link (via top input
+ * or the one-tap clipboard row) automatically parses it and reveals the preview card.
  */
 export function MobileAddPlaceSheet({
   open,
@@ -49,23 +50,87 @@ export function MobileAddPlaceSheet({
   const [parsing, setParsing] = useState(false);
   const [parsed, setParsed] = useState<LinkParseResult | null>(null);
   const [parseError, setParseError] = useState('');
+  const [inlineHint, setInlineHint] = useState('');
+  const inputRef = useRef<HTMLInputElement>(null);
+  const lastParsedTextRef = useRef('');
+  const parseSeqRef = useRef(0);
 
   const trimmed = inputText.trim();
-  const looksLikeLinkOrShare = /https?:\/\/|xhslink|xiaohongshu|douyin|dianping|【|】/i.test(
-    trimmed,
-  );
+  const looksLikeLinkOrShare = LINK_OR_SHARE_RE.test(trimmed);
 
-  const handleParse = async () => {
-    if (!trimmed || parsing) return;
+  const resetState = useCallback(() => {
+    parseSeqRef.current += 1;
+    lastParsedTextRef.current = '';
+    setInputText('');
+    setParsing(false);
+    setParsed(null);
+    setParseError('');
+    setInlineHint('');
+  }, []);
+
+  useEffect(() => {
+    if (!open) {
+      resetState();
+    }
+  }, [open, resetState]);
+
+  const runParse = useCallback(async (rawText: string) => {
+    const text = rawText.trim();
+    if (!text) return;
+    const seq = ++parseSeqRef.current;
+    lastParsedTextRef.current = text;
     setParsing(true);
     setParseError('');
+    setInlineHint('');
     try {
-      const result = await api.parseLink(trimmed);
+      const result = await api.parseLink(text);
+      if (parseSeqRef.current !== seq) return;
       setParsed(result);
     } catch (error) {
-      setParseError(getFriendlyErrorMessage(error, '链接识别失败，可直接带入完整表单手动填写'));
+      if (parseSeqRef.current !== seq) return;
+      setParsed(null);
+      setParseError(getFriendlyErrorMessage(error, '链接识别失败，可直接点右上角 ✓ 进入表单填写'));
     } finally {
-      setParsing(false);
+      if (parseSeqRef.current === seq) {
+        setParsing(false);
+      }
+    }
+  }, []);
+
+  // Automatically trigger link parsing shortly after a link or share snippet enters the box
+  useEffect(() => {
+    if (!open || !trimmed || !looksLikeLinkOrShare) return;
+    if (lastParsedTextRef.current === trimmed) return;
+    const timer = window.setTimeout(() => {
+      void runParse(trimmed);
+    }, 320);
+    return () => window.clearTimeout(timer);
+  }, [open, trimmed, looksLikeLinkOrShare, runParse]);
+
+  const handleClipboardPaste = async () => {
+    setInlineHint('');
+    setParseError('');
+    try {
+      if (!navigator.clipboard?.readText) {
+        throw new Error('clipboard_unavailable');
+      }
+      const clipText = (await navigator.clipboard.readText()).trim();
+      if (!clipText) {
+        setInlineHint('剪贴板目前是空的，复制分享链接后再点一次即可');
+        inputRef.current?.focus();
+        return;
+      }
+      setInputText(clipText);
+      setParsed(null);
+      if (LINK_OR_SHARE_RE.test(clipText)) {
+        void runParse(clipText);
+      } else {
+        setInlineHint('已粘贴内容，点右上角 ✓ 可直接带入表单');
+        inputRef.current?.focus();
+      }
+    } catch {
+      setInlineHint('当前浏览器限制自动读取剪贴板，请直接长按上方输入框粘贴，粘完会自动识别');
+      inputRef.current?.focus();
     }
   };
 
@@ -75,14 +140,11 @@ export function MobileAddPlaceSheet({
         name: parsed.suggestedName || parsed.title || undefined,
         address: parsed.suggestedAddress || undefined,
         category: parsed.suggestedCategory || undefined,
-        tags: parsed.suggestedTags?.length ? parsed.suggestedTags : undefined,
         note: parsed.suggestedNote || undefined,
         linkUrl: parsed.url || undefined,
         linkTitle: parsed.title || undefined,
       });
-      setInputText('');
-      setParsed(null);
-      setParseError('');
+      resetState();
       onClose();
       return;
     }
@@ -94,9 +156,7 @@ export function MobileAddPlaceSheet({
           ? { note: trimmed }
           : undefined,
     );
-    setInputText('');
-    setParsed(null);
-    setParseError('');
+    resetState();
     onClose();
   };
 
@@ -127,9 +187,9 @@ export function MobileAddPlaceSheet({
                 className="am-circle-close"
                 data-glass-tier="dew"
                 onClick={onClose}
-                aria-label="关闭添加地点"
+                aria-label="返回"
               >
-                <X size={18} strokeWidth={2.2} />
+                <ChevronLeft size={19} strokeWidth={2.2} />
               </button>
               <h3>添加地点</h3>
               <button
@@ -143,76 +203,89 @@ export function MobileAddPlaceSheet({
               </button>
             </div>
 
-            {/* Search or paste social link capsule */}
+            {/* Paste social link capsule */}
             <div className="am-add-input-box">
               <div className="am-add-search-pill">
-                <Search size={16} strokeWidth={2} className="am-search-ico" />
+                <Link2 size={16} strokeWidth={2} className="am-search-ico" />
                 <input
+                  ref={inputRef}
                   type="text"
                   className="am-add-search-input"
-                  placeholder="输入地点名，或粘贴小红书/分享链接…"
+                  placeholder="粘贴小红书、抖音或网页分享链接…"
                   value={inputText}
                   onChange={(e) => {
-                    setInputText(e.target.value);
+                    const nextVal = e.target.value;
+                    setInputText(nextVal);
                     if (parsed) setParsed(null);
                     if (parseError) setParseError('');
+                    if (inlineHint) setInlineHint('');
+                    if (!nextVal.trim()) {
+                      lastParsedTextRef.current = '';
+                    }
+                  }}
+                  onPaste={(e) => {
+                    const pasted = e.clipboardData.getData('text').trim();
+                    if (pasted && LINK_OR_SHARE_RE.test(pasted)) {
+                      // Parse immediately on paste without waiting for debounce
+                      window.setTimeout(() => void runParse(pasted), 0);
+                    }
                   }}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') {
                       e.preventDefault();
-                      if (looksLikeLinkOrShare) {
-                        void handleParse();
+                      if (looksLikeLinkOrShare && !parsed && !parsing) {
+                        void runParse(trimmed);
                       } else {
                         handleConfirm();
                       }
                     }
                   }}
                 />
-                {inputText && (
+                {parsing ? (
+                  <span className="ya-breathe" aria-label="正在识别链接" />
+                ) : inputText ? (
                   <button
                     type="button"
                     className="am-input-clear"
-                    onClick={() => {
-                      setInputText('');
-                      setParsed(null);
-                      setParseError('');
-                    }}
+                    onClick={resetState}
                     aria-label="清空输入"
                   >
                     <X size={13} strokeWidth={2.2} />
                   </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="am-inline-paste-btn"
+                    onClick={() => void handleClipboardPaste()}
+                  >
+                    粘贴
+                  </button>
                 )}
               </div>
 
-              {trimmed && (
-                <button
-                  type="button"
-                  className="am-parse-trigger-btn"
-                  disabled={parsing}
-                  onClick={() => void handleParse()}
-                >
-                  {parsing ? <span className="ya-breathe" /> : <Sparkles size={15} strokeWidth={2} />}
-                  <span>{parsing ? '正在读取并拆解链接…' : '读取链接并拆分字段'}</span>
-                </button>
-              )}
+              {inlineHint && <p className="am-add-inline-hint">{inlineHint}</p>}
             </div>
 
             <div className="am-add-scroll">
-              {/* Link extraction & AI auto-fill preview card */}
-              <div className="am-section-kicker">小红书 / 社媒链接自动拆解</div>
-
               {parseError && (
                 <p className="form-error-banner" role="alert">
                   {parseError}
                 </p>
               )}
 
-              {parsed ? (
+              {parsing && (
+                <div className="am-card am-parsing-card">
+                  <span className="ya-breathe" />
+                  <span>正在拆解链接里的地点信息…</span>
+                </div>
+              )}
+
+              {parsed && !parsing && (
                 <div className="am-card am-parsed-card">
                   <div className="am-parsed-head">
                     <span className="am-parsed-badge">
                       <Link2 size={13} strokeWidth={2} />
-                      <span>{parsed.aiEnhanced ? '已智能拆分字段' : '已提取链接与标题'}</span>
+                      <span>{parsed.aiEnhanced ? '已自动拆分字段' : '已提取链接信息'}</span>
                     </span>
                     {parsed.suggestedCategory && (
                       <span className="ya-badge primary">{parsed.suggestedCategory}</span>
@@ -225,18 +298,9 @@ export function MobileAddPlaceSheet({
                     <div className="am-parsed-sub">地址：{parsed.suggestedAddress}</div>
                   )}
                   {parsed.url && <div className="am-parsed-url">{parsed.url}</div>}
-                  {parsed.suggestedTags.length > 0 && (
-                    <div className="am-parsed-tags">
-                      {parsed.suggestedTags.map((tag) => (
-                        <span key={tag} className="ya-badge neutral">
-                          # {tag}
-                        </span>
-                      ))}
-                    </div>
-                  )}
                   {!parsed.aiEnhanced && (
                     <div className="am-parsed-hint">
-                      当前为规则提取；Codex 接入 AI 解析接口后会自动补全地名、地址、分类和备注。
+                      已提取基础信息，进入表单后可继续补充坐标和备注。
                     </div>
                   )}
                   <button
@@ -247,23 +311,28 @@ export function MobileAddPlaceSheet({
                     带入表单并落针保存
                   </button>
                 </div>
-              ) : (
-                <div className="am-card am-link-guide-card">
-                  <span className="am-action-icon-circle">
-                    <Sparkles size={18} strokeWidth={1.9} />
-                  </span>
-                  <div className="am-link-guide-body">
-                    <div className="am-list-title">粘贴整段小红书 / 抖音 / 网页分享文案</div>
-                    <div className="am-list-sub am-wrap-sub">
-                      自动提取链接、标题与地点信息，一步带入收藏表单。
-                    </div>
-                  </div>
-                </div>
               )}
 
-              {/* Quick creation methods aligned to Mobile Design Spec v1 (single-tone blue icons + muted chevron) */}
+              {/* All directly actionable creation methods in one clean grouped card */}
               <div className="am-section-kicker">快捷落点方式</div>
               <div className="am-card am-grouped-list">
+                <div className="am-list-row-wrap">
+                  <button
+                    type="button"
+                    className="am-list-row"
+                    onClick={() => void handleClipboardPaste()}
+                  >
+                    <span className="am-action-icon-circle">
+                      <ClipboardPaste size={18} strokeWidth={1.9} />
+                    </span>
+                    <span className="am-list-main">
+                      <span className="am-list-title">粘贴剪贴板链接自动识别</span>
+                      <span className="am-list-sub">支持小红书、抖音、网页分享文案</span>
+                    </span>
+                    <ChevronRight size={16} strokeWidth={2} className="am-muted-chevron" />
+                  </button>
+                </div>
+
                 <div className="am-list-row-wrap">
                   <button
                     type="button"
@@ -315,7 +384,7 @@ export function MobileAddPlaceSheet({
                     </span>
                     <span className="am-list-main">
                       <span className="am-list-title">手动填写完整地点资料</span>
-                      <span className="am-list-sub">支持搜索高德 POI、上传参考图、打标签</span>
+                      <span className="am-list-sub">填写名称、位置、备注与参考图</span>
                     </span>
                     <ChevronRight size={16} strokeWidth={2} className="am-muted-chevron" />
                   </button>
