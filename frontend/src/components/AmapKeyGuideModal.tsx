@@ -254,19 +254,21 @@ export function AmapKeyGuideModal({
                 {advancedOpen && (
                   <div className="am-key-advanced-body">
                     <div className="am-key-adv-section">
-                      <div className="am-key-adv-label">底图渲染引擎</div>
+                      <div className="am-key-adv-head">
+                        <h4 className="am-key-adv-title">底图渲染引擎</h4>
+                      </div>
                       <div className="am-engine-pills">
                         {(
                           [
                             { id: 'auto', label: '自动' },
-                            { id: 'open', label: '默认底图 (Leaflet)' },
-                            { id: 'amap', label: '强制高德 JS API' },
+                            { id: 'open', label: 'Leaflet 默认' },
+                            { id: 'amap', label: '仅高德 JS API' },
                           ] as const
                         ).map((opt) => (
                           <button
                             key={opt.id}
                             type="button"
-                            className={`ya-chip ${preferredEngine === opt.id ? 'selected' : ''}`}
+                            className={`am-chip ${preferredEngine === opt.id ? 'selected' : ''}`}
                             onClick={() => setPreferredEngine(opt.id)}
                           >
                             {opt.label}
@@ -274,27 +276,29 @@ export function AmapKeyGuideModal({
                         ))}
                       </div>
                       <p className="am-key-field-hint">
-                        「自动」模式下已填高德 JS Key 时优先加载高德底图，未配置时自动回退默认底图。
+                        默认「自动」：已配置高德 JS Key 时优先加载高德底图，未配置时回退默认底图。
                       </p>
                     </div>
 
                     <div className="am-key-adv-section">
-                      <label className="am-feedback-field">
-                        <span>Web 服务 Key（仅安卓端原生直连）</span>
-                        <input
-                          type="text"
-                          className="ya-input ya-mono"
-                          placeholder="高德「Web 服务」平台 Key（纯网页端留空）"
-                          value={webServiceKey}
-                          onChange={(e) => setWebServiceKey(e.target.value)}
-                        />
-                      </label>
+                      <div className="am-key-adv-head">
+                        <h4 className="am-key-adv-title">Web 服务 Key</h4>
+                        <span className="am-key-adv-tag">仅安卓端原生直连</span>
+                      </div>
+                      <input
+                        type="text"
+                        className="am-flat-input ya-mono"
+                        placeholder="高德「Web 服务」平台 Key（纯网页端留空）"
+                        aria-label="高德 Web 服务 Key"
+                        value={webServiceKey}
+                        onChange={(e) => setWebServiceKey(e.target.value)}
+                      />
                       <p className="am-key-field-hint">
                         仅 Capacitor 安卓打包版通过原生 HTTP 调用高德 REST API（POI 搜索、逆地理编码与实时路径规划）；浏览器网页端因跨域限制不使用此项。
                       </p>
                       <button
                         type="button"
-                        className="am-soft-pill-btn compact"
+                        className="am-key-adv-save-btn"
                         onClick={() => handleSave()}
                       >
                         保存高级配置
@@ -302,13 +306,15 @@ export function AmapKeyGuideModal({
                     </div>
 
                     <div className="am-key-adv-section">
-                      <div className="am-key-adv-label">自部署服务端环境变量</div>
+                      <div className="am-key-adv-head">
+                        <h4 className="am-key-adv-title">自部署服务端环境变量</h4>
+                      </div>
                       <p className="am-key-field-hint">
-                        自行部署后端服务时写入服务端 .env 即可全端生效，无需在客户端逐台填写：
+                        自行部署后端服务时写入服务端 .env 即可全端生效，无需在客户端逐台填写。
                       </p>
-                      <div className="am-code-card">
+                      <div className="am-code-card am-key-adv-code">
                         <div className="am-code-head">
-                          <span>.env</span>
+                          <span className="ya-mono">.env</span>
                           <button
                             type="button"
                             className="am-code-copy"
