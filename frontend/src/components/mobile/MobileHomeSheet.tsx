@@ -910,7 +910,7 @@ export function MobileHomeSheet({
               <input
                 type="text"
                 className="am-search-input"
-                placeholder="搜索已存地点"
+                placeholder="搜索地点或地址"
                 value={searchText}
                 onFocus={() => {
                   if (snap === 'collapsed') onSnapChange('half');
@@ -919,7 +919,7 @@ export function MobileHomeSheet({
                   onSearchChange(e.target.value);
                   if (snap === 'collapsed') onSnapChange('half');
                 }}
-                aria-label="搜索我的收藏地点"
+                aria-label="搜索地点或地址"
               />
               {loadingPlaces && <span className="ya-breathe" />}
               {searchText ? (

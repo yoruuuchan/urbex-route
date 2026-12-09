@@ -1568,7 +1568,7 @@
   gap: 2px;
   padding: 4px 4px;
   font-size: 13px;
-  font-weight: var(--weight-medium);
+  font-weight: var(--weight-caption);
 }
 
 .am-github-link:hover {
