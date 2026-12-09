@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   Check,
+  ChevronLeft,
   ChevronRight,
   ClipboardPaste,
   Crosshair,
@@ -189,9 +190,9 @@ export function MobileAddPlaceSheet({
                 className="am-circle-close"
                 data-glass-tier="dew"
                 onClick={onClose}
-                aria-label="关闭添加地点"
+                aria-label="返回"
               >
-                <X size={18} strokeWidth={2.2} />
+                <ChevronLeft size={19} strokeWidth={2.2} />
               </button>
               <h3>添加地点</h3>
               <button
