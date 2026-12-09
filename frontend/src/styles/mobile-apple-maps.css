@@ -506,7 +506,7 @@
   );
 }
 
-/* Subview sticky header: progressive frost + sheet-color fade on ::before (keeps child glass hosts out of nested backdrop roots) */
+/* Subview sticky header: sheer progressive frost + long silky fade on ::before (keeps child glass hosts out of nested backdrop roots) */
 .am-home-sheet:not(.is-collapsed) .am-sheet-header-drag.is-subview {
   background: none;
 }
@@ -517,20 +517,37 @@
   top: 0;
   left: 0;
   right: 0;
-  bottom: -18px;
+  bottom: -30px;
   z-index: -1;
   pointer-events: none;
   background: linear-gradient(
     to bottom,
-    rgba(var(--am-sheet-rgb), calc(0.98 * var(--am-pill-reveal, 1) * var(--am-sheet-alpha, 1))) 0%,
-    rgba(var(--am-sheet-rgb), calc(0.94 * var(--am-pill-reveal, 1) * var(--am-sheet-alpha, 1))) 64%,
-    rgba(var(--am-sheet-rgb), calc(0.68 * var(--am-pill-reveal, 1) * var(--am-sheet-alpha, 1))) 82%,
+    rgba(var(--am-sheet-rgb), calc(0.76 * var(--am-pill-reveal, 1) * var(--am-sheet-alpha, 1))) 0%,
+    rgba(var(--am-sheet-rgb), calc(0.56 * var(--am-pill-reveal, 1) * var(--am-sheet-alpha, 1))) 38%,
+    rgba(var(--am-sheet-rgb), calc(0.24 * var(--am-pill-reveal, 1) * var(--am-sheet-alpha, 1))) 68%,
+    rgba(var(--am-sheet-rgb), calc(0.06 * var(--am-pill-reveal, 1) * var(--am-sheet-alpha, 1))) 86%,
     rgba(var(--am-sheet-rgb), 0) 100%
   );
-  -webkit-backdrop-filter: blur(14px);
-  backdrop-filter: blur(14px);
-  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 72%, transparent 100%);
-  mask-image: linear-gradient(to bottom, #000 0%, #000 72%, transparent 100%);
+  -webkit-backdrop-filter: blur(12px) saturate(145%);
+  backdrop-filter: blur(12px) saturate(145%);
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    #000 0%,
+    rgba(0, 0, 0, 0.92) 38%,
+    rgba(0, 0, 0, 0.42) 68%,
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    #000 0%,
+    rgba(0, 0, 0, 0.92) 38%,
+    rgba(0, 0, 0, 0.42) 68%,
+    transparent 100%
+  );
+}
+
+.am-home-sheet:not(.is-collapsed) .am-sheet-header-drag.is-subview h2 {
+  text-shadow: 0 1px 10px rgba(var(--am-sheet-rgb), 0.85);
 }
 
 .am-grabber-bar {
