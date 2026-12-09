@@ -123,7 +123,7 @@ export function PinPlacesSheet({
                 <input
                   type="text"
                   className="am-add-search-input"
-                  placeholder="搜索地点或地址"
+                  placeholder="搜索已存地点"
                   value={query}
                   onChange={(event) => setQuery(event.target.value)}
                   aria-label="搜索可置顶的收藏地点"

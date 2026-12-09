@@ -210,12 +210,11 @@ export function FilterPopover({
               </div>
             </div>
 
-            {/* Group 2: Categories & Tags */}
+            {/* Group 2: Categories */}
             <div className="am-filter-section-wrap">
-              <h3 className="am-section-kicker">分类与标签</h3>
+              <h3 className="am-section-kicker">地点类型</h3>
               <div className="am-card am-filter-card">
                 <div className="am-filter-block">
-                  <div className="am-filter-block-title">地点类型</div>
                   <div className="am-chip-flow">
                     {filters.categories.map((cat) => (
                       <button
@@ -229,27 +228,6 @@ export function FilterPopover({
                       </button>
                     ))}
                   </div>
-                </div>
-
-                <div className="am-filter-block">
-                  <div className="am-filter-block-title">标签</div>
-                  {filters.tags.length === 0 ? (
-                    <p className="am-muted-caption">还没有标签，添加地点后会自动汇总到这里</p>
-                  ) : (
-                    <div className="am-chip-flow">
-                      {filters.tags.map((tag) => (
-                        <button
-                          key={tag}
-                          type="button"
-                          aria-pressed={value.tag.includes(tag)}
-                          className={`am-chip ${value.tag.includes(tag) ? 'selected' : ''}`}
-                          onClick={() => onChange({ ...value, tag: toggleItem(value.tag, tag) })}
-                        >
-                          # {tag}
-                        </button>
-                      ))}
-                    </div>
-                  )}
                 </div>
               </div>
             </div>
@@ -524,27 +502,6 @@ export function FilterPopover({
               </button>
             ))}
           </div>
-        </section>
-
-        <section className="filter-group">
-          <div className="filter-group-label">标签</div>
-          {filters.tags.length === 0 ? (
-            <div className="filter-empty-note">还没有标签，添加地点后会自动汇总到这里</div>
-          ) : (
-            <div className="filter-chips">
-              {filters.tags.map((tag) => (
-                <button
-                  key={tag}
-                  type="button"
-                  aria-pressed={value.tag.includes(tag)}
-                  className={`ya-chip ${value.tag.includes(tag) ? 'selected' : ''}`}
-                  onClick={() => onChange({ ...value, tag: toggleItem(value.tag, tag) })}
-                >
-                  # {tag}
-                </button>
-              ))}
-            </div>
-          )}
         </section>
 
         <div className="filter-divider" />

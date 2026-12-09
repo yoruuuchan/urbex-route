@@ -9,7 +9,6 @@ import {
   Link2,
   MapPin,
   PenLine,
-  Search,
   X,
 } from 'lucide-react';
 import { api, getFriendlyErrorMessage } from '../../api/client';
@@ -20,7 +19,6 @@ export interface MobileAddDraftPrefill {
   name?: string;
   address?: string;
   category?: string;
-  tags?: string[];
   note?: string;
   linkUrl?: string;
   linkTitle?: string;
@@ -142,7 +140,6 @@ export function MobileAddPlaceSheet({
         name: parsed.suggestedName || parsed.title || undefined,
         address: parsed.suggestedAddress || undefined,
         category: parsed.suggestedCategory || undefined,
-        tags: parsed.suggestedTags?.length ? parsed.suggestedTags : undefined,
         note: parsed.suggestedNote || undefined,
         linkUrl: parsed.url || undefined,
         linkTitle: parsed.title || undefined,
@@ -206,15 +203,15 @@ export function MobileAddPlaceSheet({
               </button>
             </div>
 
-            {/* Search or paste social link capsule */}
+            {/* Paste social link capsule */}
             <div className="am-add-input-box">
               <div className="am-add-search-pill">
-                <Search size={16} strokeWidth={2} className="am-search-ico" />
+                <Link2 size={16} strokeWidth={2} className="am-search-ico" />
                 <input
                   ref={inputRef}
                   type="text"
                   className="am-add-search-input"
-                  placeholder="输入地点名，或直接粘贴分享链接…"
+                  placeholder="粘贴小红书、抖音或网页分享链接…"
                   value={inputText}
                   onChange={(e) => {
                     const nextVal = e.target.value;
@@ -301,18 +298,9 @@ export function MobileAddPlaceSheet({
                     <div className="am-parsed-sub">地址：{parsed.suggestedAddress}</div>
                   )}
                   {parsed.url && <div className="am-parsed-url">{parsed.url}</div>}
-                  {parsed.suggestedTags.length > 0 && (
-                    <div className="am-parsed-tags">
-                      {parsed.suggestedTags.map((tag) => (
-                        <span key={tag} className="ya-badge neutral">
-                          # {tag}
-                        </span>
-                      ))}
-                    </div>
-                  )}
                   {!parsed.aiEnhanced && (
                     <div className="am-parsed-hint">
-                      已提取基础信息，进入表单后可继续补充坐标和标签。
+                      已提取基础信息，进入表单后可继续补充坐标和备注。
                     </div>
                   )}
                   <button
@@ -396,7 +384,7 @@ export function MobileAddPlaceSheet({
                     </span>
                     <span className="am-list-main">
                       <span className="am-list-title">手动填写完整地点资料</span>
-                      <span className="am-list-sub">支持搜索地点、上传参考图、打标签</span>
+                      <span className="am-list-sub">填写名称、位置、备注与参考图</span>
                     </span>
                     <ChevronRight size={16} strokeWidth={2} className="am-muted-chevron" />
                   </button>

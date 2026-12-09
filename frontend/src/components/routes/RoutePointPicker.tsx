@@ -10,6 +10,7 @@ interface Props {
   excludedIds?: string[];
   allowLocation?: boolean;
   allowSavedDepartures?: boolean;
+  allowPoiSearch?: boolean;
   onMap: () => void;
   onChoose: (point: RouteLocation) => void;
   onCancel: () => void;
@@ -21,6 +22,7 @@ export function RoutePointPicker({
   excludedIds,
   allowLocation = true,
   allowSavedDepartures = true,
+  allowPoiSearch = true,
   onMap,
   onChoose,
   onCancel,
@@ -37,7 +39,13 @@ export function RoutePointPicker({
   useEffect(() => () => { locationAttempt.current += 1; }, []);
 
   useEffect(() => {
-    if (source === 'poi' && !term) return;
+    if (!allowPoiSearch && source === 'poi') {
+      setSource('saved');
+    }
+  }, [allowPoiSearch, source]);
+
+  useEffect(() => {
+    if (source === 'poi' && (!term || !allowPoiSearch)) return;
     const controller = new AbortController();
     const timer = window.setTimeout(async () => {
       setLoading(true);
@@ -67,7 +75,7 @@ export function RoutePointPicker({
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [source, term]);
+  }, [source, term, allowPoiSearch]);
 
   async function locate() {
     const attempt = ++locationAttempt.current;
@@ -144,16 +152,18 @@ export function RoutePointPicker({
               <Bookmark size={14} strokeWidth={1.9} />
               <span>我的收藏</span>
             </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={source === 'poi'}
-              className={`am-flat-tab ${source === 'poi' ? 'active' : ''}`}
-              onClick={() => changeSource('poi')}
-            >
-              <Search size={14} strokeWidth={1.9} />
-              <span>高德搜索</span>
-            </button>
+            {allowPoiSearch && (
+              <button
+                type="button"
+                role="tab"
+                aria-selected={source === 'poi'}
+                className={`am-flat-tab ${source === 'poi' ? 'active' : ''}`}
+                onClick={() => changeSource('poi')}
+              >
+                <Search size={14} strokeWidth={1.9} />
+                <span>搜索地点</span>
+              </button>
+            )}
             {allowSavedDepartures && (
               <button
                 type="button"
@@ -186,7 +196,7 @@ export function RoutePointPicker({
             source === 'saved'
               ? '搜索我的收藏地点…'
               : source === 'poi'
-                ? '输入高德地点名称，如 茶园地铁站'
+                ? '搜索地点名称，如 茶园地铁站'
                 : '筛选已保存的常用出发点…'
           }
           onChange={(event) => {

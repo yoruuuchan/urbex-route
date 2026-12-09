@@ -866,7 +866,7 @@ export function MobileHomeSheet({
               <input
                 type="text"
                 className="am-search-input"
-                placeholder="搜索地点或地址"
+                placeholder="搜索已存地点"
                 value={searchText}
                 onFocus={() => {
                   if (snap === 'collapsed') onSnapChange('half');

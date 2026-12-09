@@ -1180,7 +1180,6 @@ export function App() {
           isMobile={isMobile}
           mapConfig={mapConfig}
           availableCategories={filterOptions.categories}
-          availableTags={filterOptions.tags}
           pickedCoordinate={pickedFormCoord}
           pickMode={pickMode}
           onStartPickMode={() => setPickMode(true)}
@@ -1220,6 +1219,7 @@ export function App() {
         <RoutePanel
           isMobile={isMobile}
           basket={basket}
+          allowPoiSearch={Boolean(mapConfig?.placeSearchAvailable)}
           initialView={surface.initialView}
           pickingOnMap={pickingOnMap}
           onPickOnMap={(onPicked) => startMapPick('点击地图选择路线位置', onPicked)}
@@ -1240,6 +1240,7 @@ export function App() {
           section={surface.section}
           isMobile={isMobile}
           pickingOnMap={pickingOnMap}
+          allowPoiSearch={Boolean(mapConfig?.placeSearchAvailable)}
           collections={collections}
           onSectionChange={(section) => setSurface({ kind: 'library', section })}
           onCollectionsChange={(next) => {

@@ -152,8 +152,6 @@ export function PlaceDetailPanel({
   const [accessMenuOpen, setAccessMenuOpen] = useState(false);
   const [accessDateDraft, setAccessDateDraft] = useState('');
   const [visitedPrompt, setVisitedPrompt] = useState(false);
-  const [addingTag, setAddingTag] = useState(false);
-  const [tagDraft, setTagDraft] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [sheetDragging, setSheetDragging] = useState(false);
@@ -177,8 +175,6 @@ export function PlaceDetailPanel({
     setStatusMenuOpen(false);
     setAccessMenuOpen(false);
     setVisitedPrompt(false);
-    setAddingTag(false);
-    setTagDraft('');
     setConfirmDelete(false);
     setMobileScrolled(false);
     setAccessDateDraft(place?.accessInfoDate || '');
@@ -217,25 +213,6 @@ export function PlaceDetailPanel({
       accessInfoDate: validDate,
     });
     setAccessMenuOpen(false);
-  };
-
-  const handleQuickAddTag = async () => {
-    if (!place) return;
-    const trimmed = tagDraft.trim();
-    if (!trimmed) {
-      setAddingTag(false);
-      return;
-    }
-    if (!place.tags.includes(trimmed)) {
-      await onQuickPatch(place.id, { tags: [...place.tags, trimmed] });
-    }
-    setTagDraft('');
-    setAddingTag(false);
-  };
-
-  const handleRemoveTag = async (tag: string) => {
-    if (!place) return;
-    await onQuickPatch(place.id, { tags: place.tags.filter((t) => t !== tag) });
   };
 
   const handleFilePicked = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -459,60 +436,6 @@ export function PlaceDetailPanel({
             onChange={handleFilePicked}
           />
         </div>
-      </div>
-
-      {/* Additional categories & Tags row (below photo collage to match ref-1) */}
-      <div className="detail-tags-row">
-        {place.additionalCategories.map((cat) => (
-          <span key={`extra-${cat}`} className="ya-badge neutral detail-extra-cat">
-            {cat}
-          </span>
-        ))}
-        {place.tags.map((tag) => (
-          <span key={tag} className="detail-tag ya-sunken">
-            <span># {tag}</span>
-            <button
-              type="button"
-              className="detail-tag-x"
-              onClick={() => handleRemoveTag(tag)}
-              aria-label={`移除标签 ${tag}`}
-            >
-              <X size={11} strokeWidth={2.2} />
-            </button>
-          </span>
-        ))}
-        {addingTag ? (
-          <input
-            type="text"
-            className="ya-input detail-tag-input"
-            placeholder="输入标签回车"
-            value={tagDraft}
-            autoFocus
-            maxLength={64}
-            onChange={(e) => setTagDraft(e.target.value)}
-            onBlur={handleQuickAddTag}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                e.preventDefault();
-                handleQuickAddTag();
-              } else if (e.key === 'Escape') {
-                setAddingTag(false);
-                setTagDraft('');
-              }
-            }}
-          />
-        ) : (
-          <button
-            type="button"
-            className="detail-tag-add"
-            onClick={() => setAddingTag(true)}
-            title="添加标签"
-            aria-label="添加标签"
-          >
-            <Plus size={13} strokeWidth={2} />
-            {place.tags.length === 0 && <span>标签</span>}
-          </button>
-        )}
       </div>
 
       {/* Recessed Information Well (inset-before-raised per design system) */}
@@ -1266,60 +1189,6 @@ export function PlaceDetailPanel({
                         </span>
                       </div>
                     )}
-
-                    <div className="am-info-item">
-                      <span className="am-info-label">标签与分类</span>
-                      <div className="detail-tags-row">
-                        {place.additionalCategories.map((cat) => (
-                          <span key={`m-extra-${cat}`} className="ya-badge neutral">
-                            {cat}
-                          </span>
-                        ))}
-                        {place.tags.map((tag) => (
-                          <span key={`m-tag-${tag}`} className="detail-tag ya-sunken">
-                            <span># {tag}</span>
-                            <button
-                              type="button"
-                              className="detail-tag-x"
-                              onClick={() => void handleRemoveTag(tag)}
-                              aria-label={`移除标签 ${tag}`}
-                            >
-                              <X size={11} strokeWidth={2.2} />
-                            </button>
-                          </span>
-                        ))}
-                        {addingTag ? (
-                          <input
-                            type="text"
-                            className="ya-input detail-tag-input"
-                            placeholder="输入标签回车"
-                            value={tagDraft}
-                            autoFocus
-                            maxLength={64}
-                            onChange={(e) => setTagDraft(e.target.value)}
-                            onBlur={() => void handleQuickAddTag()}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter') {
-                                e.preventDefault();
-                                void handleQuickAddTag();
-                              } else if (e.key === 'Escape') {
-                                setAddingTag(false);
-                                setTagDraft('');
-                              }
-                            }}
-                          />
-                        ) : (
-                          <button
-                            type="button"
-                            className="detail-tag-add"
-                            onClick={() => setAddingTag(true)}
-                          >
-                            <Plus size={13} strokeWidth={2} />
-                            <span>标签</span>
-                          </button>
-                        )}
-                      </div>
-                    </div>
 
                     {place.links.length > 0 && (
                       <div className="am-info-item">

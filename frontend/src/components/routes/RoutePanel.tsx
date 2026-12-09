@@ -61,6 +61,7 @@ import { RouteResults } from './RouteResults';
 interface Props {
   isMobile: boolean;
   basket: Basket;
+  allowPoiSearch?: boolean;
   initialView: 'edit' | 'saved';
   pickingOnMap: boolean;
   onPickOnMap: (onPicked: (coordinate: CoordinateInput) => void) => void;
@@ -200,6 +201,7 @@ function buildOverlayFromPoints(params: {
 export function RoutePanel({
   isMobile,
   basket,
+  allowPoiSearch = true,
   initialView,
   pickingOnMap,
   onPickOnMap,
@@ -705,6 +707,7 @@ export function RoutePanel({
                 : undefined
             }
             allowLocation={pick.kind !== 'navigation'}
+            allowPoiSearch={allowPoiSearch}
             onChoose={choose}
             onCancel={() => setPick(null)}
             onMap={() => onPickOnMap((coordinate) => choose(pinRouteLocation('地图选点', coordinate)))}
