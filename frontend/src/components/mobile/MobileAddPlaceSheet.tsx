@@ -199,7 +199,7 @@ export function MobileAddPlaceSheet({
 
             <div className="am-add-scroll">
               {/* Link extraction & AI auto-fill preview card */}
-              <div className="am-section-kicker">小红书 / 社媒链接自动拆解</div>
+              <div className="am-section-kicker">社媒链接自动拆解</div>
 
               {parseError && (
                 <p className="form-error-banner" role="alert">
