@@ -12,6 +12,7 @@ import type {
   CollectionDraft,
   DepartureDraft,
   DeparturePoint,
+  DjiAirspaceZones,
   ErrorCode,
   ErrorField,
   ErrorResponse,
@@ -20,6 +21,7 @@ import type {
   GeoJsonImportResult,
   LinkExtractResult,
   LinkParseResult,
+  MapBoundsWgs84,
   MapConfig,
   NearbyPlaces,
   PlaceCreatePayload,
@@ -87,6 +89,8 @@ const FRIENDLY_ERROR_MESSAGES: Partial<Record<ErrorCode, string>> = {
   MAP_UPSTREAM_ERROR: '高德服务暂时返回异常，请稍后重试',
   MAP_QUOTA_EXCEEDED: '高德接口已达配额或频率限制',
   MAP_UPSTREAM_TIMEOUT: '高德服务响应超时，请稍后重试',
+  AIRSPACE_UPSTREAM_ERROR: 'DJI 空域服务暂时返回异常，请稍后重试',
+  AIRSPACE_UPSTREAM_TIMEOUT: 'DJI 空域服务响应超时，请稍后重试',
   ROUTE_NO_RESULT: '高德暂未算出可用路线',
   ROUTE_POINT_UNAVAILABLE: '起终点不可用，请检查地点或所在城市',
   VALIDATION_ERROR: '部分字段格式不符合要求，请检查后重试',
@@ -525,6 +529,16 @@ export const api = {
 
   // Map
   getMapConfig: () => (isLocalFirstMode() ? localStore.getMapConfig() : request<MapConfig>('/api/v1/map/config')),
+
+  getDjiAirspaceZones: (bounds: MapBoundsWgs84, signal?: AbortSignal) => {
+    const qs = toQueryString([
+      ['west', bounds.west],
+      ['south', bounds.south],
+      ['east', bounds.east],
+      ['north', bounds.north],
+    ]);
+    return request<DjiAirspaceZones>(`/api/v1/airspace/dji-zones${qs}`, { signal });
+  },
 
   searchPoi: (
     params: { q: string; region?: string; page?: number; pageSize?: number },

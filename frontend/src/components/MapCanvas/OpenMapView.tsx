@@ -1,9 +1,11 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
+import { api } from '../../api/client';
 import type { MapLayerMode, PlaceSummary } from '../../api/types';
 import { gcj02ToWgs84 } from '../../local/coords';
 import { AIRSPACE_MAX_NATIVE_ZOOM, AIRSPACE_MIN_ZOOM, AIRSPACE_TILE_BASE_URL } from './airspaceTiles';
+import { djiRequestBounds } from './djiZones';
 import type { MapCameraHandle, MapCanvasCommonProps } from './FallbackCanvasMap';
 import { buildMarkerSvgHtml, getMarkerVisual } from './markerStyle';
 
@@ -109,6 +111,7 @@ export const OpenMapView = forwardRef<MapCameraHandle, OpenMapViewProps>(functio
   const tileLayersRef = useRef<L.TileLayer[]>([]);
   const markersLayerRef = useRef<L.LayerGroup | null>(null);
   const overlaysLayerRef = useRef<L.LayerGroup | null>(null);
+  const djiRendererRef = useRef<L.SVG | null>(null);
   const hasFittedRef = useRef(false);
   const [zoomLevel, setZoomLevel] = useState(12);
 
@@ -138,6 +141,12 @@ export const OpenMapView = forwardRef<MapCameraHandle, OpenMapViewProps>(functio
     // Above tilePane (200), below overlayPane (400) and markerPane (600).
     airspacePane.style.zIndex = '350';
     airspacePane.style.pointerEvents = 'none';
+
+    const djiPane = map.createPane('djiZones');
+    // DJI polygons sit above the blue/white airspace tiles but below markers.
+    djiPane.style.zIndex = '360';
+    djiPane.style.pointerEvents = 'none';
+    djiRendererRef.current = L.svg({ pane: 'djiZones', padding: 0.5 });
 
     const markersGroup = L.layerGroup().addTo(map);
     const overlaysGroup = L.layerGroup().addTo(map);
@@ -227,6 +236,7 @@ export const OpenMapView = forwardRef<MapCameraHandle, OpenMapViewProps>(functio
       mapRef.current = null;
       markersLayerRef.current = null;
       overlaysLayerRef.current = null;
+      djiRendererRef.current = null;
       tileLayersRef.current = [];
     };
   }, []);
@@ -294,6 +304,80 @@ export const OpenMapView = forwardRef<MapCameraHandle, OpenMapViewProps>(functio
 
     return () => {
       layer.remove();
+    };
+  }, [airspaceOverlayEnabled]);
+
+  // DJI FlySafe restricted zones, fetched in WGS84 for the current Leaflet bounds.
+  useEffect(() => {
+    const map = mapRef.current;
+    const renderer = djiRendererRef.current;
+    if (!map || !renderer || !airspaceOverlayEnabled) return;
+
+    let layers: L.Polygon[] = [];
+    let controller: AbortController | null = null;
+    let timer: number | null = null;
+
+    const clear = () => {
+      layers.forEach((layer) => layer.remove());
+      layers = [];
+    };
+
+    const refresh = () => {
+      controller?.abort();
+      const request = new AbortController();
+      controller = request;
+      const visible = map.getBounds();
+      const bounds = djiRequestBounds({
+        west: visible.getWest(),
+        south: visible.getSouth(),
+        east: visible.getEast(),
+        north: visible.getNorth(),
+      });
+      if (!bounds) {
+        clear();
+        return;
+      }
+      api
+        .getDjiAirspaceZones(bounds, request.signal)
+        .then(({ zones }) => {
+          if (request.signal.aborted) return;
+          clear();
+          for (const zone of zones) {
+            for (const polygon of zone.polygons) {
+              const ring = polygon.map(([lng, lat]) => [lat, lng] as [number, number]);
+              layers.push(
+                L.polygon(ring, {
+                  pane: 'djiZones',
+                  renderer,
+                  color: zone.color,
+                  weight: 1,
+                  opacity: 0.8,
+                  fillColor: zone.color,
+                  fillOpacity: 0.18,
+                  interactive: false,
+                }).addTo(map),
+              );
+            }
+          }
+        })
+        .catch(() => {
+          if (!request.signal.aborted) clear();
+        });
+    };
+
+    const schedule = () => {
+      if (timer !== null) window.clearTimeout(timer);
+      timer = window.setTimeout(refresh, 280);
+    };
+
+    map.on('moveend zoomend', schedule);
+    refresh();
+
+    return () => {
+      map.off('moveend zoomend', schedule);
+      if (timer !== null) window.clearTimeout(timer);
+      controller?.abort();
+      clear();
     };
   }, [airspaceOverlayEnabled]);
 

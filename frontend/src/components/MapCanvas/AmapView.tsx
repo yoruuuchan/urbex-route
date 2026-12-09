@@ -1,8 +1,10 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import { api } from '../../api/client';
 import type { AmapSdk, CoordinateInput, MapLayerMode, PlaceSummary } from '../../api/types';
 import { loadLocalAmapConfig } from '../../local/amapKeys';
 import { gcj02ToWgs84, wgs84ToGcj02 } from '../../local/coords';
 import { AIRSPACE_TILE_BASE_URL, airspaceTileBounds, visibleAirspaceTiles } from './airspaceTiles';
+import { djiRequestBounds } from './djiZones';
 import type { MapCameraHandle, MapCanvasCommonProps } from './FallbackCanvasMap';
 import { buildMarkerSvgHtml, getMarkerVisual } from './markerStyle';
 
@@ -148,6 +150,7 @@ export const AmapView = forwardRef<MapCameraHandle, AmapViewProps>(function Amap
   const roadNetLayerRef = useRef<any>(null);
   const trafficLayerRef = useRef<any>(null);
   const stopAirspaceOverlayRef = useRef<(() => void) | null>(null);
+  const stopDjiOverlayRef = useRef<(() => void) | null>(null);
   const hasFittedRef = useRef(false);
 
   const pickModeRef = useRef(pickMode);
@@ -310,6 +313,7 @@ export const AmapView = forwardRef<MapCameraHandle, AmapViewProps>(function Amap
       hasFittedRef.current = false;
       if (instance) {
         stopAirspaceOverlayRef.current?.();
+        stopDjiOverlayRef.current?.();
         instance.destroy();
         setMap(null);
       }
@@ -544,6 +548,92 @@ export const AmapView = forwardRef<MapCameraHandle, AmapViewProps>(function Amap
       layersByTile.clear();
     };
     stopAirspaceOverlayRef.current = stop;
+    return stop;
+  }, [map, airspaceOverlayEnabled]);
+
+  // DJI FlySafe restricted zones: backend polygons are WGS84, Amap draws GCJ-02.
+  useEffect(() => {
+    const AMap = window.AMap;
+    if (!map || !AMap || !airspaceOverlayEnabled) return;
+
+    let overlays: any[] = [];
+    let controller: AbortController | null = null;
+    let timer: number | null = null;
+
+    const clear = () => {
+      if (overlays.length) map.remove(overlays);
+      overlays = [];
+    };
+
+    const refresh = () => {
+      controller?.abort();
+      const request = new AbortController();
+      controller = request;
+      const visible = map.getBounds();
+      if (!visible) return;
+      const southWest = visible.getSouthWest();
+      const northEast = visible.getNorthEast();
+      const wgsSouthWest = gcj02ToWgs84(southWest.getLng(), southWest.getLat());
+      const wgsNorthEast = gcj02ToWgs84(northEast.getLng(), northEast.getLat());
+      const bounds = djiRequestBounds({
+        west: wgsSouthWest.lng,
+        south: wgsSouthWest.lat,
+        east: wgsNorthEast.lng,
+        north: wgsNorthEast.lat,
+      });
+      if (!bounds) {
+        clear();
+        return;
+      }
+      api
+        .getDjiAirspaceZones(bounds, request.signal)
+        .then(({ zones }) => {
+          if (request.signal.aborted) return;
+          clear();
+          overlays = zones.flatMap((zone) =>
+            zone.polygons.map((polygon) => {
+              const path = polygon.map(([lng, lat]) => {
+                const gcj = wgs84ToGcj02(lng, lat);
+                return [gcj.lng, gcj.lat];
+              });
+              return new AMap.Polygon({
+                path,
+                strokeColor: zone.color,
+                strokeOpacity: 0.8,
+                strokeWeight: 1,
+                fillColor: zone.color,
+                fillOpacity: 0.18,
+                zIndex: 30,
+                bubble: true,
+              });
+            }),
+          );
+          if (overlays.length) map.add(overlays);
+        })
+        .catch(() => {
+          if (!request.signal.aborted) clear();
+        });
+    };
+
+    const schedule = () => {
+      if (timer !== null) window.clearTimeout(timer);
+      timer = window.setTimeout(refresh, 280);
+    };
+
+    map.on('moveend', schedule);
+    map.on('zoomend', schedule);
+    refresh();
+
+    const stop = () => {
+      if (stopDjiOverlayRef.current !== stop) return;
+      stopDjiOverlayRef.current = null;
+      map.off('moveend', schedule);
+      map.off('zoomend', schedule);
+      if (timer !== null) window.clearTimeout(timer);
+      controller?.abort();
+      clear();
+    };
+    stopDjiOverlayRef.current = stop;
     return stop;
   }, [map, airspaceOverlayEnabled]);
 

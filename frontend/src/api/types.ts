@@ -6,6 +6,8 @@ export type AmapSdk = components['schemas']['AmapSdk'];
 export type BackupSummary = components['schemas']['BackupSummary'];
 export type Basket = components['schemas']['Basket'];
 export type CoordinateInput = components['schemas']['CoordinateInput'];
+export type DjiAirspaceZone = components['schemas']['DjiAirspaceZone'];
+export type DjiAirspaceZones = components['schemas']['DjiAirspaceZones'];
 export type ErrorCode = components['schemas']['ErrorCode'];
 export type ErrorDetail = components['schemas']['ErrorDetail'];
 export type ErrorField = components['schemas']['ErrorField'];
@@ -95,6 +97,13 @@ export const PLACE_STATUS_ORDER: PlaceStatus[] = ['want_to_go', 'visited', 'on_h
 export const ACCESS_STATUS_ORDER: AccessStatus[] = ['allowed', 'blocked', 'unknown'];
 
 export type MapLayerMode = 'vector' | 'traffic' | 'satellite';
+
+export interface MapBoundsWgs84 {
+  west: number;
+  south: number;
+  east: number;
+  north: number;
+}
 
 export interface FeedbackPayload {
   email: string;

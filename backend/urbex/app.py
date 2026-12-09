@@ -19,6 +19,7 @@ from fastapi.responses import StreamingResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from . import backups, feedback, images, links, places
+from .airspace import DjiAirspaceZones, DjiFlySafe
 from .auth import COOKIE_NAME, Auth, require_session
 from .config import IMAGE_UPLOAD_BYTES, Settings
 from .coordinates import to_amap, to_wgs84
@@ -99,6 +100,7 @@ def create_app(
     *,
     provider: MapProvider | None = None,
     map_transport: httpx.BaseTransport | None = None,
+    airspace_transport: httpx.BaseTransport | None = None,
     page_lookup: links.PageLookup = fetch_metadata,
     integration_transport: httpx.AsyncBaseTransport | None = None,
 ) -> FastAPI:
@@ -110,10 +112,16 @@ def create_app(
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         store.initialize()
-        with httpx.Client(
-            timeout=httpx.Timeout(5.0, connect=3.0), transport=map_transport
-        ) as client:
+        with (
+            httpx.Client(
+                timeout=httpx.Timeout(5.0, connect=3.0), transport=map_transport
+            ) as client,
+            httpx.Client(
+                timeout=httpx.Timeout(8.0, connect=3.0), transport=airspace_transport
+            ) as airspace_client,
+        ):
             app.state.amap = AmapProvider(settings, client)
+            app.state.airspace = DjiFlySafe(airspace_client)
             app.state.map_provider = provider if provider is not None else app.state.amap
             async with httpx.AsyncClient(
                 timeout=httpx.Timeout(5.0, connect=2.0), transport=integration_transport
@@ -493,6 +501,31 @@ def create_app(
     def get_map_config(request: Request) -> MapConfig:
         """Load the site's map configuration with a session or in public demo mode."""
         return request.app.state.map_provider.configuration(settings.duplicate_radius_meters)
+
+    @public.get(
+        "/airspace/dji-zones",
+        tags=["Map"],
+        operation_id="getDjiAirspaceZones",
+        dependencies=[Depends(require_map_access)],
+        responses=responses(
+            MAP_SESSION_REQUIRED,
+            VALIDATION,
+            (502, "DJI FlySafe returned an error"),
+            (504, "DJI FlySafe timed out"),
+        ),
+        openapi_extra=MAP_SESSION_SECURITY,
+    )
+    def get_dji_airspace_zones(
+        request: Request,
+        west: Annotated[float, Query(ge=-180, le=180)],
+        south: Annotated[float, Query(ge=-90, le=90)],
+        east: Annotated[float, Query(ge=-180, le=180)],
+        north: Annotated[float, Query(ge=-90, le=90)],
+    ) -> DjiAirspaceZones:
+        """Return WGS84 DJI FlySafe zones inside the given map rectangle."""
+        if west >= east or south >= north:
+            raise ApiError(422, ErrorCode.VALIDATION_ERROR, "Use west < east and south < north")
+        return DjiAirspaceZones(zones=request.app.state.airspace.zones(west, south, east, north))
 
     @private.get(
         "/map/poi",
