@@ -294,7 +294,7 @@ export function AmapKeyGuideModal({
                         onChange={(e) => setWebServiceKey(e.target.value)}
                       />
                       <p className="am-key-field-hint">
-                        仅 Capacitor 安卓打包版通过原生 HTTP 调用高德 REST API（POI 搜索、逆地理编码与实时路径规划）；浏览器网页端因跨域限制不使用此项。
+                        用于 POI 搜索、逆地理编码与实时算路。
                       </p>
                       <button
                         type="button"
