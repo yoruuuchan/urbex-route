@@ -154,6 +154,7 @@ export function MapModeSheet({
             <AirspaceOverlayCheckbox
               enabled={airspaceOverlayEnabled}
               onToggle={onToggleAirspaceOverlay}
+              size="mobile"
             />
 
             <div className="am-map-mode-foot">

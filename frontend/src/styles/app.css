@@ -706,8 +706,8 @@
   position: absolute;
   bottom: 0;
   width: max-content;
-  min-width: 210px;
-  max-width: 432px;
+  min-width: 224px;
+  max-width: min(360px, calc(100vw - 88px));
   padding: 10px;
   border-radius: var(--radius-lg);
   background: var(--lg-surface), var(--glass-veil-bg);
@@ -767,67 +767,336 @@
 }
 
 .map-airspace-option {
-  display: grid;
-  grid-template-columns: 18px minmax(0, 1fr) 20px;
+  display: flex;
   align-items: center;
-  gap: 4px 8px;
+  gap: 10px;
   padding: 8px 10px;
+  border-radius: var(--radius-sm);
   color: var(--ink-1);
-  font-size: var(--text-base);
-  font-weight: var(--weight-medium);
   cursor: pointer;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color var(--dur-fast) ease;
 }
 
-.map-airspace-drone-icon {
-  color: var(--ink-2);
-}
-
-.map-airspace-description {
-  grid-column: 2 / -1;
-  color: var(--ink-3);
-  font-size: var(--text-xs);
-  font-weight: var(--weight-regular);
-  line-height: 1.45;
-}
-
-.map-airspace-description > span {
-  display: inline-block;
-  max-width: 100%;
-}
-
-.map-airspace-checkbox {
+.map-layer-popover .map-airspace-option {
   position: relative;
-  display: grid;
-  height: 20px;
+  margin-top: 4px;
 }
 
-.map-airspace-checkbox input {
+.map-layer-popover .map-airspace-option::before {
+  content: '';
   position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  margin: 0;
-  opacity: 0;
-  cursor: inherit;
-}
-
-.map-airspace-box {
-  display: grid;
-  place-items: center;
-  border: 1px solid var(--ink-3);
-  border-radius: 6px;
-  color: #fff;
+  top: -5px;
+  left: 6px;
+  right: 6px;
+  height: 1px;
+  background: var(--line-2);
   pointer-events: none;
 }
 
-.map-airspace-checkbox input:checked + .map-airspace-box {
-  border-color: var(--am-blue);
-  background-color: var(--am-blue);
+.map-layer-popover .map-airspace-option:hover {
+  background: var(--bg-tint);
 }
 
-.map-airspace-checkbox input:focus-visible + .map-airspace-box {
-  outline: 2px solid var(--am-blue);
-  outline-offset: 2px;
+.map-airspace-icon-wrap {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ink-2);
+  transition: color var(--dur-fast) ease;
+}
+
+.map-airspace-option.is-enabled .map-airspace-icon-wrap {
+  color: var(--am-blue);
+}
+
+.map-airspace-drone-icon {
+  display: block;
+  width: 21px;
+  height: 21px;
+}
+
+.map-airspace-copy {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.map-airspace-title {
+  color: var(--ink-1);
+  font-size: var(--text-base);
+  font-weight: var(--weight-medium);
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+.map-airspace-description {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 8px;
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-regular);
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.map-airspace-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 3.5px;
+  flex: none;
+}
+
+.map-airspace-dot {
+  width: 6.5px;
+  height: 6.5px;
+  border-radius: 50%;
+  flex: none;
+  box-sizing: border-box;
+}
+
+.map-airspace-dot.flyable {
+  background: #2bc6de;
+  box-shadow: inset 0 0 0 0.5px rgba(14, 21, 37, 0.14);
+}
+
+.map-airspace-dot.controlled {
+  background: #ffffff;
+  border: 1.2px solid rgba(107, 119, 147, 0.72);
+}
+
+.map-airspace-dot.nofly {
+  background: #ef4444;
+  box-shadow: inset 0 0 0 0.5px rgba(127, 29, 29, 0.16);
+}
+
+[data-theme='yoru'] .map-airspace-dot.flyable {
+  background: #38d6ec;
+  box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.24);
+}
+
+[data-theme='yoru'] .map-airspace-dot.controlled {
+  background: rgba(255, 255, 255, 0.16);
+  border-color: rgba(226, 232, 240, 0.78);
+}
+
+[data-theme='yoru'] .map-airspace-dot.nofly {
+  background: #ff453a;
+  box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.2);
+}
+
+/* Refractive iOS 26 Liquid Glass switch (9und30/glassy-liquid optical lens + springs) */
+.lg-sw {
+  position: relative;
+  flex: none;
+  display: inline-block;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  cursor: pointer;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  outline: none;
+  overflow: visible;
+}
+
+.lg-sw:focus-visible .lg-sw-track {
+  box-shadow:
+    inset 0 1.5px 3px rgba(15, 23, 42, 0.14),
+    0 0 0 3px color-mix(in srgb, var(--am-blue) 45%, transparent);
+}
+
+.lg-sw-filter-svg {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.lg-sw-track {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  overflow: hidden;
+  background: linear-gradient(
+    180deg,
+    rgba(116, 124, 142, 0.25) 0%,
+    rgba(128, 136, 154, 0.18) 100%
+  );
+  box-shadow:
+    inset 0 1.5px 3px rgba(15, 23, 42, 0.15),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.72),
+    0 0 0 0.5px rgba(15, 23, 42, 0.08);
+  pointer-events: none;
+}
+
+.lg-sw-fill {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  opacity: 0;
+  background: linear-gradient(
+    180deg,
+    #2563eb 0%,
+    #3b82f6 54%,
+    #2f6ef7 100%
+  );
+  box-shadow:
+    inset 0 1.5px 3px rgba(15, 38, 118, 0.28),
+    inset 0 -1px 1.5px rgba(186, 224, 255, 0.58);
+  pointer-events: none;
+}
+
+.lg-sw-caustic {
+  position: absolute;
+  top: -6px;
+  left: -18px;
+  width: 36px;
+  height: calc(100% + 12px);
+  border-radius: 50%;
+  background: radial-gradient(
+    closest-side,
+    rgba(255, 255, 255, 0.42) 0%,
+    rgba(255, 255, 255, 0.14) 55%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  mix-blend-mode: overlay;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+
+.lg-sw-thumb {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 2;
+  transform-origin: center;
+  will-change: transform;
+  pointer-events: none;
+}
+
+.lg-sw-shadow,
+.lg-sw-backdrop,
+.lg-sw-solid,
+.lg-sw-rim {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+.lg-sw-shadow {
+  box-shadow:
+    0 8px 20px -2px rgba(15, 23, 42, 0.24),
+    0 3px 6px rgba(15, 23, 42, 0.12);
+}
+
+.lg-sw-backdrop {
+  background-color: rgba(255, 255, 255, 0.08);
+  -webkit-backdrop-filter: blur(2.5px) saturate(165%) contrast(1.06);
+  backdrop-filter: blur(2.5px) saturate(165%) contrast(1.06);
+}
+
+.lg-sw-backdrop.is-refractive {
+  background-color: rgba(255, 255, 255, 0.05);
+}
+
+.lg-sw-solid {
+  background: linear-gradient(
+    168deg,
+    rgba(255, 255, 255, 0.96) 0%,
+    rgba(255, 255, 255, 0.72) 52%,
+    rgba(242, 247, 255, 0.9) 100%
+  );
+  box-shadow:
+    inset 0 1.5px 1.5px rgba(255, 255, 255, 1),
+    inset 0 -1.5px 2.5px rgba(15, 23, 42, 0.08),
+    0 3px 8px rgba(15, 23, 42, 0.16),
+    0 1px 2px rgba(15, 23, 42, 0.08);
+}
+
+.lg-sw-rim {
+  background-image: var(--lg-sw-rim-light);
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+}
+
+[data-theme='yoru'] .lg-sw-track {
+  background: linear-gradient(
+    180deg,
+    rgba(120, 124, 138, 0.34) 0%,
+    rgba(120, 124, 138, 0.24) 100%
+  );
+  box-shadow:
+    inset 0 1.5px 3px rgba(0, 0, 0, 0.45),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.16),
+    0 0 0 0.5px rgba(255, 255, 255, 0.12);
+}
+
+[data-theme='yoru'] .lg-sw-fill {
+  background: linear-gradient(
+    180deg,
+    #0a84ff 0%,
+    #2f9aff 56%,
+    #0a84ff 100%
+  );
+  box-shadow:
+    inset 0 1.5px 3px rgba(0, 28, 86, 0.36),
+    inset 0 -1px 1.5px rgba(175, 220, 255, 0.48);
+}
+
+[data-theme='yoru'] .lg-sw-shadow {
+  box-shadow:
+    0 10px 24px -2px rgba(0, 0, 0, 0.56),
+    0 3px 7px rgba(0, 0, 0, 0.32);
+}
+
+[data-theme='yoru'] .lg-sw-backdrop {
+  background-color: rgba(255, 255, 255, 0.04);
+}
+
+[data-theme='yoru'] .lg-sw-solid {
+  background: linear-gradient(
+    168deg,
+    rgba(255, 255, 255, 0.94) 0%,
+    rgba(232, 240, 255, 0.76) 54%,
+    rgba(218, 230, 255, 0.86) 100%
+  );
+  box-shadow:
+    inset 0 1.5px 1.5px rgba(255, 255, 255, 0.98),
+    inset 0 -1.5px 2px rgba(0, 0, 0, 0.16),
+    0 3px 9px rgba(0, 0, 0, 0.44);
+}
+
+[data-theme='yoru'] .lg-sw-rim {
+  background-image: var(--lg-sw-rim-dark);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .lg-sw-backdrop {
+    display: none;
+  }
+
+  .lg-sw-solid {
+    opacity: 1 !important;
+    background: #ffffff;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .map-airspace-icon-wrap {
+    transition: none;
+  }
 }
 
 .map-bottom-meta {
