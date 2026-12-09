@@ -3,11 +3,14 @@ import { AnimatePresence, motion } from 'motion/react';
 import { ChevronRight, X } from 'lucide-react';
 import type { MapLayerMode } from '../../api/types';
 import { GLASS_SPRING } from '../../utils/glassOptics';
+import { AirspaceOverlayCheckbox } from './AirspaceOverlayCheckbox';
 
 interface MapModeSheetProps {
   open: boolean;
   mode: MapLayerMode;
   useLiveAmap: boolean;
+  airspaceOverlayEnabled: boolean;
+  onToggleAirspaceOverlay: () => void;
   onSelect: (mode: MapLayerMode) => void;
   onClose: () => void;
   onOpenKeyGuide?: () => void;
@@ -83,6 +86,8 @@ export function MapModeSheet({
   open,
   mode,
   useLiveAmap,
+  airspaceOverlayEnabled,
+  onToggleAirspaceOverlay,
   onSelect,
   onClose,
   onOpenKeyGuide,
@@ -145,6 +150,11 @@ export function MapModeSheet({
                 );
               })}
             </div>
+
+            <AirspaceOverlayCheckbox
+              enabled={airspaceOverlayEnabled}
+              onToggle={onToggleAirspaceOverlay}
+            />
 
             <div className="am-map-mode-foot">
               <span className="am-map-mode-provider">

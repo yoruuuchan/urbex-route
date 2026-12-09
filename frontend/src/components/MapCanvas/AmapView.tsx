@@ -1,6 +1,8 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import type { AmapSdk, CoordinateInput, MapLayerMode, PlaceSummary } from '../../api/types';
 import { loadLocalAmapConfig } from '../../local/amapKeys';
+import { gcj02ToWgs84, wgs84ToGcj02 } from '../../local/coords';
+import { AIRSPACE_TILE_BASE_URL, airspaceTileBounds, visibleAirspaceTiles } from './airspaceTiles';
 import type { MapCameraHandle, MapCanvasCommonProps } from './FallbackCanvasMap';
 import { buildMarkerSvgHtml, getMarkerVisual } from './markerStyle';
 
@@ -17,6 +19,7 @@ declare global {
 interface AmapViewProps extends MapCanvasCommonProps {
   sdk: AmapSdk;
   mapLayerMode: MapLayerMode;
+  airspaceOverlayEnabled: boolean;
   onSdkError: (reason: string) => void;
   onGeolocateResult?: (coord: CoordinateInput) => void;
 }
@@ -111,6 +114,7 @@ export const AmapView = forwardRef<MapCameraHandle, AmapViewProps>(function Amap
   {
     sdk,
     mapLayerMode,
+    airspaceOverlayEnabled,
     places,
     selectedPlaceId,
     basketIds,
@@ -143,6 +147,7 @@ export const AmapView = forwardRef<MapCameraHandle, AmapViewProps>(function Amap
   const satelliteLayerRef = useRef<any>(null);
   const roadNetLayerRef = useRef<any>(null);
   const trafficLayerRef = useRef<any>(null);
+  const stopAirspaceOverlayRef = useRef<(() => void) | null>(null);
   const hasFittedRef = useRef(false);
 
   const pickModeRef = useRef(pickMode);
@@ -304,6 +309,7 @@ export const AmapView = forwardRef<MapCameraHandle, AmapViewProps>(function Amap
       trafficLayerRef.current = null;
       hasFittedRef.current = false;
       if (instance) {
+        stopAirspaceOverlayRef.current?.();
         instance.destroy();
         setMap(null);
       }
@@ -481,6 +487,65 @@ export const AmapView = forwardRef<MapCameraHandle, AmapViewProps>(function Amap
       map.remove(trafficLayerRef.current);
     }
   }, [map, mapLayerMode]);
+
+  useEffect(() => {
+    const AMap = window.AMap;
+    if (!map || !AMap || !airspaceOverlayEnabled) return;
+
+    const layersByTile = new Map<string, object>();
+    const updateAirspaceTiles = () => {
+      const bounds = map.getBounds();
+      if (!bounds) return;
+
+      const southwest = bounds.getSouthWest();
+      const northeast = bounds.getNorthEast();
+      const wgsSouthwest = gcj02ToWgs84(southwest.getLng(), southwest.getLat());
+      const wgsNortheast = gcj02ToWgs84(northeast.getLng(), northeast.getLat());
+      const visibleKeys = new Set<string>();
+      const entering: object[] = [];
+
+      for (const tile of visibleAirspaceTiles(map.getZoom(), wgsSouthwest, wgsNortheast)) {
+        const key = `${tile.z}/${tile.x}/${tile.y}`;
+        visibleKeys.add(key);
+        if (layersByTile.has(key)) continue;
+
+        const { west, south, east, north } = airspaceTileBounds(tile);
+        const sw = wgs84ToGcj02(west, south);
+        const ne = wgs84ToGcj02(east, north);
+        const layer = new AMap.ImageLayer({
+          url: `${AIRSPACE_TILE_BASE_URL}/${key}.png`,
+          bounds: new AMap.Bounds([sw.lng, sw.lat], [ne.lng, ne.lat]),
+          // Above base, road and traffic layers, below route and distance overlays.
+          zIndex: 20,
+        });
+        layersByTile.set(key, layer);
+        entering.push(layer);
+      }
+
+      const leaving: object[] = [];
+      for (const [key, layer] of layersByTile) {
+        if (visibleKeys.has(key)) continue;
+        layersByTile.delete(key);
+        leaving.push(layer);
+      }
+      if (leaving.length) map.remove(leaving);
+      if (entering.length) map.add(entering);
+    };
+
+    const events = ['complete', 'moveend', 'zoomend', 'resize'] as const;
+    for (const event of events) map.on(event, updateAirspaceTiles);
+    updateAirspaceTiles();
+
+    const stop = () => {
+      if (stopAirspaceOverlayRef.current !== stop) return;
+      stopAirspaceOverlayRef.current = null;
+      for (const event of events) map.off(event, updateAirspaceTiles);
+      if (layersByTile.size) map.remove([...layersByTile.values()]);
+      layersByTile.clear();
+    };
+    stopAirspaceOverlayRef.current = stop;
+    return stop;
+  }, [map, airspaceOverlayEnabled]);
 
   // Sync markers and AMap.MarkerCluster
   useEffect(() => {

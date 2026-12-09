@@ -407,6 +407,12 @@
   font-weight: var(--weight-medium);
 }
 
+.am-map-mode-sheet .map-airspace-option {
+  margin-top: 12px;
+  padding-inline: 6px;
+  font-size: var(--am-type-body);
+}
+
 .am-map-mode-foot {
   margin-top: 16px;
   padding-top: 12px;

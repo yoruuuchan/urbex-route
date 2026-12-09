@@ -3,11 +3,13 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import type { MapLayerMode, PlaceSummary } from '../../api/types';
 import { gcj02ToWgs84 } from '../../local/coords';
+import { AIRSPACE_MAX_NATIVE_ZOOM, AIRSPACE_MIN_ZOOM, AIRSPACE_TILE_BASE_URL } from './airspaceTiles';
 import type { MapCameraHandle, MapCanvasCommonProps } from './FallbackCanvasMap';
 import { buildMarkerSvgHtml, getMarkerVisual } from './markerStyle';
 
 interface OpenMapViewProps extends MapCanvasCommonProps {
   mapLayerMode: MapLayerMode;
+  airspaceOverlayEnabled: boolean;
   onOpenKeyGuide?: () => void;
 }
 
@@ -81,6 +83,7 @@ function createClusterIcon(count: number): L.DivIcon {
 export const OpenMapView = forwardRef<MapCameraHandle, OpenMapViewProps>(function OpenMapView(
   {
     mapLayerMode,
+    airspaceOverlayEnabled,
     places,
     selectedPlaceId,
     basketIds,
@@ -130,6 +133,11 @@ export const OpenMapView = forwardRef<MapCameraHandle, OpenMapViewProps>(functio
       attributionControl: false,
       preferCanvas: true,
     });
+
+    const airspacePane = map.createPane('airspace');
+    // Above tilePane (200), below overlayPane (400) and markerPane (600).
+    airspacePane.style.zIndex = '350';
+    airspacePane.style.pointerEvents = 'none';
 
     const markersGroup = L.layerGroup().addTo(map);
     const overlaysGroup = L.layerGroup().addTo(map);
@@ -271,6 +279,23 @@ export const OpenMapView = forwardRef<MapCameraHandle, OpenMapViewProps>(functio
     ).addTo(map);
     tileLayersRef.current = [lightBase, lightRef];
   }, [mapLayerMode, theme]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !airspaceOverlayEnabled) return;
+
+    const layer = L.tileLayer(`${AIRSPACE_TILE_BASE_URL}/{z}/{x}/{y}.png`, {
+      pane: 'airspace',
+      minZoom: AIRSPACE_MIN_ZOOM,
+      maxZoom: map.getMaxZoom(),
+      maxNativeZoom: AIRSPACE_MAX_NATIVE_ZOOM,
+      crossOrigin: true,
+    }).addTo(map);
+
+    return () => {
+      layer.remove();
+    };
+  }, [airspaceOverlayEnabled]);
 
   // Camera imperative handle (incoming lng/lat from App are GCJ-02 display coords -> convert to WGS84)
   useImperativeHandle(ref, () => ({

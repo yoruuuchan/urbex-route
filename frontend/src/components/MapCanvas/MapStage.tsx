@@ -16,6 +16,7 @@ import { getPreciseLocation } from '../../utils/location';
 import { Magnetic } from '../glass/Magnetic';
 import { LiquidGlassLayer } from '../glass/LiquidGlassLayer';
 import { TextMorph } from '../glass/TextMorph';
+import { AirspaceOverlayCheckbox } from './AirspaceOverlayCheckbox';
 import { AmapView } from './AmapView';
 import type {
   MapCameraHandle,
@@ -96,8 +97,14 @@ export const MapStage = forwardRef<MapCameraHandle, MapStageProps>(function MapS
   const [userLocation, setUserLocation] = useState<MapUserLocation | null>(null);
   const [layerMenuOpen, setLayerMenuOpen] = useState(false);
   const [layerMode, setLayerMode] = useState<MapLayerMode>('vector');
+  const [airspaceOverlayEnabled, setAirspaceOverlayEnabled] = useState(false);
 
   const useLiveAmap = Boolean(mapConfig?.sdk && !sdkError);
+  const isLayerControlActive = layerMenuOpen || layerMode !== 'vector' || airspaceOverlayEnabled;
+
+  const toggleAirspaceOverlay = useCallback(() => {
+    setAirspaceOverlayEnabled((enabled) => !enabled);
+  }, []);
 
   useEffect(() => {
     setSdkError(null);
@@ -168,6 +175,7 @@ export const MapStage = forwardRef<MapCameraHandle, MapStageProps>(function MapS
           ref={cameraRef}
           sdk={mapConfig.sdk}
           mapLayerMode={layerMode}
+          airspaceOverlayEnabled={airspaceOverlayEnabled}
           places={places}
           selectedPlaceId={selectedPlaceId}
           basketIds={basketIds}
@@ -190,6 +198,7 @@ export const MapStage = forwardRef<MapCameraHandle, MapStageProps>(function MapS
         <OpenMapView
           ref={cameraRef}
           mapLayerMode={layerMode}
+          airspaceOverlayEnabled={airspaceOverlayEnabled}
           places={places}
           selectedPlaceId={selectedPlaceId}
           basketIds={basketIds}
@@ -240,7 +249,7 @@ export const MapStage = forwardRef<MapCameraHandle, MapStageProps>(function MapS
             <LiquidGlassLayer tier="prism" live />
             <button
               type="button"
-              className={`am-map-fab-btn ${layerMenuOpen || layerMode !== 'vector' ? 'active' : ''}`}
+              className={`am-map-fab-btn ${isLayerControlActive ? 'active' : ''}`}
               onClick={() => setLayerMenuOpen((v) => !v)}
               title="地图模式"
               aria-label="地图模式"
@@ -290,7 +299,7 @@ export const MapStage = forwardRef<MapCameraHandle, MapStageProps>(function MapS
               <button
                 type="button"
                 data-glass-tier="dew"
-                className={`map-ctrl-btn ya-glass-strong ${layerMenuOpen || layerMode !== 'vector' ? 'active' : ''}`}
+                className={`map-ctrl-btn ya-glass-strong ${isLayerControlActive ? 'active' : ''}`}
                 onClick={() => setLayerMenuOpen((v) => !v)}
                 title="地图模式"
                 aria-label="切换地图模式"
@@ -335,6 +344,7 @@ export const MapStage = forwardRef<MapCameraHandle, MapStageProps>(function MapS
                   <Satellite size={15} strokeWidth={1.75} />
                   <span>卫星影像</span>
                 </button>
+                <AirspaceOverlayCheckbox enabled={airspaceOverlayEnabled} onToggle={toggleAirspaceOverlay} />
               </div>
             )}
           </div>
@@ -369,6 +379,8 @@ export const MapStage = forwardRef<MapCameraHandle, MapStageProps>(function MapS
           open={layerMenuOpen}
           mode={layerMode}
           useLiveAmap={useLiveAmap}
+          airspaceOverlayEnabled={airspaceOverlayEnabled}
+          onToggleAirspaceOverlay={toggleAirspaceOverlay}
           onSelect={setLayerMode}
           onClose={() => setLayerMenuOpen(false)}
           onOpenKeyGuide={onOpenKeyGuide}
