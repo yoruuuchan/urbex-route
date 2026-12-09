@@ -783,6 +783,7 @@
 
 .map-scale-text {
   font-size: var(--text-xs);
+  font-weight: var(--weight-caption);
   color: var(--ink-2);
 }
 
@@ -1005,6 +1006,7 @@
 
 .search-item-sub {
   font-size: var(--text-xs);
+  font-weight: var(--weight-regular);
   color: var(--ink-3);
   white-space: nowrap;
   overflow: hidden;
@@ -1831,6 +1833,7 @@
 
 .detail-section-meta {
   font-size: var(--text-xs);
+  font-weight: var(--weight-caption);
   color: var(--ink-3);
 }
 
@@ -2989,7 +2992,7 @@
 
 .route-count-meta {
   font-size: var(--text-xs);
-  font-weight: var(--weight-medium);
+  font-weight: var(--weight-caption);
   color: var(--ink-3);
 }
 
