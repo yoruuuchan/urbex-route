@@ -163,10 +163,11 @@ export function AmapKeyGuideModal({
                   <strong>去高德官网免费领两串字符</strong>
                 </div>
                 <ol className="am-key-simple-list">
-                  <li>点下面按钮进高德官网，用手机号免费登录并完成个人认证</li>
-                  <li>进入「我的应用」→ 点「创建新应用」（名字随便填）</li>
+                  <li>点下面按钮打开高德官网，用手机号免费登录并完成个人实名认证</li>
+                  <li>点页面里的「我的应用」→「创建新应用」（应用名随便填）</li>
                   <li>
-                    点「添加 Key」，服务平台选 <strong>Web 端 (JS API)</strong>，确定后就会看到两串字符
+                    点「添加 Key」，服务平台选 <strong>Web 端 (JS API)</strong>，提交后就能看到{' '}
+                    <strong>Key</strong> 和 <strong>安全密钥</strong>
                   </li>
                 </ol>
                 <a
@@ -230,11 +231,11 @@ export function AmapKeyGuideModal({
                 </button>
 
                 <p className="am-key-privacy-note">
-                  只保存在你当前设备里，不会上传，随时可以清空或切回默认地图。
+                  仅保存在你当前设备本地，不会上传。这两串字符相当于你的个人地图通行证，请勿截图或外传给他人，以免免费额度被盗用。
                 </p>
               </div>
 
-              {/* Collapsible advanced options so everyday users never get overwhelmed */}
+              {/* Collapsible developer-oriented advanced options */}
               <div className="am-card am-key-advanced-card">
                 <button
                   type="button"
@@ -242,7 +243,7 @@ export function AmapKeyGuideModal({
                   aria-expanded={advancedOpen}
                   onClick={() => setAdvancedOpen((v) => !v)}
                 >
-                  <span>更多选项（切回默认地图 / 安卓算路 / 开发者）</span>
+                  <span>高级选项</span>
                   <ChevronDown
                     size={16}
                     strokeWidth={2}
@@ -252,14 +253,14 @@ export function AmapKeyGuideModal({
 
                 {advancedOpen && (
                   <div className="am-key-advanced-body">
-                    <label className="am-feedback-field">
-                      <span>使用哪套地图</span>
+                    <div className="am-key-adv-section">
+                      <div className="am-key-adv-label">底图渲染引擎</div>
                       <div className="am-engine-pills">
                         {(
                           [
-                            { id: 'auto', label: '自动（有高德就用高德）' },
-                            { id: 'open', label: '默认地图' },
-                            { id: 'amap', label: '高德地图' },
+                            { id: 'auto', label: '自动' },
+                            { id: 'open', label: '默认底图 (Leaflet)' },
+                            { id: 'amap', label: '强制高德 JS API' },
                           ] as const
                         ).map((opt) => (
                           <button
@@ -272,54 +273,63 @@ export function AmapKeyGuideModal({
                           </button>
                         ))}
                       </div>
-                    </label>
-
-                    <label className="am-feedback-field">
-                      <span>安卓 App 搜地点与实时算路（可选）</span>
-                      <input
-                        type="text"
-                        className="ya-input ya-mono"
-                        placeholder="选「Web 服务」生成的 Key（网页端不用填）"
-                        value={webServiceKey}
-                        onChange={(e) => setWebServiceKey(e.target.value)}
-                      />
-                      <span className="am-key-field-hint">
-                        仅装在安卓手机上时生效，填好后可在 App 内直接搜高德地点与精准公交/步行算路。
-                      </span>
-                    </label>
-
-                    <button
-                      type="button"
-                      className="am-soft-pill-btn compact"
-                      onClick={() => handleSave()}
-                    >
-                      保存更多选项
-                    </button>
-
-                    <div className="am-code-card">
-                      <div className="am-code-head">
-                        <span>自部署服务端 .env 模板（开发者用）</span>
-                        <button
-                          type="button"
-                          className="am-code-copy"
-                          onClick={() => void handleCopySnippet()}
-                        >
-                          {copied ? <Check size={13} /> : <Copy size={13} />}
-                          <span>{copied ? '已复制' : '复制'}</span>
-                        </button>
-                      </div>
-                      <pre className="am-code-pre ya-mono">{ENV_SNIPPET}</pre>
+                      <p className="am-key-field-hint">
+                        「自动」模式下已填高德 JS Key 时优先加载高德底图，未配置时自动回退默认底图。
+                      </p>
                     </div>
 
-                    <a
-                      href={`${GITHUB_REPO_URL}/blob/main/docs/amap-key-guide.md`}
-                      target="_blank"
-                      rel="noreferrer noopener"
-                      className="am-inline-link am-key-doc-link"
-                    >
-                      <span>查看完整图文说明</span>
-                      <ExternalLink size={13} strokeWidth={2} />
-                    </a>
+                    <div className="am-key-adv-section">
+                      <label className="am-feedback-field">
+                        <span>Web 服务 Key（仅安卓端原生直连）</span>
+                        <input
+                          type="text"
+                          className="ya-input ya-mono"
+                          placeholder="高德「Web 服务」平台 Key（纯网页端留空）"
+                          value={webServiceKey}
+                          onChange={(e) => setWebServiceKey(e.target.value)}
+                        />
+                      </label>
+                      <p className="am-key-field-hint">
+                        仅 Capacitor 安卓打包版通过原生 HTTP 调用高德 REST API（POI 搜索、逆地理编码与实时路径规划）；浏览器网页端因跨域限制不使用此项。
+                      </p>
+                      <button
+                        type="button"
+                        className="am-soft-pill-btn compact"
+                        onClick={() => handleSave()}
+                      >
+                        保存高级配置
+                      </button>
+                    </div>
+
+                    <div className="am-key-adv-section">
+                      <div className="am-key-adv-label">自部署服务端环境变量</div>
+                      <p className="am-key-field-hint">
+                        自行部署后端服务时写入服务端 .env 即可全端生效，无需在客户端逐台填写：
+                      </p>
+                      <div className="am-code-card">
+                        <div className="am-code-head">
+                          <span>.env</span>
+                          <button
+                            type="button"
+                            className="am-code-copy"
+                            onClick={() => void handleCopySnippet()}
+                          >
+                            {copied ? <Check size={13} /> : <Copy size={13} />}
+                            <span>{copied ? '已复制' : '复制'}</span>
+                          </button>
+                        </div>
+                        <pre className="am-code-pre ya-mono">{ENV_SNIPPET}</pre>
+                      </div>
+                      <a
+                        href={`${GITHUB_REPO_URL}/blob/main/docs/amap-key-guide.md`}
+                        target="_blank"
+                        rel="noreferrer noopener"
+                        className="am-inline-link am-key-doc-link"
+                      >
+                        <span>查看开发者接入文档</span>
+                        <ExternalLink size={13} strokeWidth={2} />
+                      </a>
+                    </div>
                   </div>
                 )}
               </div>
