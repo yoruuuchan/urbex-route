@@ -5,8 +5,8 @@
    ============================================================ */
 
 :root {
-  --font-ui: "Geist", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
-  --font-mono: "Geist Mono", "Noto Sans SC", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --font-ui: "MiSans", "Geist", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --font-mono: "MiSans", "Geist Mono", "Noto Sans SC", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --font-jp: "Zen Kaku Gothic New", "Noto Sans SC", system-ui, sans-serif;
 
   /* Compact console-grade type scale (nothing smaller than 11px on screen) */
@@ -29,10 +29,11 @@
   --tracking-wide: 0.04em;
   --tracking-caps: 0.08em;
 
-  --weight-regular: 400;
-  --weight-medium: 500;
-  --weight-semibold: 600;
-  --weight-bold: 700;
+  --weight-caption: 425;
+  --weight-regular: 475;
+  --weight-medium: 550;
+  --weight-semibold: 625;
+  --weight-bold: 650;
 
   /* Spacing (4px base) */
   --space-1: 4px;
@@ -94,8 +95,8 @@
   --shadow-glass-md: 0 16px 38px -10px rgba(0, 0, 0, 0.42);
   --shadow-glass-lg: 0 28px 64px -14px rgba(0, 0, 0, 0.54);
 
-  /* Specular crystal rim recipes (aligned with GLASS showcase/glass-tiers: pure white Fresnel edges;
-     chromatic dispersion comes from real optical refraction in liquidGlass.ts, not painted side stripes) */
+  /* Specular crystal rim recipes — pure neutral Fresnel edge catchlight (zero fake painted RGB stripes;
+     real chromatic dispersion comes strictly from optical refraction, never painted CSS borders) */
   --rim-dew:
     inset 0 1px 0 var(--rim-bright),
     inset 0 -1px 0 var(--rim-bottom);
@@ -120,11 +121,13 @@
   --bg-sunken: #dee3ec;
   --bg-tint: #f1f4fb;
 
-  /* GLASS daylight optical tokens (aligned with GLASS showcase/glass-tiers daylight) */
+  /* GLASS daylight optical tokens (verbatim from D:\DESIGN\GLASS Design System\tokens\colors.css) */
   --glass-tint-rgb: 255, 255, 255;
-  --rim-bright: rgba(255, 255, 255, 0.96);
-  --rim-soft: rgba(255, 255, 255, 0.85);
-  --rim-bottom: rgba(15, 23, 42, 0.08);
+  --rim-bright: rgba(255, 255, 255, 0.94);
+  --rim-soft: rgba(255, 255, 255, 0.56);
+  --rim-bottom: rgba(15, 23, 42, 0.1);
+  --rim-prism-cool: rgba(14, 165, 233, 0.42);
+  --rim-prism-warm: rgba(244, 63, 94, 0.34);
   --ink-shadow: 0 1px 0 rgba(255, 255, 255, 0.72);
 
   --glass-bg: rgba(var(--glass-tint-rgb), var(--glass-dew-tint-alpha));
@@ -245,11 +248,13 @@
   --bg-sunken: #080d1b;
   --bg-tint: #182146;
 
-  /* GLASS nocturne optical tokens (aligned with GLASS showcase/glass-tiers nocturne) */
+  /* GLASS nocturne optical tokens (verbatim from D:\DESIGN\GLASS Design System\tokens\colors.css) */
   --glass-tint-rgb: 10, 15, 30;
-  --rim-bright: rgba(255, 255, 255, 0.62);
-  --rim-soft: rgba(255, 255, 255, 0.26);
-  --rim-bottom: rgba(255, 255, 255, 0.14);
+  --rim-bright: rgba(255, 255, 255, 0.78);
+  --rim-soft: rgba(255, 255, 255, 0.24);
+  --rim-bottom: rgba(255, 255, 255, 0.22);
+  --rim-prism-cool: rgba(56, 189, 248, 0.55);
+  --rim-prism-warm: rgba(251, 113, 133, 0.45);
   --ink-shadow: 0 1px 10px rgba(0, 0, 0, 0.58);
 
   --glass-bg: rgba(var(--glass-tint-rgb), var(--glass-dew-tint-alpha));

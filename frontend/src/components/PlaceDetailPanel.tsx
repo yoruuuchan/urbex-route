@@ -51,7 +51,9 @@ import { applyRubberBand } from '../utils/glassOptics';
 import { sharePlace } from '../utils/sharing';
 import { useUserProfile } from '../utils/userProfile';
 import { CategoryBadge } from './CategoryBadge';
+import { GlassMenu } from './glass/GlassMenu';
 import { TextMorph } from './glass/TextMorph';
+import { LiquidGlassLayer } from './glass/LiquidGlassLayer';
 
 function haversineMeters(
   a: { lng: number; lat: number },
@@ -1391,8 +1393,38 @@ export function PlaceDetailPanel({
           {/* 图11–14：底部居中悬浮玻璃三连胶囊 [ ✓ 标记去过 | ☆ 加入路线 | ••• 更多 ] */}
           {place && (
             <div className="am-floating-pill-dock">
-              {menuOpen && (
-                <div className="am-dock-popover" data-glass-tier="veil" role="menu">
+              <div className="am-glass-action-pill tri" data-glass-host="">
+                <LiquidGlassLayer tier="prism" live />
+                <button
+                  type="button"
+                  className={`am-dock-icon-btn ${place.status === 'visited' ? 'active-ok' : ''}`}
+                  aria-label={place.status === 'visited' ? '取消标记去过' : '标记为去过'}
+                  title={place.status === 'visited' ? '已去过' : '标记去过'}
+                  onClick={() =>
+                    void handleStatusPick(place.status === 'visited' ? 'want_to_go' : 'visited')
+                  }
+                >
+                  <Check size={20} strokeWidth={2.4} />
+                </button>
+                <button
+                  type="button"
+                  className={`am-dock-icon-btn ${inBasket ? 'active-star' : ''}`}
+                  aria-label={inBasket ? '移出路线清单' : '加入路线清单'}
+                  title={inBasket ? '已在路线清单' : '加入路线清单'}
+                  onClick={() => onToggleBasket(place.id)}
+                >
+                  <Star size={19} strokeWidth={2.1} fill={inBasket ? 'currentColor' : 'none'} />
+                </button>
+                <button
+                  type="button"
+                  className={`am-dock-icon-btn ${menuOpen ? 'active' : ''}`}
+                  aria-label="更多操作"
+                  aria-expanded={menuOpen}
+                  onClick={() => setMenuOpen((v) => !v)}
+                >
+                  <MoreHorizontal size={20} strokeWidth={2.2} />
+                </button>
+                <GlassMenu open={menuOpen} className="am-dock-popover">
                   <button
                     type="button"
                     className="am-popover-item"
@@ -1426,39 +1458,7 @@ export function PlaceDetailPanel({
                     <Trash2 size={15} strokeWidth={2} />
                     <span>删除地点</span>
                   </button>
-                </div>
-              )}
-
-              <div className="am-glass-action-pill tri" data-glass-tier="prism">
-                <button
-                  type="button"
-                  className={`am-dock-icon-btn ${place.status === 'visited' ? 'active-ok' : ''}`}
-                  aria-label={place.status === 'visited' ? '取消标记去过' : '标记为去过'}
-                  title={place.status === 'visited' ? '已去过' : '标记去过'}
-                  onClick={() =>
-                    void handleStatusPick(place.status === 'visited' ? 'want_to_go' : 'visited')
-                  }
-                >
-                  <Check size={20} strokeWidth={2.4} />
-                </button>
-                <button
-                  type="button"
-                  className={`am-dock-icon-btn ${inBasket ? 'active-star' : ''}`}
-                  aria-label={inBasket ? '移出路线清单' : '加入路线清单'}
-                  title={inBasket ? '已在路线清单' : '加入路线清单'}
-                  onClick={() => onToggleBasket(place.id)}
-                >
-                  <Star size={19} strokeWidth={2.1} fill={inBasket ? 'currentColor' : 'none'} />
-                </button>
-                <button
-                  type="button"
-                  className={`am-dock-icon-btn ${menuOpen ? 'active' : ''}`}
-                  aria-label="更多操作"
-                  aria-expanded={menuOpen}
-                  onClick={() => setMenuOpen((v) => !v)}
-                >
-                  <MoreHorizontal size={20} strokeWidth={2.2} />
-                </button>
+                </GlassMenu>
               </div>
             </div>
           )}
@@ -1498,59 +1498,58 @@ export function PlaceDetailPanel({
                     className="ya-icon-btn"
                     onClick={() => setMenuOpen((v) => !v)}
                     aria-label="更多操作"
+                    aria-expanded={menuOpen}
                   >
                     <MoreHorizontal size={18} strokeWidth={1.75} />
                   </button>
-                  {menuOpen && (
-                    <div className="inline-menu align-right ya-glass-strong" data-glass-tier="veil">
-                      <button
-                        type="button"
-                        className="inline-menu-item"
-                        onClick={() => {
-                          setMenuOpen(false);
-                          void sharePlace(place).then((result) => {
-                            if (result) onCopySuccess(result);
-                          });
-                        }}
-                      >
-                        <Share2 size={14} strokeWidth={1.75} />
-                        <span>分享地点</span>
-                      </button>
-                      <button
-                        type="button"
-                        className="inline-menu-item"
-                        onClick={() => {
-                          setMenuOpen(false);
-                          onEdit(place);
-                        }}
-                      >
-                        <Pencil size={14} strokeWidth={1.75} />
-                        <span>编辑地点资料</span>
-                      </button>
-                      <button
-                        type="button"
-                        className="inline-menu-item"
-                        onClick={() => {
-                          setMenuOpen(false);
-                          onRelocate(place);
-                        }}
-                      >
-                        <Crosshair size={14} strokeWidth={1.75} />
-                        <span>在地图上修改坐标</span>
-                      </button>
-                      <button
-                        type="button"
-                        className="inline-menu-item danger"
-                        onClick={() => {
-                          setMenuOpen(false);
-                          setConfirmDelete(true);
-                        }}
-                      >
-                        <Trash2 size={14} strokeWidth={1.75} />
-                        <span>删除地点</span>
-                      </button>
-                    </div>
-                  )}
+                  <GlassMenu open={menuOpen} className="inline-menu align-right">
+                    <button
+                      type="button"
+                      className="inline-menu-item"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        void sharePlace(place).then((result) => {
+                          if (result) onCopySuccess(result);
+                        });
+                      }}
+                    >
+                      <Share2 size={14} strokeWidth={1.75} />
+                      <span>分享地点</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="inline-menu-item"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        onEdit(place);
+                      }}
+                    >
+                      <Pencil size={14} strokeWidth={1.75} />
+                      <span>编辑地点资料</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="inline-menu-item"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        onRelocate(place);
+                      }}
+                    >
+                      <Crosshair size={14} strokeWidth={1.75} />
+                      <span>在地图上修改坐标</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="inline-menu-item danger"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        setConfirmDelete(true);
+                      }}
+                    >
+                      <Trash2 size={14} strokeWidth={1.75} />
+                      <span>删除地点</span>
+                    </button>
+                  </GlassMenu>
                 </div>
               )}
               <button

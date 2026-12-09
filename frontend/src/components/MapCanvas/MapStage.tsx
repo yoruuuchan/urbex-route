@@ -1,4 +1,5 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import { motion, type MotionValue } from 'motion/react';
 import {
   Activity,
   Crosshair,
@@ -13,6 +14,7 @@ import type { CoordinateInput, MapConfig, MapLayerMode, PlaceSummary } from '../
 import { wgs84ToGcj02Display } from '../../utils/format';
 import { getPreciseLocation } from '../../utils/location';
 import { Magnetic } from '../glass/Magnetic';
+import { LiquidGlassLayer } from '../glass/LiquidGlassLayer';
 import { TextMorph } from '../glass/TextMorph';
 import { AmapView } from './AmapView';
 import type {
@@ -39,6 +41,10 @@ interface MapStageProps {
   rightInsetPx: number;
   bottomInsetPx: number;
   mobileControlsBottomPx?: number;
+  mobileHomeControls?: {
+    bottom: MotionValue<string>;
+    opacity: MotionValue<number>;
+  };
   hideMobileControls?: boolean;
   onSelectPlace: (placeId: string) => void;
   onClearSelection: () => void;
@@ -71,6 +77,7 @@ export const MapStage = forwardRef<MapCameraHandle, MapStageProps>(function MapS
     rightInsetPx,
     bottomInsetPx,
     mobileControlsBottomPx,
+    mobileHomeControls,
     hideMobileControls = false,
     onSelectPlace,
     onClearSelection,
@@ -221,11 +228,16 @@ export const MapStage = forwardRef<MapCameraHandle, MapStageProps>(function MapS
       {/* Mobile: Apple Maps iOS 26 unified vertical glass capsule (图1) */}
       {isMobile ? (
         !hideMobileControls && (
-          <div
+          <motion.div
             className="am-map-fab-stack"
-            data-glass-tier="dew"
-            style={{ bottom: `calc(${resolvedMobileBottom}px + env(safe-area-inset-bottom))` }}
+            data-glass-host=""
+            data-follows-home-sheet={mobileHomeControls ? '' : undefined}
+            style={{
+              bottom: mobileHomeControls?.bottom ?? `calc(${resolvedMobileBottom}px + env(safe-area-inset-bottom))`,
+              opacity: mobileHomeControls?.opacity,
+            }}
           >
+            <LiquidGlassLayer tier="prism" live />
             <button
               type="button"
               className={`am-map-fab-btn ${layerMenuOpen || layerMode !== 'vector' ? 'active' : ''}`}
@@ -250,7 +262,7 @@ export const MapStage = forwardRef<MapCameraHandle, MapStageProps>(function MapS
                 <Navigation size={18} strokeWidth={2} />
               )}
             </button>
-          </div>
+          </motion.div>
         )
       ) : (
         /* Desktop: bottom-left floating controls */

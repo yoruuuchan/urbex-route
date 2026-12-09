@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { App as CapApp } from '@capacitor/app';
 import { StatusBar, Style as StatusBarStyle } from '@capacitor/status-bar';
+import { useMotionValue, useTransform } from 'motion/react';
 import {
   api,
   getFriendlyErrorMessage,
@@ -36,7 +37,12 @@ import type {
 } from './components/MapCanvas/FallbackCanvasMap';
 import { MapStage } from './components/MapCanvas/MapStage';
 import { MobileAddPlaceSheet, type MobileAddDraftPrefill } from './components/mobile/MobileAddPlaceSheet';
-import { MobileHomeSheet, type MobileHomeSnap } from './components/mobile/MobileHomeSheet';
+import {
+  initialMobileHomeVisualState,
+  MobileHomeSheet,
+  type MobileHomeSnap,
+  type MobileHomeVisualState,
+} from './components/mobile/MobileHomeSheet';
 import { PlaceDetailPanel, type MobileSheetSnap } from './components/PlaceDetailPanel';
 import { PlaceFormSheet, type PlaceFormInitialCoord } from './components/PlaceFormSheet';
 import { RoutePanel } from './components/routes/RoutePanel';
@@ -110,10 +116,19 @@ export function App() {
   const [surface, setSurface] = useState<RightSurface>({ kind: 'none' });
   const [mobileSnap, setMobileSnap] = useState<MobileSheetSnap>('half');
   const [mobileHomeSnap, setMobileHomeSnap] = useState<MobileHomeSnap>('collapsed');
-  const [mobileHomeVisual, setMobileHomeVisual] = useState<{ heightPx: number; isCollapsed: boolean }>({
-    heightPx: 74,
-    isCollapsed: true,
-  });
+  const [mobileHomeHeightPx, setMobileHomeHeightPx] = useState(initialMobileHomeVisualState.heightPx);
+  const [mobileHomeControlsHidden, setMobileHomeControlsHidden] = useState(false);
+  const mobileHomeVisual = useMotionValue(initialMobileHomeVisualState);
+  const mobileHomeControlsBottom = useTransform(
+    mobileHomeVisual,
+    ({ liftPx }) => `calc(${liftPx + 14}px + env(safe-area-inset-bottom))`,
+  );
+  const mobileHomeControlsOpacity = useTransform(mobileHomeVisual, ({ mapControlsOpacity }) => mapControlsOpacity);
+  const updateMobileHomeVisual = useCallback((visual: MobileHomeVisualState) => {
+    mobileHomeVisual.set(visual);
+    setMobileHomeHeightPx(visual.heightPx);
+    setMobileHomeControlsHidden(visual.mapControlsOpacity === 0);
+  }, [mobileHomeVisual]);
   const [mobileAddOpen, setMobileAddOpen] = useState(false);
   const [createPrefill, setCreatePrefill] = useState<MobileAddDraftPrefill | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -798,19 +813,20 @@ export function App() {
 
   // Keep the active map point clear of the side panel and bottom sheet.
   const pickingOnMap = mapPickLabel !== null;
+  const isHomeSurface = surface.kind === 'none';
   const desktopRightInset = !isMobile && !pickingOnMap && surface.kind !== 'none' ? 404 : 0;
   const mobileBottomInset =
     isMobile && surface.kind === 'detail'
       ? mobileSnap === 'half'
         ? 310
         : 0
-      : isMobile && surface.kind === 'none'
-        ? mobileHomeVisual.heightPx
+      : isMobile && isHomeSurface
+        ? mobileHomeHeightPx
         : 0;
   const hideMobileMapControls =
     pickingOnMap ||
-    (surface.kind !== 'none' && !(surface.kind === 'detail' && mobileSnap === 'half')) ||
-    (surface.kind === 'none' && !mobileHomeVisual.isCollapsed) ||
+    (!isHomeSurface && !(surface.kind === 'detail' && mobileSnap === 'half')) ||
+    (isHomeSurface && mobileHomeControlsHidden) ||
     filterOpen ||
     mobileAddOpen ||
     settingsOpen ||
@@ -819,7 +835,7 @@ export function App() {
   const mobileControlsBottomPx =
     surface.kind === 'detail' && mobileSnap === 'half'
       ? Math.round((typeof window !== 'undefined' ? window.innerHeight : 844) * 0.5) + 14
-      : mobileHomeVisual.heightPx + 24;
+      : undefined;
 
   // Render auth gate or loading state
   if (authState === 'checking') {
@@ -866,6 +882,7 @@ export function App() {
         rightInsetPx={desktopRightInset}
         bottomInsetPx={mobileBottomInset}
         mobileControlsBottomPx={mobileControlsBottomPx}
+        mobileHomeControls={isHomeSurface ? { bottom: mobileHomeControlsBottom, opacity: mobileHomeControlsOpacity } : undefined}
         hideMobileControls={hideMobileMapControls}
         onSelectPlace={(id) => {
           if (pickingOnMap) {
@@ -987,7 +1004,7 @@ export function App() {
             setFeedbackOpen(true);
           }}
           onToast={(msg, tone) => pushToast(msg, { tone: tone ?? 'info' })}
-          onVisualStateChange={setMobileHomeVisual}
+          onVisualStateChange={updateMobileHomeVisual}
         />
       )}
 

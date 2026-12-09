@@ -1,4 +1,13 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+  animate,
+  motion,
+  useMotionValue,
+  useMotionValueEvent,
+  useReducedMotion,
+  type AnimationPlaybackControls,
+  type MotionStyle,
+} from 'motion/react';
 import {
   Check,
   ChevronLeft,
@@ -28,12 +37,20 @@ import {
   type PlaceSummary,
   type SavedRoute,
 } from '../../api/types';
-import { applyRubberBand } from '../../utils/glassOptics';
+import { applyRubberBand, GLASS_SPRING } from '../../utils/glassOptics';
 import { isTodayTimestamp, type RecentPlaceEntry } from '../../utils/recentSearches';
 import { useUserProfile } from '../../utils/userProfile';
 import { CategoryBadge } from '../CategoryBadge';
+import { GlassMenu } from '../glass/GlassMenu';
+import { LiquidGlassLayer } from '../glass/LiquidGlassLayer';
 
 export type MobileHomeSnap = 'collapsed' | 'half' | 'expanded';
+export interface MobileHomeVisualState {
+  heightPx: number;
+  liftPx: number;
+  mapControlsOpacity: number;
+}
+
 type HomeSubview = 'home' | 'places' | 'places-pinned' | 'places-saved' | 'recents' | 'routes';
 
 interface MobileHomeSheetProps {
@@ -64,18 +81,37 @@ interface MobileHomeSheetProps {
   onMarkMyLocation: () => Promise<void>;
   onOpenFeedback: () => void;
   onToast: (message: string, tone?: 'ok' | 'info' | 'error') => void;
-  onVisualStateChange?: (state: { heightPx: number; isCollapsed: boolean }) => void;
+  onVisualStateChange?: (state: MobileHomeVisualState) => void;
 }
 
 function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));
 }
 
+const COLLAPSED_BOTTOM_MARGIN = 24;
+const COLLAPSED_HEIGHT = 60;
+const OPEN_SHEET_INSET = 8;
+const DOCK_TRAVEL = 84 - (COLLAPSED_BOTTOM_MARGIN - OPEN_SHEET_INSET);
+const OPAQUE_VIEWPORT_RATIO = 0.64;
+const MAP_CONTROLS_FADE_FRACTION = 0.3;
+
+export const initialMobileHomeVisualState: MobileHomeVisualState = {
+  heightPx: COLLAPSED_HEIGHT,
+  liftPx: COLLAPSED_HEIGHT + COLLAPSED_BOTTOM_MARGIN,
+  mapControlsOpacity: 1,
+};
+
 function getSnapHeights(viewportH: number) {
-  const collapsed = 74;
+  const collapsed = COLLAPSED_HEIGHT;
   const half = Math.max(320, Math.round(viewportH * 0.52));
   const expanded = Math.max(half + 140, Math.round(viewportH * 0.92));
   return { collapsed, half, expanded };
+}
+
+// Lift includes the floating inset so the grabber follows the pointer as that inset closes.
+function getPanelHeight(lift: number, collapsedLift: number): number {
+  const dock = clamp((lift - collapsedLift) / DOCK_TRAVEL, 0, 1);
+  return lift - (OPEN_SHEET_INSET + (1 - dock) * (COLLAPSED_BOTTOM_MARGIN - OPEN_SHEET_INSET));
 }
 
 export function MobileHomeSheet({
@@ -114,7 +150,7 @@ export function MobileHomeSheet({
     typeof window !== 'undefined' ? window.innerHeight : 844,
   );
   const [dragging, setDragging] = useState(false);
-  const [dragHeight, setDragHeight] = useState<number | null>(null);
+  const [settling, setSettling] = useState(false);
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const [locActionBusy, setLocActionBusy] = useState<'share' | 'mark' | null>(null);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
@@ -122,12 +158,15 @@ export function MobileHomeSheet({
   const dragRef = useRef<{
     pointerId: number;
     startY: number;
-    startHeight: number;
+    startLift: number;
     lastY: number;
     lastTime: number;
     velocityY: number;
     moved: boolean;
   } | null>(null);
+  const settleAnimation = useRef<AnimationPlaybackControls | null>(null);
+  const releaseVelocity = useRef<number | null>(null);
+  const reduceMotion = useReducedMotion();
 
   useEffect(() => {
     const onResize = () => setViewportH(window.innerHeight);
@@ -154,24 +193,56 @@ export function MobileHomeSheet({
   }, [openMenuId]);
 
   const heights = useMemo(() => getSnapHeights(viewportH), [viewportH]);
-  const targetHeight =
-    snap === 'expanded' ? heights.expanded : snap === 'half' ? heights.half : heights.collapsed;
-  const currentHeight = dragHeight ?? targetHeight;
+  const opaqueHeight = clamp(viewportH * OPAQUE_VIEWPORT_RATIO, heights.collapsed + 1, heights.expanded);
+  const mapControlsFadeDistance = (heights.expanded - heights.half) * MAP_CONTROLS_FADE_FRACTION;
+  const collapsedLift = heights.collapsed + COLLAPSED_BOTTOM_MARGIN;
+  const targetLift = snap === 'collapsed' ? collapsedLift : heights[snap] + OPEN_SHEET_INSET;
+  const visualLift = useMotionValue(targetLift);
+  const isMoving = dragging || settling;
+  const isCollapsed = snap === 'collapsed' && !isMoving;
+  const isOpaque = snap === 'expanded' && !isMoving;
 
-  // Continuous interpolation:
-  // detachProgress: 0 (floating pill in 图1) -> 1 (bottom-anchored sheet in 图3/图4)
-  // opaqueProgress: 0 (translucent frosted glass in 图3) -> 1 (solid opaque sheet in 图4)
-  const detachProgress = clamp((currentHeight - heights.collapsed) / 68, 0, 1);
-  const opaqueProgress = clamp(
-    (currentHeight - heights.half) / Math.max(1, heights.expanded - heights.half),
-    0,
-    1,
-  );
-  const isCollapsed = snap === 'collapsed' && dragHeight === null;
+  useLayoutEffect(() => {
+    if (dragging) return;
+    const distance = targetLift - visualLift.get();
+    const momentum = releaseVelocity.current ?? visualLift.getVelocity();
+    releaseVelocity.current = null;
+    if (reduceMotion || (Math.abs(distance) < 0.25 && Math.abs(momentum) < 6)) {
+      visualLift.jump(targetLift);
+      setSettling(false);
+      return;
+    }
+
+    setSettling(true);
+    const maxVelocity = momentum * distance < 0 ? 310 : Math.min(1450, 140 + Math.abs(distance) * 12);
+    const animation = animate(visualLift, targetLift, {
+      ...GLASS_SPRING,
+      velocity: clamp(momentum, -maxVelocity, maxVelocity),
+      restDelta: 0.25,
+      restSpeed: 6,
+      onComplete: () => {
+        settleAnimation.current = null;
+        setSettling(false);
+      },
+    });
+    settleAnimation.current = animation;
+    return () => animation.stop();
+  }, [dragging, reduceMotion, targetLift, visualLift]);
+
+  const reportLift = useCallback((lift: number) => {
+    const heightPx = getPanelHeight(lift, collapsedLift);
+    const fade = clamp((heightPx - heights.half) / mapControlsFadeDistance, 0, 1);
+    onVisualStateChange?.({
+      heightPx,
+      liftPx: lift,
+      mapControlsOpacity: 1 - fade * fade * (3 - 2 * fade),
+    });
+  }, [collapsedLift, heights.half, mapControlsFadeDistance, onVisualStateChange]);
+  useMotionValueEvent(visualLift, 'change', reportLift);
 
   useEffect(() => {
-    onVisualStateChange?.({ heightPx: currentHeight, isCollapsed });
-  }, [currentHeight, isCollapsed, onVisualStateChange]);
+    reportLift(visualLift.get());
+  }, [reportLift, visualLift]);
 
   const placeCoverById = useMemo(() => {
     const map = new Map<string, string>();
@@ -233,9 +304,12 @@ export function MobileHomeSheet({
     [validRecentPlaces],
   );
 
-  // Build route list cards (candidate basket + saved routes)
+  // Build route list cards (candidate basket + saved routes) with distinct covers per card
   const routeCards = useMemo(() => {
+    const usedCovers = new Set<string>();
     const basketCover = basket.items.find((i) => i.coverImageUrl)?.coverImageUrl ?? null;
+    if (basketCover) usedCovers.add(basketCover);
+
     const cards: Array<{
       id: string;
       kind: 'basket' | 'saved';
@@ -250,7 +324,7 @@ export function MobileHomeSheet({
         kind: 'basket',
         title: '待规划路线清单',
         count: basket.count,
-        subtitle: basket.count > 0 ? `${basket.count} 个待排地点` : '从地图挑选地点加入',
+        subtitle: basket.count > 0 ? `${basket.count} 个地点` : '从地图挑选地点加入',
         coverUrl: basketCover,
         palette: 'linear-gradient(145deg, #4f6ce8 0%, #38bdf8 100%)',
       },
@@ -267,12 +341,21 @@ export function MobileHomeSheet({
       const stopIds = route.draft.stopIds ?? [];
       const stopCount = stopIds.length;
       const doneCount = route.completedStopIds?.length ?? 0;
-      const stopCover = stopIds.map((id) => placeCoverById.get(id)).find(Boolean) ?? null;
+      const stopCovers = stopIds
+        .map((id) => placeCoverById.get(id))
+        .filter((url): url is string => Boolean(url));
+      const uniqueStopCover = stopCovers.find((url) => !usedCovers.has(url));
+      const fallbackPlaceCover = places
+        .map((p) => p.coverImageUrl)
+        .filter((url): url is string => Boolean(url))
+        .find((url) => !usedCovers.has(url));
       const coverUrl =
-        stopCover ??
-        places.find((p) => p.coverImageUrl)?.coverImageUrl ??
+        uniqueStopCover ??
+        fallbackPlaceCover ??
+        stopCovers[0] ??
         basketCover ??
         null;
+      if (coverUrl) usedCovers.add(coverUrl);
       cards.push({
         id: route.id,
         kind: 'saved',
@@ -291,10 +374,11 @@ export function MobileHomeSheet({
   const handleGrabPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!e.isPrimary || e.button !== 0) return;
     if (e.target instanceof Element && e.target.closest('button, input, a')) return;
+    settleAnimation.current?.stop();
     dragRef.current = {
       pointerId: e.pointerId,
       startY: e.clientY,
-      startHeight: currentHeight,
+      startLift: visualLift.get(),
       lastY: e.clientY,
       lastTime: performance.now(),
       velocityY: 0,
@@ -319,19 +403,20 @@ export function MobileHomeSheet({
 
     const now = performance.now();
     const dt = Math.max(1, now - drag.lastTime);
-    const instantVy = (e.clientY - drag.lastY) / dt;
+    const instantVy = dt < 100 ? (e.clientY - drag.lastY) / dt : 0;
     drag.velocityY = drag.velocityY * 0.5 + instantVy * 0.5;
     drag.lastY = e.clientY;
     drag.lastTime = now;
 
-    const rawHeight = drag.startHeight - dy;
-    let visualHeight = rawHeight;
-    if (rawHeight > heights.expanded) {
-      visualHeight = heights.expanded + applyRubberBand(rawHeight - heights.expanded, 34);
-    } else if (rawHeight < heights.collapsed) {
-      visualHeight = heights.collapsed + applyRubberBand(rawHeight - heights.collapsed, 24);
+    const lift = drag.startLift - dy;
+    const expandedLift = heights.expanded + OPEN_SHEET_INSET;
+    if (lift > expandedLift) {
+      visualLift.set(expandedLift + applyRubberBand(lift - expandedLift, 34));
+    } else if (lift < collapsedLift) {
+      visualLift.set(collapsedLift + applyRubberBand(lift - collapsedLift, 24));
+    } else {
+      visualLift.set(lift);
     }
-    setDragHeight(visualHeight);
   };
 
   const finishGrabDrag = (e: React.PointerEvent<HTMLDivElement>, cancelled: boolean) => {
@@ -347,11 +432,11 @@ export function MobileHomeSheet({
       }
     }
 
-    const finalHeight = dragHeight ?? drag.startHeight;
-    const vy = drag.velocityY;
+    const finalHeight = getPanelHeight(visualLift.get(), collapsedLift);
+    const vy = !cancelled && drag.moved && performance.now() - drag.lastTime < 90 ? drag.velocityY : 0;
     const moved = drag.moved;
+    releaseVelocity.current = -vy * 1000;
     setDragging(false);
-    setDragHeight(null);
 
     if (cancelled) return;
     if (!moved) {
@@ -370,7 +455,7 @@ export function MobileHomeSheet({
     }
 
     // Also allow gentle downward drag from half (> 55px) to collapse cleanly
-    if (snap === 'half' && drag.startHeight - finalHeight > 55) {
+    if (snap === 'half' && getPanelHeight(drag.startLift, collapsedLift) - finalHeight > 55) {
       onSnapChange('collapsed');
       return;
     }
@@ -431,12 +516,6 @@ export function MobileHomeSheet({
     }
   };
 
-  const sheetSideMargin = (1 - detachProgress) * 12;
-  const sheetBottomMargin = (1 - detachProgress) * 12;
-  const sheetBottomRadius = (1 - detachProgress) * 34;
-  const sheetAlpha = 0.74 + opaqueProgress * 0.25;
-  const sheetBlur = Math.round(22 * (1 - opaqueProgress * 0.72));
-
   const renderPlaceRow = (
     item: {
       menuKey: string;
@@ -462,7 +541,7 @@ export function MobileHomeSheet({
             onSelectPlace(item.placeId);
           }}
         >
-          <CategoryBadge category={item.category} status={item.status} size={38} />
+          <CategoryBadge category={item.category} status={item.status} size={40} />
           <span className="am-list-main">
             <span className="am-list-title">{item.name}</span>
             <span className="am-list-sub">{item.subtitle}</span>
@@ -486,82 +565,77 @@ export function MobileHomeSheet({
               setOpenMenuId(menuOpen ? null : item.menuKey);
             }}
           >
-            <MoreHorizontal size={18} strokeWidth={2.2} />
+            <MoreHorizontal size={20} strokeWidth={2.4} />
           </button>
 
-          {menuOpen && (
-            <div className="am-popover-menu" data-glass-tier="veil" role="menu">
+          <GlassMenu open={menuOpen} className="am-popover-menu">
+            <button
+              type="button"
+              className="am-popover-item"
+              onClick={() => {
+                setOpenMenuId(null);
+                const pinned = togglePin(item.placeId);
+                onToast(pinned ? `已置顶「${item.name}」` : `已取消置顶「${item.name}」`, 'ok');
+              }}
+            >
+              <Pin size={15} strokeWidth={2} />
+              <span>{isPinned ? '取消置顶' : '置顶到主页'}</span>
+            </button>
+            <button
+              type="button"
+              className="am-popover-item"
+              onClick={() => {
+                setOpenMenuId(null);
+                onSharePlaceSummary(item.placeId, item.name);
+              }}
+            >
+              <Share size={15} strokeWidth={2} />
+              <span>分享</span>
+            </button>
+            <button
+              type="button"
+              className="am-popover-item"
+              onClick={() => {
+                setOpenMenuId(null);
+                onToggleBasket(item.placeId);
+              }}
+            >
+              {inBasket ? <Check size={15} strokeWidth={2.2} /> : <Plus size={15} strokeWidth={2.2} />}
+              <span>{inBasket ? '移出路线清单' : '加入路线清单'}</span>
+            </button>
+            {item.removableRecentId && (
               <button
                 type="button"
-                className="am-popover-item"
+                className="am-popover-item danger"
                 onClick={() => {
                   setOpenMenuId(null);
-                  const pinned = togglePin(item.placeId);
-                  onToast(pinned ? `已置顶「${item.name}」` : `已取消置顶「${item.name}」`, 'ok');
+                  onRemoveRecent(item.removableRecentId!);
                 }}
               >
-                <Pin size={15} strokeWidth={2} />
-                <span>{isPinned ? '取消置顶' : '置顶到主页'}</span>
+                <Trash2 size={15} strokeWidth={2} />
+                <span>清除</span>
               </button>
-              <button
-                type="button"
-                className="am-popover-item"
-                onClick={() => {
-                  setOpenMenuId(null);
-                  onSharePlaceSummary(item.placeId, item.name);
-                }}
-              >
-                <Share size={15} strokeWidth={2} />
-                <span>分享</span>
-              </button>
-              <button
-                type="button"
-                className="am-popover-item"
-                onClick={() => {
-                  setOpenMenuId(null);
-                  onToggleBasket(item.placeId);
-                }}
-              >
-                {inBasket ? <Check size={15} strokeWidth={2.2} /> : <Plus size={15} strokeWidth={2.2} />}
-                <span>{inBasket ? '移出路线清单' : '加入路线清单'}</span>
-              </button>
-              {item.removableRecentId && (
-                <button
-                  type="button"
-                  className="am-popover-item danger"
-                  onClick={() => {
-                    setOpenMenuId(null);
-                    onRemoveRecent(item.removableRecentId!);
-                  }}
-                >
-                  <Trash2 size={15} strokeWidth={2} />
-                  <span>清除</span>
-                </button>
-              )}
-            </div>
-          )}
+            )}
+          </GlassMenu>
         </div>
       </div>
     );
   };
 
   return (
-    <section
-      className={`am-home-sheet ${isCollapsed ? 'is-collapsed' : ''} ${dragging ? 'is-dragging' : ''} ${opaqueProgress > 0.85 ? 'is-opaque' : ''}`}
-      data-glass-tier={isCollapsed ? 'prism' : undefined}
+    <motion.section
+      className={`am-home-sheet ${isCollapsed ? 'is-collapsed' : ''} ${isMoving ? 'is-moving' : ''} ${isOpaque ? 'is-opaque' : ''}`}
       style={
         {
-          height: `calc(${Math.round(currentHeight)}px + ${isCollapsed ? '0px' : 'env(safe-area-inset-bottom)'})`,
-          left: `${sheetSideMargin.toFixed(1)}px`,
-          right: `${sheetSideMargin.toFixed(1)}px`,
-          bottom: `calc(${sheetBottomMargin.toFixed(1)}px + ${isCollapsed ? 'env(safe-area-inset-bottom)' : '0px'})`,
-          borderTopLeftRadius: '34px',
-          borderTopRightRadius: '34px',
-          borderBottomLeftRadius: `${sheetBottomRadius.toFixed(1)}px`,
-          borderBottomRightRadius: `${sheetBottomRadius.toFixed(1)}px`,
-          '--am-sheet-alpha': sheetAlpha.toFixed(3),
-          '--am-sheet-blur': `${sheetBlur}px`,
-        } as React.CSSProperties
+          '--am-home-lift': visualLift,
+          '--am-home-collapsed-lift': collapsedLift,
+          '--am-home-collapsed-height': heights.collapsed,
+          '--am-home-half-height': heights.half,
+          '--am-home-opaque-height': opaqueHeight,
+          '--am-home-dock-travel': DOCK_TRAVEL,
+          '--am-home-floating-inset': COLLAPSED_BOTTOM_MARGIN,
+          '--am-home-open-inset': OPEN_SHEET_INSET,
+        } as MotionStyle
       }
       aria-label="地图主控抽屉"
     >
@@ -572,13 +646,15 @@ export function MobileHomeSheet({
         onPointerMove={handleGrabPointerMove}
         onPointerUp={(e) => finishGrabDrag(e, false)}
         onPointerCancel={(e) => finishGrabDrag(e, true)}
+        onLostPointerCapture={(e) => finishGrabDrag(e, true)}
       >
         <div className="am-grabber-bar" aria-hidden="true" />
 
         {subview === 'home' ? (
           <div className="am-search-row">
-            <div className="am-search-pill">
-              <Search size={16} strokeWidth={2} className="am-search-ico" />
+            <div className="am-search-pill" data-glass-host="">
+              <LiquidGlassLayer tier="prism" live />
+              <Search size={18} strokeWidth={2.25} className="am-search-ico" />
               <input
                 type="text"
                 className="am-search-input"
@@ -611,7 +687,7 @@ export function MobileHomeSheet({
                   aria-label="筛选收藏地点"
                   title="筛选"
                 >
-                  <SlidersHorizontal size={15} strokeWidth={2} />
+                  <SlidersHorizontal size={18} strokeWidth={2.15} />
                   {activeFilterCount > 0 && (
                     <span className="am-filter-dot ya-mono">{activeFilterCount}</span>
                   )}
@@ -755,11 +831,9 @@ export function MobileHomeSheet({
               </section>
             </div>
           ) : subview === 'places-pinned' ? (
-            <div className="am-subview-body">
+            <div className={`am-subview-body${pinnedPlaces.length === 0 ? ' am-pinned-empty' : ''}`}>
               {pinnedPlaces.length === 0 ? (
-                <div className="am-card am-empty-card">
-                  <p>还没有置顶地点。在地点详情底部或列表右侧「•••」里点「置顶」即可快速固定到这里和主页。</p>
-                </div>
+                <p>还没有置顶地点。</p>
               ) : (
                 <div className="am-card am-grouped-list">
                   {pinnedPlaces.map((place) =>
@@ -979,7 +1053,7 @@ export function MobileHomeSheet({
                       className="am-quick-circle-item"
                       onClick={() => onSelectPlace(place.id)}
                     >
-                      <CategoryBadge category={place.category} status={place.status} size={64} />
+                      <CategoryBadge category={place.category} status={place.status} size={76} />
                       <span className="am-quick-circle-label">{place.name}</span>
                     </button>
                   ))}
@@ -990,7 +1064,7 @@ export function MobileHomeSheet({
                     onClick={onOpenAddSheet}
                   >
                     <span className="am-quick-circle primary-soft">
-                      <Plus size={26} strokeWidth={2.2} />
+                      <Plus size={32} strokeWidth={2.6} />
                     </span>
                     <span className="am-quick-circle-label">添加</span>
                   </button>
@@ -1085,50 +1159,50 @@ export function MobileHomeSheet({
                 </div>
               </section>
 
-              {/* 4. 底部操作胶囊与版本号彩蛋（图9） */}
+              {/* 4. 底部操作胶囊与版本入口（1:1 对齐苹果地图图2：3 个全宽胶囊 + 居中灰字底栏） */}
               <section className="am-bottom-actions">
                 <button
                   type="button"
-                  className="am-soft-pill-btn"
+                  className="am-home-pill-btn"
                   disabled={locActionBusy !== null}
                   onClick={() => {
                     setLocActionBusy('share');
                     void onShareMyLocation().finally(() => setLocActionBusy(null));
                   }}
                 >
-                  <Share size={17} strokeWidth={2} />
+                  <Share size={20} strokeWidth={2.1} />
                   <span>{locActionBusy === 'share' ? '正在获取位置…' : '共享我的位置'}</span>
                 </button>
 
                 <button
                   type="button"
-                  className="am-soft-pill-btn"
+                  className="am-home-pill-btn"
                   disabled={locActionBusy !== null}
                   onClick={() => {
                     setLocActionBusy('mark');
                     void onMarkMyLocation().finally(() => setLocActionBusy(null));
                   }}
                 >
-                  <MapPin size={17} strokeWidth={2} />
+                  <MapPin size={20} strokeWidth={2.1} />
                   <span>{locActionBusy === 'mark' ? '正在定位落针…' : '标记我的位置'}</span>
                 </button>
 
                 <div className="am-split-pill-row">
                   <button
                     type="button"
-                    className="am-soft-pill-btn half"
+                    className="am-home-pill-btn half"
                     onClick={onOpenFeedback}
                   >
-                    <MessageSquareWarning size={16} strokeWidth={2} />
+                    <MessageSquareWarning size={18} strokeWidth={2.1} />
                     <span>报告问题</span>
                   </button>
                   <button
                     type="button"
-                    className="am-soft-pill-btn half"
+                    className="am-home-pill-btn half"
                     disabled={checkingUpdate}
                     onClick={() => void handleCheckUpdate()}
                   >
-                    <RefreshCw size={16} strokeWidth={2} className={checkingUpdate ? 'am-spin' : ''} />
+                    <RefreshCw size={18} strokeWidth={2.1} className={checkingUpdate ? 'am-spin' : ''} />
                     <span>{checkingUpdate ? '检查中…' : '检查更新'}</span>
                   </button>
                 </div>
@@ -1149,7 +1223,7 @@ export function MobileHomeSheet({
                     className="am-github-link"
                   >
                     <span>GitHub</span>
-                    <ChevronRight size={13} strokeWidth={2.2} />
+                    <ChevronRight size={13} strokeWidth={2.4} />
                   </a>
                 </div>
               </section>
@@ -1161,7 +1235,8 @@ export function MobileHomeSheet({
       {/* 图8：你的路线清单全屏子页底部居中悬浮玻璃双钮 [ + | ⊞ ] */}
       {!isCollapsed && subview === 'routes' && (
         <div className="am-floating-pill-dock">
-          <div className="am-glass-action-pill dual" data-glass-tier="prism">
+          <div className="am-glass-action-pill dual" data-glass-host="">
+            <LiquidGlassLayer tier="prism" live />
             <button
               type="button"
               className="am-dock-icon-btn"
@@ -1183,6 +1258,6 @@ export function MobileHomeSheet({
           </div>
         </div>
       )}
-    </section>
+    </motion.section>
   );
 }

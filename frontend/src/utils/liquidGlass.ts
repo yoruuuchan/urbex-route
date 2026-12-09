@@ -15,6 +15,7 @@ const INTERACTIVE_SELECTOR = [
   '.am-map-fab-stack',
   '.am-glass-action-pill',
   '.am-circle-close',
+  '.am-search-pill',
 ].join(',');
 
 /** Elements that receive live Chromium SDF bevel refraction lenses aligned to GLASS tiers. */
@@ -151,8 +152,8 @@ function getOrCreateRefractFilter(
   const minDim = Math.min(w, h);
   const bevelWidthRatio = tier === 'prism' ? 0.163 : tier === 'dew' ? 0.145 : 0.118;
   const targetBevel = Math.round(minDim * bevelWidthRatio);
-  const bevel = Math.max(5, Math.min(targetBevel, isCompact ? 9 : 13));
-  const scalePx = Math.round((isCompact ? 11 : 15) * spec.refraction);
+  const bevel = Math.max(6, Math.min(targetBevel, isCompact ? 10 : 15));
+  const scalePx = Math.round((isCompact ? 14 : 22) * spec.refraction);
   const key = `${tier}-${w}x${h}r${r}b${bevel}s${scalePx}`;
 
   const cached = filterCache.get(key);
@@ -296,13 +297,12 @@ function getOrCreateRefractFilter(
     result: 'dispMap',
   });
 
-  // Physical RGB chromatic aberration aligned to GLASS liquidGL (prism: 0.28, dew: 0.18, veil: 0.06)
-  // Splits strictly where the curved bevel bends actual background contrast lines — zero artificial border color
+  // Physical RGB chromatic aberration strictly aligned to GLASS Design System optics.json
+  // (webLiquidGL aberration: prism 0.28, dew 0.18, veil 0.06; direct +/- split as in liquidGL.js)
   const aberration = tier === 'prism' ? 0.28 : tier === 'dew' ? 0.18 : 0.06;
-  const dispDelta = aberration * 0.32;
-  const rScale = (scalePx * (1 + dispDelta)).toFixed(1);
+  const rScale = (scalePx * (1 + aberration)).toFixed(1);
   const gScale = scalePx.toFixed(1);
-  const bScale = (scalePx * (1 - dispDelta)).toFixed(1);
+  const bScale = (scalePx * (1 - aberration)).toFixed(1);
 
   mk('feDisplacementMap', {
     in: 'SourceGraphic',
@@ -380,6 +380,14 @@ function buildBackdropValue(tier: GlassTier, filterId: string): string {
 }
 
 function applyRefractionToElement(el: HTMLElement): void {
+  if (el.hasAttribute('data-glass-host')) {
+    if (el.dataset.lgFilter) {
+      delete el.dataset.lgFilter;
+      el.style.removeProperty('backdrop-filter');
+      el.style.removeProperty('-webkit-backdrop-filter');
+    }
+    return;
+  }
   if (el.classList.contains('trip-check-btn') && el.classList.contains('checked')) {
     if (el.dataset.lgFilter) {
       delete el.dataset.lgFilter;
@@ -430,9 +438,23 @@ export function initLiquidGlassPointer(): void {
     const tracked = new WeakSet<HTMLElement>();
     let pending = false;
 
+    const clearRefractionFromElement = (node: HTMLElement) => {
+      if (node.dataset.lgFilter) {
+        delete node.dataset.lgFilter;
+        node.style.removeProperty('backdrop-filter');
+        node.style.removeProperty('-webkit-backdrop-filter');
+      }
+    };
+
     const resizeObs = new ResizeObserver((entries) => {
       for (const entry of entries) {
         if (entry.target instanceof HTMLElement) {
+          if (!entry.target.matches(REFRACT_SELECTOR) || entry.target.hasAttribute('data-glass-host')) {
+            resizeObs.unobserve(entry.target);
+            tracked.delete(entry.target);
+            clearRefractionFromElement(entry.target);
+            continue;
+          }
           applyRefractionToElement(entry.target);
         }
       }
@@ -440,8 +462,19 @@ export function initLiquidGlassPointer(): void {
 
     const scan = () => {
       pending = false;
-      const nodes = document.querySelectorAll<HTMLElement>(REFRACT_SELECTOR);
-      nodes.forEach((node) => {
+      const activeNodes = new Set(
+        Array.from(document.querySelectorAll<HTMLElement>(REFRACT_SELECTOR)).filter(
+          (el) => !el.hasAttribute('data-glass-host'),
+        ),
+      );
+      document.querySelectorAll<HTMLElement>('[data-lg-filter]').forEach((node) => {
+        if (!activeNodes.has(node)) {
+          resizeObs.unobserve(node);
+          tracked.delete(node);
+          clearRefractionFromElement(node);
+        }
+      });
+      activeNodes.forEach((node) => {
         if (!tracked.has(node)) {
           tracked.add(node);
           resizeObs.observe(node);
