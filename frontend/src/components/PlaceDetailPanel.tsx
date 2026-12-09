@@ -1408,7 +1408,7 @@ export function PlaceDetailPanel({
           {place && !isCollapsed && (
             <div className="am-floating-pill-dock">
               <div className="am-glass-action-pill tri" data-glass-host="">
-                <LiquidGlassLayer tier="prism" live />
+                <LiquidGlassLayer tier="prism" live satelliteVeil={false} />
                 <button
                   type="button"
                   className={`am-dock-icon-btn ${place.status === 'visited' ? 'active-ok' : ''}`}

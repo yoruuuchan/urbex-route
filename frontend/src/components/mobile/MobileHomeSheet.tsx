@@ -908,7 +908,7 @@ export function MobileHomeSheet({
         {subview === 'home' ? (
           <div className="am-search-row">
             <div className="am-search-pill" data-glass-host="">
-              <LiquidGlassLayer tier="prism" live />
+              <LiquidGlassLayer tier="prism" live satelliteVeil={isCollapsed || isMoving} />
               <Search size={18} strokeWidth={2.25} className="am-search-ico" />
               <input
                 type="text"
@@ -1593,7 +1593,7 @@ export function MobileHomeSheet({
       {!isCollapsed && isManagedPlacesSubview && !isEditingPlaces && (
         <div className="am-floating-pill-dock">
           <div className="am-glass-action-pill dual" data-glass-host="">
-            <LiquidGlassLayer tier="prism" live />
+            <LiquidGlassLayer tier="prism" live satelliteVeil={false} />
             <button
               type="button"
               className="am-dock-icon-btn"
@@ -1648,7 +1648,7 @@ export function MobileHomeSheet({
       {!isCollapsed && isEditingPlaces && multiSelectMode && (
         <div className="am-floating-pill-dock">
           <div className="am-glass-action-pill am-multiselect-dock-pill" data-glass-host="">
-            <LiquidGlassLayer tier="prism" live />
+            <LiquidGlassLayer tier="prism" live satelliteVeil={false} />
             {subview === 'places-saved' ? (
               <>
                 <button
@@ -1720,7 +1720,7 @@ export function MobileHomeSheet({
       {!isCollapsed && subview === 'routes' && (
         <div className="am-floating-pill-dock">
           <div className="am-glass-action-pill single" data-glass-host="">
-            <LiquidGlassLayer tier="prism" live />
+            <LiquidGlassLayer tier="prism" live satelliteVeil={false} />
             <button
               type="button"
               className="am-dock-icon-btn"

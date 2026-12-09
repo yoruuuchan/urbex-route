@@ -7,11 +7,18 @@ function readAppTheme(): 'akari' | 'yoru' {
   return document.documentElement.getAttribute('data-theme') === 'yoru' ? 'yoru' : 'akari';
 }
 
+function readSatelliteActive(): boolean {
+  if (typeof document === 'undefined') return false;
+  return Boolean(document.querySelector('.map-stage[data-map-layer="satellite"]'));
+}
+
 interface LiquidGlassLayerProps {
   tier?: GlassTier;
   live?: boolean;
   swell?: boolean;
   pull?: boolean;
+  /** Promote clear prism glass to frosted veil over noisy satellite map imagery. Defaults to true for prism. */
+  satelliteVeil?: boolean;
 }
 
 /**
@@ -24,20 +31,35 @@ export function LiquidGlassLayer({
   live = true,
   swell = false,
   pull = false,
+  satelliteVeil,
 }: LiquidGlassLayerProps) {
   const [theme, setTheme] = useState<'akari' | 'yoru'>(readAppTheme);
+  const [satelliteActive, setSatelliteActive] = useState<boolean>(readSatelliteActive);
+  const guardSatellite = satelliteVeil ?? tier === 'prism';
 
   useEffect(() => {
     const root = document.documentElement;
-    const sync = () => setTheme(readAppTheme());
+    const sync = () => {
+      setTheme(readAppTheme());
+      if (guardSatellite) {
+        setSatelliteActive(readSatelliteActive());
+      }
+    };
+    sync();
     const obs = new MutationObserver(sync);
-    obs.observe(root, { attributes: true, attributeFilter: ['data-theme'] });
+    obs.observe(root, {
+      attributes: true,
+      subtree: guardSatellite,
+      attributeFilter: guardSatellite ? ['data-theme', 'data-map-layer'] : ['data-theme'],
+    });
     return () => obs.disconnect();
-  }, []);
+  }, [guardSatellite]);
+
+  const effectiveTier: GlassTier = guardSatellite && satelliteActive ? 'veil' : tier;
 
   const preset = useMemo(
-    () => getBilalOptics(tier, mapAppThemeToGlass(theme)),
-    [tier, theme],
+    () => getBilalOptics(effectiveTier, mapAppThemeToGlass(theme)),
+    [effectiveTier, theme],
   );
 
   return (

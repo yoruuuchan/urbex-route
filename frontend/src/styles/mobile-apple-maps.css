@@ -3205,6 +3205,102 @@
   pointer-events: none;
 }
 
+/* ==================== Satellite Imagery Glass Readability Guardrail (Mobile HUDs) ==================== */
+/* Preserves ultra-clear prism glass on vector/traffic maps; raises translucent frosted veil ONLY over noisy satellite imagery. */
+.app-shell:has(> .map-stage[data-map-layer='satellite']) .am-home-sheet {
+  --am-sheet-alpha: calc(0.28 + 0.72 * var(--am-home-coverage) * var(--am-home-coverage) * var(--am-home-coverage));
+  --am-sheet-blur: calc(12px * (1 - var(--am-home-coverage)) + 28px * var(--am-home-coverage) * (1 - var(--am-home-coverage)));
+}
+
+.app-shell:has(> .map-stage[data-map-layer='satellite']) .am-detail-sheet {
+  --am-sheet-alpha: calc(0.28 + 0.72 * var(--am-detail-coverage) * var(--am-detail-coverage) * var(--am-detail-coverage));
+  --am-sheet-blur: calc(12px * (1 - var(--am-detail-coverage)) + 28px * var(--am-detail-coverage) * (1 - var(--am-detail-coverage)));
+}
+
+.app-shell:has(> .map-stage[data-map-layer='satellite']) .am-home-sheet .am-search-pill[data-glass-ready]::after {
+  background: rgba(248, 250, 254, calc(0.56 * (1 - var(--am-pill-reveal))));
+}
+
+.app-shell:has(> .map-stage[data-map-layer='satellite']) .am-home-sheet.is-collapsed .am-search-pill:not([data-glass-ready]) {
+  background: rgba(248, 250, 254, 0.72);
+  -webkit-backdrop-filter: blur(18px) saturate(135%);
+  backdrop-filter: blur(18px) saturate(135%);
+}
+
+.app-shell:has(> .map-stage[data-map-layer='satellite']) .am-home-sheet.is-collapsed .am-search-input::placeholder {
+  color: rgba(15, 23, 42, 0.58);
+}
+
+.app-shell:has(> .map-stage[data-map-layer='satellite']) .am-detail-sheet.is-pill-glass .am-detail-top[data-glass-host][data-glass-ready]::after {
+  background: rgba(248, 250, 254, calc(0.6 * (1 - var(--am-detail-reveal))));
+}
+
+.app-shell:has(> .map-stage[data-map-layer='satellite']) .am-detail-sheet.is-pill-glass .am-detail-top:not([data-glass-ready]) {
+  background: rgba(248, 250, 254, 0.76);
+  -webkit-backdrop-filter: blur(18px) saturate(135%);
+  backdrop-filter: blur(18px) saturate(135%);
+}
+
+.app-shell:has(> .map-stage[data-map-layer='satellite']) .am-detail-sheet.is-pill-glass .am-detail-title-center p {
+  color: rgba(15, 23, 42, 0.68);
+}
+
+.app-shell:has(> .map-stage[data-map-layer='satellite']) .am-map-fab-stack[data-glass-ready]::after {
+  content: '';
+  position: absolute;
+  inset: 1px;
+  z-index: -1;
+  border-radius: inherit;
+  background: rgba(248, 250, 254, 0.56);
+  pointer-events: none;
+}
+
+.app-shell:has(> .map-stage[data-map-layer='satellite']) .am-map-fab-stack:not([data-glass-ready]) {
+  background: rgba(248, 250, 254, 0.72);
+  -webkit-backdrop-filter: blur(18px) saturate(135%);
+  backdrop-filter: blur(18px) saturate(135%);
+}
+
+[data-theme='yoru'] .app-shell:has(> .map-stage[data-map-layer='satellite']) .am-home-sheet {
+  --am-sheet-alpha: calc(0.32 + 0.68 * var(--am-home-coverage) * var(--am-home-coverage) * var(--am-home-coverage));
+}
+
+[data-theme='yoru'] .app-shell:has(> .map-stage[data-map-layer='satellite']) .am-detail-sheet {
+  --am-sheet-alpha: calc(0.32 + 0.68 * var(--am-detail-coverage) * var(--am-detail-coverage) * var(--am-detail-coverage));
+}
+
+[data-theme='yoru'] .app-shell:has(> .map-stage[data-map-layer='satellite']) .am-home-sheet .am-search-pill[data-glass-ready]::after {
+  background: rgba(22, 24, 30, calc(0.54 * (1 - var(--am-pill-reveal))));
+}
+
+[data-theme='yoru'] .app-shell:has(> .map-stage[data-map-layer='satellite']) .am-home-sheet.is-collapsed .am-search-pill:not([data-glass-ready]) {
+  background: rgba(22, 24, 30, 0.7);
+}
+
+[data-theme='yoru'] .app-shell:has(> .map-stage[data-map-layer='satellite']) .am-home-sheet.is-collapsed .am-search-input::placeholder {
+  color: rgba(245, 245, 247, 0.66);
+}
+
+[data-theme='yoru'] .app-shell:has(> .map-stage[data-map-layer='satellite']) .am-detail-sheet.is-pill-glass .am-detail-top[data-glass-host][data-glass-ready]::after {
+  background: rgba(22, 24, 30, calc(0.58 * (1 - var(--am-detail-reveal))));
+}
+
+[data-theme='yoru'] .app-shell:has(> .map-stage[data-map-layer='satellite']) .am-detail-sheet.is-pill-glass .am-detail-top:not([data-glass-ready]) {
+  background: rgba(22, 24, 30, 0.74);
+}
+
+[data-theme='yoru'] .app-shell:has(> .map-stage[data-map-layer='satellite']) .am-detail-sheet.is-pill-glass .am-detail-title-center p {
+  color: rgba(245, 245, 247, 0.76);
+}
+
+[data-theme='yoru'] .app-shell:has(> .map-stage[data-map-layer='satellite']) .am-map-fab-stack[data-glass-ready]::after {
+  background: rgba(22, 24, 30, 0.56);
+}
+
+[data-theme='yoru'] .app-shell:has(> .map-stage[data-map-layer='satellite']) .am-map-fab-stack:not([data-glass-ready]) {
+  background: rgba(22, 24, 30, 0.7);
+}
+
 .am-detail-body {
   display: flex;
   flex-direction: column;
