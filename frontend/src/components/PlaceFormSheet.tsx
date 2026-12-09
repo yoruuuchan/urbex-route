@@ -330,7 +330,7 @@ export function PlaceFormSheet({
     setNote((prev) => (prev.trim() ? `${prev.trim()}\n${extractFallback}` : extractFallback));
     setShareText('');
     setExtractFallback(null);
-    setExtractMessage('已将整段分享文案放入普通备注');
+    setExtractMessage('已将整段分享文案放入地点备注');
   };
 
   const handleAddManualLink = () => {
@@ -885,10 +885,10 @@ export function PlaceFormSheet({
             )}
           </div>
 
-          {/* 5. Notes (Normal + Transport) */}
+          {/* 5. Notes (Place note + Transport note) */}
           <div className="form-section">
             <label className="form-label" htmlFor="place-note">
-              普通备注
+              地点备注
             </label>
             <textarea
               id="place-note"
@@ -900,13 +900,13 @@ export function PlaceFormSheet({
             />
 
             <label className="form-label" htmlFor="place-transport" style={{ marginTop: 12 }}>
-              交通备注（最后一公里）
+              交通说明
             </label>
             <textarea
               id="place-transport"
               className="ya-textarea"
               style={{ minHeight: 58 }}
-              placeholder="地铁出站步行距离、公交班次、好不好打车…"
+              placeholder="地铁出站走多久、公交班次、好不好打车或停车…"
               maxLength={10000}
               value={transportNote}
               onChange={(e) => setTransportNote(e.target.value)}

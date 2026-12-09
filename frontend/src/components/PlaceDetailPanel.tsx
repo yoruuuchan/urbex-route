@@ -481,11 +481,11 @@ export function PlaceDetailPanel({
           </div>
         </div>
 
-        {/* Normal Note */}
+        {/* Place Note */}
         <div className="detail-info-row" id="detail-sec-note">
           <div className="detail-info-key">
             <FileText size={15} strokeWidth={1.75} />
-            <span>备注</span>
+            <span>地点备注</span>
           </div>
           <div className="detail-info-val">
             {place.note ? (
@@ -500,13 +500,13 @@ export function PlaceDetailPanel({
         <div className="detail-info-row" id="detail-sec-transport">
           <div className="detail-info-key">
             <Bus size={15} strokeWidth={1.75} />
-            <span>交通备注</span>
+            <span>交通说明</span>
           </div>
           <div className="detail-info-val">
             {place.transportNote ? (
               <p className="detail-note-text">{place.transportNote}</p>
             ) : (
-              <span className="detail-placeholder">未填写最后一公里交通说明</span>
+              <span className="detail-placeholder">暂未填写交通说明</span>
             )}
           </div>
         </div>
@@ -998,7 +998,7 @@ export function PlaceDetailPanel({
                         '只有你可以查看此处所写内容 · 点击补充现场与交通记录'}
                     </span>
                     {place.note && place.transportNote && (
-                      <span className="am-note-card-sub">交通：{place.transportNote}</span>
+                      <span className="am-note-card-sub">交通说明：{place.transportNote}</span>
                     )}
                   </span>
                 </button>
