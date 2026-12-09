@@ -4235,21 +4235,64 @@
     background: var(--am-sheet-solid);
     border-top: 1px solid var(--am-card-border);
     box-shadow: inset 0 1px 0 var(--am-sheet-rim), var(--am-sheet-shadow);
+    overflow: hidden;
   }
 
-  .form-panel.mobile .form-head {
-    padding: 12px 16px 12px;
+  .form-panel.mobile .am-form-grabber {
+    margin-top: 8px;
+    margin-bottom: 0;
+  }
+
+  .am-form-mobile-head {
+    display: grid;
+    grid-template-columns: 38px minmax(0, 1fr) 38px;
+    align-items: center;
+    padding: 10px 16px 12px;
+    flex-shrink: 0;
     border-bottom: 1px solid var(--am-divider);
   }
 
-  .form-panel.mobile .form-scroll {
-    padding: 14px 16px 20px;
+  .am-form-mobile-title {
+    margin: 0;
+    text-align: center;
+    font-size: var(--am-type-section);
+    font-weight: var(--weight-semibold);
+    line-height: 1.28;
+    color: var(--ink-1);
+    letter-spacing: var(--tracking-tight);
   }
 
-  .form-panel.mobile .form-footer {
-    background: var(--am-sheet-solid);
-    border-top: 1px solid var(--am-divider);
-    padding: 12px 16px calc(14px + env(safe-area-inset-bottom));
+  .form-panel.mobile .form-scroll {
+    padding: 14px 16px calc(28px + env(safe-area-inset-bottom));
+    gap: 14px;
+  }
+
+  /* Group every form section into a clean L1 white card with symmetrical padding */
+  .form-panel.mobile .form-section {
+    background: var(--am-card-bg);
+    border-radius: 22px;
+    border: 1px solid var(--am-card-border);
+    box-shadow: var(--am-card-shadow);
+    padding: 16px;
+    gap: 10px;
+  }
+
+  .form-panel.mobile .form-label {
+    font-size: var(--am-type-body);
+    font-weight: var(--weight-semibold);
+    color: var(--ink-1);
+    line-height: 1.35;
+  }
+
+  .form-panel.mobile .form-label-row {
+    align-items: center;
+    gap: 8px;
+  }
+
+  .form-panel.mobile .text-act-btn {
+    font-size: var(--am-type-caption);
+    font-weight: var(--weight-medium);
+    color: var(--am-ios-blue);
   }
 
   /* Flatten form segmented tabs on mobile */
@@ -4259,6 +4302,77 @@
     box-shadow: none;
     border: none;
     border-radius: 14px;
+    padding: 3px;
+    margin-bottom: 4px;
+  }
+
+  .form-panel.mobile .form-seg-btn {
+    height: 36px;
+    border-radius: 11px;
+    font-size: var(--am-type-body);
+    font-weight: var(--weight-medium);
+  }
+
+  .form-panel.mobile .form-seg-btn.active {
+    background: var(--am-card-bg);
+    color: var(--ink-1);
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08);
+  }
+
+  /* Flatten coordinate card & nested link/manual/image boxes inside L1 cards */
+  .form-panel.mobile .pin-box.ya-sunken,
+  .form-panel.mobile .manual-link-box.ya-sunken,
+  .form-panel.mobile .form-link-item.ya-sunken,
+  .form-panel.mobile .pending-img-add.ya-sunken {
+    background: var(--am-input-bg);
+    border: none;
+    border-radius: 14px;
+    box-shadow: none;
+  }
+
+  .form-panel.mobile .pin-box.ya-sunken {
+    padding: 12px 14px;
+  }
+
+  .form-panel.mobile .poi-box {
+    gap: 10px;
+  }
+
+  .form-panel.mobile .poi-search-row,
+  .form-panel.mobile .tag-input-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .form-panel.mobile .poi-search-row .ya-btn,
+  .form-panel.mobile .tag-input-row .ya-btn {
+    height: 42px;
+    min-height: 42px;
+    padding: 0 16px;
+    border-radius: 12px;
+    flex-shrink: 0;
+    font-size: var(--am-type-body);
+  }
+
+  .form-panel.mobile .poi-region-row {
+    display: block;
+  }
+
+  .form-panel.mobile .poi-region-input {
+    width: 100%;
+  }
+
+  .am-form-inline-note {
+    margin: 0;
+    font-size: var(--am-type-caption);
+    font-weight: var(--weight-regular);
+    line-height: 1.45;
+    color: var(--ink-3);
+  }
+
+  .am-form-inline-submit {
+    padding-top: 4px;
   }
 
   /* Unified Apple-blue primary CTA & flat secondary buttons across all mobile sheets */
@@ -4290,6 +4404,15 @@
     box-shadow: none;
   }
 
+  .form-panel.mobile .pin-box .ya-btn-secondary {
+    background: var(--am-card-bg);
+    box-shadow: 0 1px 4px rgba(15, 23, 42, 0.08);
+    height: 34px;
+    min-height: 34px;
+    padding: 0 12px;
+    font-size: var(--am-type-caption);
+  }
+
   .settings-modal .ya-btn-secondary:hover,
   .mobile-overlay-sheet .ya-btn-secondary:hover,
   .form-panel.mobile .ya-btn-secondary:hover {
@@ -4305,7 +4428,6 @@
   }
 
   .settings-modal .ya-input,
-  .form-panel.mobile .ya-input,
   .mobile-overlay-sheet .ya-input,
   .am-key-guide-sheet.mobile .ya-input,
   .am-feedback-sheet.mobile .ya-input {
@@ -4316,12 +4438,97 @@
     font-size: var(--am-type-body);
   }
 
+  /* Inside white L1 cards in PlaceFormSheet, inputs & textareas use clean soft neutral fill */
+  .form-panel.mobile .ya-input,
+  .form-panel.mobile .ya-textarea {
+    background: var(--am-input-bg);
+    border: 1.5px solid transparent;
+    border-radius: 12px;
+    box-shadow: none;
+    font-size: var(--am-type-body);
+    color: var(--ink-1);
+    transition: border-color var(--dur-fast) ease, background var(--dur-fast) ease;
+  }
+
+  .form-panel.mobile .ya-input {
+    height: 42px;
+    padding: 0 13px;
+  }
+
+  .form-panel.mobile .ya-textarea {
+    padding: 10px 13px;
+  }
+
+  .form-panel.mobile .ya-input:focus,
+  .form-panel.mobile .ya-textarea:focus {
+    background: var(--am-card-bg);
+    border-color: var(--am-ios-blue);
+    box-shadow: none;
+  }
+
   .am-key-form .ya-input {
     background: var(--am-input-bg);
     border-color: transparent;
   }
 
-  .form-panel.mobile .ya-chip,
+  /* Uniform chip sizing inside PlaceFormSheet */
+  .form-panel.mobile .chip-row,
+  .form-panel.mobile .tag-suggest-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .form-panel.mobile .ya-chip {
+    height: 34px;
+    padding: 0 13px;
+    border-radius: 999px;
+    background: var(--am-input-bg);
+    border: 1.5px solid transparent;
+    box-shadow: none;
+    color: var(--ink-2);
+    font-size: 13.5px;
+    font-weight: var(--weight-medium);
+  }
+
+  .form-panel.mobile .ya-chip.selected {
+    background: var(--am-card-bg);
+    border-color: var(--am-ios-blue);
+    color: var(--am-ios-blue);
+    font-weight: var(--weight-medium);
+    box-shadow: none;
+  }
+
+  .form-panel.mobile .tag-suggest-pill {
+    height: 32px;
+    padding: 0 12px;
+    border: none;
+    border-radius: 999px;
+    background: var(--am-input-bg);
+    color: var(--ink-2);
+    font-size: 13px;
+    font-weight: var(--weight-medium);
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .form-panel.mobile .detail-tag.ya-sunken {
+    height: 32px;
+    padding: 0 10px 0 12px;
+    border-radius: 999px;
+    background: var(--am-ios-pill-bg);
+    color: var(--am-ios-blue);
+    box-shadow: none;
+    font-size: 13px;
+    font-weight: var(--weight-medium);
+  }
+
+  .form-panel.mobile .extra-categories {
+    margin-top: 6px;
+    padding-top: 12px;
+    border-top: 1px solid var(--am-divider);
+  }
+
   .mobile-overlay-sheet .ya-chip {
     background: var(--am-card-bg);
     border: 1.5px solid transparent;
@@ -4330,7 +4537,6 @@
     font-weight: var(--weight-medium);
   }
 
-  .form-panel.mobile .ya-chip.selected,
   .mobile-overlay-sheet .ya-chip.selected {
     background: var(--am-card-bg);
     border-color: var(--am-blue);

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   AlertTriangle,
   Check,
+  ChevronLeft,
   Crosshair,
   ImagePlus,
   Link2,
@@ -165,6 +166,7 @@ export function PlaceFormSheet({
   // Submit state
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
 
   // Cleanup preview URLs on unmount
   useEffect(() => {
@@ -177,10 +179,15 @@ export function PlaceFormSheet({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const runReverseGeocode = async (coord: CoordinateInput) => {
+  const runReverseGeocode = async (coord: CoordinateInput, userTriggered = false) => {
     if (mapConfig && !mapConfig.reverseGeocodeAvailable) {
-      setRegeoStatus('error');
-      setRegeoMessage('服务端未配置高德 Web 服务密钥，可手动填地址或留空直接保存');
+      if (userTriggered) {
+        setRegeoStatus('error');
+        setRegeoMessage('当前未接入高德地址反查，可手动填地址或留空直接保存');
+      } else {
+        setRegeoStatus('idle');
+        setRegeoMessage(null);
+      }
       return;
     }
     regeoAbortRef.current?.abort();
@@ -406,16 +413,19 @@ export function PlaceFormSheet({
     const trimmedName = name.trim();
     if (!trimmedName) {
       setFormError('请先填写地点名称');
+      scrollContainerRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
     if (!coordinate) {
       setFormError('请先通过高德搜索或地图落针确定位置');
+      scrollContainerRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
 
     const cleanDate = accessInfoDate.trim();
     if (accessStatus !== 'unknown' && cleanDate && !/^\d{4}-\d{2}(-\d{2})?$/.test(cleanDate)) {
       setFormError('情报时间格式请用 YYYY-MM 或 YYYY-MM-DD（如 2026-11）');
+      scrollContainerRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
 
@@ -544,23 +554,59 @@ export function PlaceFormSheet({
       className={`form-panel ${isMobile ? 'mobile' : 'desktop'}`}
       aria-label={mode === 'create' ? '新增地点' : '编辑地点'}
     >
-      {isMobile && <div className="sheet-handle" />}
-      <div className="form-head">
-        <div>
-          <h2 className="form-title">{mode === 'create' ? '新增地点' : '编辑地点'}</h2>
-          <p className="form-sub">
-            {mode === 'create'
-              ? '填名称和位置即可保存，其余资料随时补充'
-              : '修改后保存，未改动的字段保持原样'}
-          </p>
-        </div>
-        <button type="button" className="ya-icon-btn" onClick={onClose} aria-label="关闭表单">
-          <X size={18} strokeWidth={1.75} />
-        </button>
-      </div>
-
       <form className="form-body" onSubmit={handleSubmit}>
-        <div className="form-scroll">
+        {isMobile ? (
+          <>
+            <div className="am-grabber-bar am-form-grabber" aria-hidden="true" />
+            <div className="am-form-mobile-head">
+              <button
+                type="button"
+                className="am-circle-close"
+                data-glass-tier="dew"
+                onClick={onClose}
+                aria-label="返回"
+              >
+                <ChevronLeft size={19} strokeWidth={2.2} />
+              </button>
+              <h2 className="am-form-mobile-title">{mode === 'create' ? '新增地点' : '编辑地点'}</h2>
+              <button
+                type="submit"
+                className="am-circle-confirm"
+                disabled={saving || Boolean(savedPlaceId)}
+                aria-label={mode === 'create' ? '保存地点' : '保存修改'}
+                title={mode === 'create' ? '保存地点' : '保存修改'}
+              >
+                {saving ? (
+                  <span className="ya-breathe" style={{ background: '#ffffff' }} />
+                ) : (
+                  <Check size={19} strokeWidth={2.5} />
+                )}
+              </button>
+            </div>
+          </>
+        ) : (
+          <div className="form-head">
+            <div>
+              <h2 className="form-title">{mode === 'create' ? '新增地点' : '编辑地点'}</h2>
+              <p className="form-sub">
+                {mode === 'create'
+                  ? '填名称和位置即可保存，其余资料随时补充'
+                  : '修改后保存，未改动的字段保持原样'}
+              </p>
+            </div>
+            <button type="button" className="ya-icon-btn" onClick={onClose} aria-label="关闭表单">
+              <X size={18} strokeWidth={1.75} />
+            </button>
+          </div>
+        )}
+
+        <div className="form-scroll" ref={scrollContainerRef}>
+          {isMobile && formError && (
+            <div className="form-error-banner" role="alert">
+              <span className="ya-dot error" />
+              <span>{formError}</span>
+            </div>
+          )}
           {/* 1. Location picker (Amap POI search vs Map Pin drop) */}
           <div className="form-section">
             <div className="form-seg ya-sunken">
@@ -619,10 +665,12 @@ export function PlaceFormSheet({
                     value={poiRegion}
                     onChange={(e) => setPoiRegion(e.target.value)}
                   />
-                  {mapConfig && !mapConfig.placeSearchAvailable && (
-                    <span className="poi-unavail-hint">未配置高德 Web 服务 Key</span>
-                  )}
                 </div>
+                {mapConfig && !mapConfig.placeSearchAvailable && (
+                  <p className="am-form-inline-note">
+                    当前为默认地图，搜高德地点需接入高德，或切到右侧「地图落针」选位置。
+                  </p>
+                )}
 
                 {poiError && <div className="field-feedback error">{poiError}</div>}
 
@@ -690,7 +738,7 @@ export function PlaceFormSheet({
             )}
 
             {/* Selected coordinate & independent reverse-geocode feedback */}
-            {coordinate && (
+            {coordinate && (regeoStatus !== 'idle' || mapConfig?.reverseGeocodeAvailable) && (
               <div className="regeo-bar">
                 <div className={`regeo-status ${regeoStatus}`}>
                   {regeoStatus === 'loading' && <span className="ya-breathe" />}
@@ -699,16 +747,18 @@ export function PlaceFormSheet({
                       `坐标 ${formatCoordPair(coordinate.lng, coordinate.lat)}`}
                   </span>
                 </div>
-                <button
-                  type="button"
-                  className="regeo-retry-btn"
-                  onClick={() => void runReverseGeocode(coordinate)}
-                  disabled={regeoStatus === 'loading'}
-                  title="重新反查地址"
-                >
-                  <RefreshCw size={12} strokeWidth={2} />
-                  <span>反查地址</span>
-                </button>
+                {mapConfig?.reverseGeocodeAvailable && (
+                  <button
+                    type="button"
+                    className="regeo-retry-btn"
+                    onClick={() => void runReverseGeocode(coordinate, true)}
+                    disabled={regeoStatus === 'loading'}
+                    title="重新反查地址"
+                  >
+                    <RefreshCw size={12} strokeWidth={2} />
+                    <span>反查地址</span>
+                  </button>
+                )}
               </div>
             )}
 
@@ -1205,40 +1255,63 @@ export function PlaceFormSheet({
               />
             </div>
           )}
-        </div>
-
-        <div className="form-footer">
-          {formError && (
-            <div className="form-error-banner" role="alert">
-              <span className="ya-dot error" />
-              <span>{formError}</span>
+          {/* Scrollable end-of-form save button on mobile (zero permanent sticky bottom bar) */}
+          {isMobile && (
+            <div className="am-form-inline-submit">
+              <button
+                type="submit"
+                className="am-detail-primary-cta"
+                disabled={saving || Boolean(savedPlaceId)}
+              >
+                {saving ? (
+                  <>
+                    <span className="ya-breathe" style={{ background: 'currentColor' }} />
+                    <span>保存中…</span>
+                  </>
+                ) : savedPlaceId ? (
+                  <span>地点已保存</span>
+                ) : (
+                  <span>{mode === 'create' ? '保存地点' : '保存修改'}</span>
+                )}
+              </button>
             </div>
           )}
-          <div className="form-footer-btns">
-            <button type="button" className="ya-btn ya-btn-secondary" onClick={onClose}>
-              {savedPlaceId ? '完成' : '取消'}
-            </button>
-            <button
-              type="submit"
-              className="ya-btn ya-btn-primary form-submit-btn"
-              disabled={saving || Boolean(savedPlaceId)}
-            >
-              {saving ? (
-                <>
-                  <span className="ya-breathe" style={{ background: 'currentColor' }} />
-                  <span>保存中…</span>
-                </>
-              ) : savedPlaceId ? (
-                <span>地点已保存</span>
-              ) : (
-                <>
-                  <Plus size={16} strokeWidth={2} />
-                  <span>{mode === 'create' ? '保存地点' : '保存修改'}</span>
-                </>
-              )}
-            </button>
-          </div>
         </div>
+
+        {!isMobile && (
+          <div className="form-footer">
+            {formError && (
+              <div className="form-error-banner" role="alert">
+                <span className="ya-dot error" />
+                <span>{formError}</span>
+              </div>
+            )}
+            <div className="form-footer-btns">
+              <button type="button" className="ya-btn ya-btn-secondary" onClick={onClose}>
+                {savedPlaceId ? '完成' : '取消'}
+              </button>
+              <button
+                type="submit"
+                className="ya-btn ya-btn-primary form-submit-btn"
+                disabled={saving || Boolean(savedPlaceId)}
+              >
+                {saving ? (
+                  <>
+                    <span className="ya-breathe" style={{ background: 'currentColor' }} />
+                    <span>保存中…</span>
+                  </>
+                ) : savedPlaceId ? (
+                  <span>地点已保存</span>
+                ) : (
+                  <>
+                    <Plus size={16} strokeWidth={2} />
+                    <span>{mode === 'create' ? '保存地点' : '保存修改'}</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        )}
       </form>
     </aside>
   );
