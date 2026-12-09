@@ -276,7 +276,7 @@ export function AmapKeyGuideModal({
                         ))}
                       </div>
                       <p className="am-key-field-hint">
-                        默认「自动」：已配置高德 JS Key 时优先加载高德底图，未配置时回退默认底图。
+                        有高德 Key 时优先加载高德，否则回退默认底图。
                       </p>
                     </div>
 
@@ -310,7 +310,7 @@ export function AmapKeyGuideModal({
                         <h4 className="am-key-adv-title">自部署服务端环境变量</h4>
                       </div>
                       <p className="am-key-field-hint">
-                        自行部署后端服务时写入服务端 .env 即可全端生效，无需在客户端逐台填写。
+                        写入后端 .env 即全端生效，无需客户端配置。
                       </p>
                       <div className="am-code-card am-key-adv-code">
                         <div className="am-code-head">
