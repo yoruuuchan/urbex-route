@@ -1328,6 +1328,17 @@ export function MobileHomeSheet({
                   <ChevronRight size={17} strokeWidth={2.2} className="am-muted-chevron" />
                 </button>
                 <div className="am-quick-circles">
+                  <button
+                    type="button"
+                    className="am-quick-circle-item"
+                    onClick={onOpenAddSheet}
+                  >
+                    <span className="am-quick-circle primary-soft">
+                      <Plus size={32} strokeWidth={2.6} />
+                    </span>
+                    <span className="am-quick-circle-label">添加</span>
+                  </button>
+
                   {pinnedPlaces.map((place) => (
                     <button
                       key={`pin-circle-${place.id}`}
@@ -1339,17 +1350,6 @@ export function MobileHomeSheet({
                       <span className="am-quick-circle-label">{place.name}</span>
                     </button>
                   ))}
-
-                  <button
-                    type="button"
-                    className="am-quick-circle-item"
-                    onClick={onOpenAddSheet}
-                  >
-                    <span className="am-quick-circle primary-soft">
-                      <Plus size={32} strokeWidth={2.6} />
-                    </span>
-                    <span className="am-quick-circle-label">添加</span>
-                  </button>
                 </div>
               </section>
 
