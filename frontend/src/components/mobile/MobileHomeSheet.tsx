@@ -17,13 +17,16 @@ import {
   MapPin,
   MessageSquareWarning,
   MoreHorizontal,
+  Pencil,
   Pin,
+  PinOff,
   Plus,
   RefreshCw,
   Route,
   Search,
   Share,
   SlidersHorizontal,
+  SquarePlus,
   Trash2,
   X,
 } from 'lucide-react';
@@ -41,8 +44,11 @@ import { applyRubberBand, GLASS_SPRING } from '../../utils/glassOptics';
 import { isTodayTimestamp, type RecentPlaceEntry } from '../../utils/recentSearches';
 import { useUserProfile } from '../../utils/userProfile';
 import { CategoryBadge } from '../CategoryBadge';
+import { GlassConfirmDialog } from '../glass/GlassConfirmDialog';
 import { GlassMenu } from '../glass/GlassMenu';
 import { LiquidGlassLayer } from '../glass/LiquidGlassLayer';
+import { EditablePlacesList } from './EditablePlacesList';
+import { PinPlacesSheet } from './PinPlacesSheet';
 
 export type MobileHomeSnap = 'collapsed' | 'half' | 'expanded';
 export interface MobileHomeVisualState {
@@ -77,6 +83,7 @@ interface MobileHomeSheetProps {
   onRemoveRecent: (id: string) => void;
   onClearRecentScope: (scope: 'today' | 'earlier') => void;
   onSharePlaceSummary: (placeId: string, fallbackName: string) => void;
+  onDeletePlaces: (targets: Array<{ id: string; name: string }>) => Promise<void>;
   onShareMyLocation: () => Promise<void>;
   onMarkMyLocation: () => Promise<void>;
   onOpenFeedback: () => void;
@@ -138,6 +145,7 @@ export function MobileHomeSheet({
   onRemoveRecent,
   onClearRecentScope,
   onSharePlaceSummary,
+  onDeletePlaces,
   onShareMyLocation,
   onMarkMyLocation,
   onOpenFeedback,
@@ -145,13 +153,30 @@ export function MobileHomeSheet({
   onVisualStateChange,
 }: MobileHomeSheetProps) {
   const [subview, setSubview] = useState<HomeSubview>('home');
-  const { avatarUrl, pinnedIds, togglePin } = useUserProfile();
+  const {
+    avatarUrl,
+    pinnedIds,
+    savedOrderIds,
+    togglePin,
+    setPinnedOrder,
+    removePinnedMany,
+    setSavedOrder,
+  } = useUserProfile();
   const [viewportH, setViewportH] = useState(() =>
     typeof window !== 'undefined' ? window.innerHeight : 844,
   );
   const [dragging, setDragging] = useState(false);
   const [settling, setSettling] = useState(false);
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+  const [editingSubview, setEditingSubview] = useState<'places-pinned' | 'places-saved' | null>(null);
+  const [multiSelectMode, setMultiSelectMode] = useState(false);
+  const [selectedEditIds, setSelectedEditIds] = useState<Set<string>>(() => new Set());
+  const [pinSheetOpen, setPinSheetOpen] = useState(false);
+  const [pendingDelete, setPendingDelete] = useState<{
+    scope: 'places-pinned' | 'places-saved';
+    items: PlaceSummary[];
+  } | null>(null);
+  const [deletingPending, setDeletingPending] = useState(false);
   const [locActionBusy, setLocActionBusy] = useState<'share' | 'mark' | null>(null);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const versionTapsRef = useRef<{ count: number; lastTap: number }>({ count: 0, lastTap: 0 });
@@ -178,8 +203,25 @@ export function MobileHomeSheet({
     if (snap === 'collapsed') {
       setSubview('home');
       setOpenMenuId(null);
+      setEditingSubview(null);
+      setMultiSelectMode(false);
+      setSelectedEditIds(new Set());
+      setPinSheetOpen(false);
+      setPendingDelete(null);
     }
   }, [snap]);
+
+  useEffect(() => {
+    if (editingSubview && editingSubview !== subview) {
+      setEditingSubview(null);
+      setMultiSelectMode(false);
+      setSelectedEditIds(new Set());
+      setPendingDelete(null);
+    }
+    if (subview !== 'places-pinned') {
+      setPinSheetOpen(false);
+    }
+  }, [subview, editingSubview]);
 
   useEffect(() => {
     if (!openMenuId) return;
@@ -269,6 +311,172 @@ export function MobileHomeSheet({
     const byId = new Map(places.map((p) => [p.id, p]));
     return pinnedIds.map((id) => byId.get(id)).filter((p): p is PlaceSummary => Boolean(p));
   }, [places, pinnedIds]);
+
+  const orderedSavedPlaces = useMemo(() => {
+    if (savedOrderIds.length === 0) return places;
+    const rank = new Map(savedOrderIds.map((id, index) => [id, index]));
+    const known: PlaceSummary[] = [];
+    const newlyAdded: PlaceSummary[] = [];
+    for (const place of places) {
+      if (rank.has(place.id)) known.push(place);
+      else newlyAdded.push(place);
+    }
+    known.sort((a, b) => (rank.get(a.id) ?? 0) - (rank.get(b.id) ?? 0));
+    return [...newlyAdded, ...known];
+  }, [places, savedOrderIds]);
+
+  const isManagedPlacesSubview = subview === 'places-pinned' || subview === 'places-saved';
+  const isEditingPlaces = isManagedPlacesSubview && editingSubview === subview;
+  const activeEditablePlaces = subview === 'places-pinned' ? pinnedPlaces : orderedSavedPlaces;
+
+  useEffect(() => {
+    if (!isEditingPlaces) return;
+    const validIds = new Set(activeEditablePlaces.map((place) => place.id));
+    if (validIds.size === 0) {
+      setEditingSubview(null);
+      setMultiSelectMode(false);
+      setSelectedEditIds(new Set());
+      return;
+    }
+    setSelectedEditIds((prev) => {
+      if (prev.size === 0) return prev;
+      let changed = false;
+      const next = new Set<string>();
+      for (const id of prev) {
+        if (validIds.has(id)) next.add(id);
+        else changed = true;
+      }
+      return changed ? next : prev;
+    });
+  }, [isEditingPlaces, activeEditablePlaces]);
+
+  const handleReorderPlaces = useCallback(
+    (scope: 'places-pinned' | 'places-saved', fromIndex: number, toIndex: number) => {
+      const source = scope === 'places-pinned' ? pinnedPlaces : orderedSavedPlaces;
+      if (
+        fromIndex === toIndex ||
+        fromIndex < 0 ||
+        toIndex < 0 ||
+        fromIndex >= source.length ||
+        toIndex >= source.length
+      ) {
+        return;
+      }
+      const nextIds = source.map((place) => place.id);
+      const [moved] = nextIds.splice(fromIndex, 1);
+      nextIds.splice(toIndex, 0, moved);
+      if (scope === 'places-pinned') {
+        setPinnedOrder(nextIds);
+      } else {
+        setSavedOrder(nextIds);
+      }
+    },
+    [pinnedPlaces, orderedSavedPlaces, setPinnedOrder, setSavedOrder],
+  );
+
+  const handleToggleSelectPlace = useCallback((placeId: string) => {
+    setSelectedEditIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(placeId)) next.delete(placeId);
+      else next.add(placeId);
+      return next;
+    });
+  }, []);
+
+  const handleToggleSelectAll = useCallback(() => {
+    const allIds = activeEditablePlaces.map((place) => place.id);
+    setSelectedEditIds((prev) => {
+      const allSelected = allIds.length > 0 && allIds.every((id) => prev.has(id));
+      return allSelected ? new Set() : new Set(allIds);
+    });
+  }, [activeEditablePlaces]);
+
+  const handleConfirmPendingDelete = useCallback(async () => {
+    if (!pendingDelete || deletingPending) return;
+    const { scope, items } = pendingDelete;
+    const ids = items.map((item) => item.id);
+    if (ids.length === 0) {
+      setPendingDelete(null);
+      return;
+    }
+
+    if (scope === 'places-pinned') {
+      removePinnedMany(ids);
+      setPendingDelete(null);
+      setSelectedEditIds((prev) => {
+        if (prev.size === 0) return prev;
+        const next = new Set(prev);
+        for (const id of ids) next.delete(id);
+        return next;
+      });
+      if (multiSelectMode) {
+        setMultiSelectMode(false);
+      }
+      onToast(
+        items.length === 1
+          ? `已取消置顶「${items[0].name}」`
+          : `已取消置顶 ${items.length} 个地点`,
+        'ok',
+      );
+      return;
+    }
+
+    setDeletingPending(true);
+    try {
+      await onDeletePlaces(items.map((item) => ({ id: item.id, name: item.name })));
+      setPendingDelete(null);
+      setSelectedEditIds((prev) => {
+        if (prev.size === 0) return prev;
+        const next = new Set(prev);
+        for (const id of ids) next.delete(id);
+        return next;
+      });
+      if (multiSelectMode) {
+        setMultiSelectMode(false);
+      }
+    } finally {
+      setDeletingPending(false);
+    }
+  }, [pendingDelete, deletingPending, removePinnedMany, multiSelectMode, onToast, onDeletePlaces]);
+
+  const allEditableSelected =
+    activeEditablePlaces.length > 0 &&
+    activeEditablePlaces.every((place) => selectedEditIds.has(place.id));
+
+  const selectedEditablePlaces = useMemo(
+    () => activeEditablePlaces.filter((place) => selectedEditIds.has(place.id)),
+    [activeEditablePlaces, selectedEditIds],
+  );
+
+  const confirmDialogCopy = useMemo(() => {
+    if (!pendingDelete) return null;
+    const { scope, items } = pendingDelete;
+    const count = items.length;
+    if (scope === 'places-pinned') {
+      return count === 1
+        ? {
+            title: `取消置顶「${items[0].name}」？`,
+            description: '仅从「已置顶」列表移除，不会删除地点本身，仍可在「已存地点」中查看。',
+            confirmLabel: '取消置顶',
+          }
+        : {
+            title: `取消置顶选中的 ${count} 个地点？`,
+            description: '仅从「已置顶」列表移除，地点仍会保留在「已存地点」中。',
+            confirmLabel: `取消置顶 (${count})`,
+          };
+    }
+    return count === 1
+      ? {
+          title: `删除地点「${items[0].name}」？`,
+          description: '删除后将从收藏地图与路线清单中移出，可在顶部提示中立即撤销。',
+          confirmLabel: '删除',
+        }
+      : {
+          title: `删除选中的 ${count} 个地点？`,
+          description: '删除后将从收藏地图与路线清单中移出，可在顶部提示中立即撤销。',
+          confirmLabel: `删除 (${count})`,
+        };
+  }, [pendingDelete]);
 
   const collectionNamesByPlaceId = useMemo(() => {
     const map = new Map<string, string[]>();
@@ -709,6 +917,52 @@ export function MobileHomeSheet({
               )}
             </button>
           </div>
+        ) : isEditingPlaces ? (
+          <div className="am-subview-header is-editing">
+            <button
+              type="button"
+              className="am-edit-header-pill"
+              data-glass-host=""
+              onClick={() => {
+                if (multiSelectMode) {
+                  handleToggleSelectAll();
+                } else {
+                  setMultiSelectMode(true);
+                  setSelectedEditIds(new Set());
+                }
+              }}
+            >
+              <LiquidGlassLayer tier="dew" live />
+              <span>{multiSelectMode ? (allEditableSelected ? '取消全选' : '全选') : '多选'}</span>
+            </button>
+
+            <h2 className="am-edit-header-title">
+              {multiSelectMode
+                ? selectedEditIds.size > 0
+                  ? `已选 ${selectedEditIds.size} 项`
+                  : '选择地点'
+                : subview === 'places-pinned'
+                  ? '已置顶'
+                  : '已存地点'}
+            </h2>
+
+            {multiSelectMode ? (
+              <button
+                type="button"
+                className="am-edit-header-pill"
+                data-glass-host=""
+                onClick={() => {
+                  setMultiSelectMode(false);
+                  setSelectedEditIds(new Set());
+                }}
+              >
+                <LiquidGlassLayer tier="dew" live />
+                <span>取消</span>
+              </button>
+            ) : (
+              <span className="am-edit-head-spacer" aria-hidden="true" />
+            )}
+          </div>
         ) : (
           <div className="am-subview-header">
             <div className="am-subview-title-group">
@@ -831,9 +1085,24 @@ export function MobileHomeSheet({
               </section>
             </div>
           ) : subview === 'places-pinned' ? (
-            <div className={`am-subview-body${pinnedPlaces.length === 0 ? ' am-pinned-empty' : ''}`}>
+            <div
+              className={`am-subview-body am-has-floating-dock${pinnedPlaces.length === 0 ? ' am-pinned-empty' : ''}`}
+            >
               {pinnedPlaces.length === 0 ? (
                 <p>还没有置顶地点。</p>
+              ) : isEditingPlaces ? (
+                <EditablePlacesList
+                  places={pinnedPlaces}
+                  collectionNamesByPlaceId={collectionNamesByPlaceId}
+                  multiSelect={multiSelectMode}
+                  selectedIds={selectedEditIds}
+                  deleteActionLabel="取消置顶"
+                  onToggleSelect={handleToggleSelectPlace}
+                  onRequestDeleteOne={(place) =>
+                    setPendingDelete({ scope: 'places-pinned', items: [place] })
+                  }
+                  onReorder={(from, to) => handleReorderPlaces('places-pinned', from, to)}
+                />
               ) : (
                 <div className="am-card am-grouped-list">
                   {pinnedPlaces.map((place) =>
@@ -851,14 +1120,27 @@ export function MobileHomeSheet({
               )}
             </div>
           ) : subview === 'places-saved' ? (
-            <div className="am-subview-body">
-              {places.length === 0 ? (
-                <div className="am-card am-empty-card">
-                  <p>暂无已存地点。</p>
-                </div>
+            <div
+              className={`am-subview-body am-has-floating-dock${orderedSavedPlaces.length === 0 ? ' am-pinned-empty' : ''}`}
+            >
+              {orderedSavedPlaces.length === 0 ? (
+                <p>暂无已存地点。</p>
+              ) : isEditingPlaces ? (
+                <EditablePlacesList
+                  places={orderedSavedPlaces}
+                  collectionNamesByPlaceId={collectionNamesByPlaceId}
+                  multiSelect={multiSelectMode}
+                  selectedIds={selectedEditIds}
+                  deleteActionLabel="删除"
+                  onToggleSelect={handleToggleSelectPlace}
+                  onRequestDeleteOne={(place) =>
+                    setPendingDelete({ scope: 'places-saved', items: [place] })
+                  }
+                  onReorder={(from, to) => handleReorderPlaces('places-saved', from, to)}
+                />
               ) : (
                 <div className="am-card am-grouped-list">
-                  {places.map((place) =>
+                  {orderedSavedPlaces.map((place) =>
                     renderPlaceRow({
                       menuKey: `saved-${place.id}`,
                       placeId: place.id,
@@ -1232,6 +1514,97 @@ export function MobileHomeSheet({
         </div>
       )}
 
+      {/* 图1 / 图3：已置顶 & 已存地点 底部悬浮玻璃双钮 / 编辑完成钮 / 多选批量删除栏 */}
+      {!isCollapsed && isManagedPlacesSubview && !isEditingPlaces && (
+        <div className="am-floating-pill-dock">
+          <div className="am-glass-action-pill dual" data-glass-host="">
+            <LiquidGlassLayer tier="prism" live />
+            <button
+              type="button"
+              className="am-dock-icon-btn"
+              onClick={() => {
+                setOpenMenuId(null);
+                if (subview === 'places-pinned') {
+                  setPinSheetOpen(true);
+                } else {
+                  onOpenAddSheet();
+                }
+              }}
+              title={subview === 'places-pinned' ? '添加置顶' : '添加地点'}
+              aria-label={subview === 'places-pinned' ? '添加置顶' : '添加地点'}
+            >
+              <SquarePlus size={21} strokeWidth={2} />
+            </button>
+            <button
+              type="button"
+              className="am-dock-icon-btn"
+              disabled={activeEditablePlaces.length === 0}
+              onClick={() => {
+                setOpenMenuId(null);
+                setMultiSelectMode(false);
+                setSelectedEditIds(new Set());
+                setEditingSubview(subview);
+              }}
+              title={subview === 'places-pinned' ? '编辑已置顶地点' : '编辑已存地点'}
+              aria-label={subview === 'places-pinned' ? '编辑已置顶地点' : '编辑已存地点'}
+            >
+              <Pencil size={19} strokeWidth={2} />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {!isCollapsed && isEditingPlaces && !multiSelectMode && (
+        <button
+          type="button"
+          className="am-edit-done-fab"
+          aria-label="完成编辑"
+          title="完成编辑"
+          onClick={() => {
+            setEditingSubview(null);
+            setMultiSelectMode(false);
+            setSelectedEditIds(new Set());
+          }}
+        >
+          <Check size={24} strokeWidth={2.7} />
+        </button>
+      )}
+
+      {!isCollapsed && isEditingPlaces && multiSelectMode && (
+        <div className="am-floating-pill-dock">
+          <div className="am-glass-action-pill am-multiselect-dock-pill" data-glass-host="">
+            <LiquidGlassLayer tier="prism" live />
+            <button
+              type="button"
+              className="am-multiselect-delete-btn"
+              disabled={selectedEditablePlaces.length === 0}
+              onClick={() => {
+                if (selectedEditablePlaces.length === 0) return;
+                setPendingDelete({
+                  scope: subview as 'places-pinned' | 'places-saved',
+                  items: selectedEditablePlaces,
+                });
+              }}
+            >
+              {subview === 'places-pinned' ? (
+                <PinOff size={17} strokeWidth={2.1} />
+              ) : (
+                <Trash2 size={17} strokeWidth={2.1} />
+              )}
+              <span>
+                {subview === 'places-pinned'
+                  ? selectedEditablePlaces.length > 0
+                    ? `取消置顶 (${selectedEditablePlaces.length})`
+                    : '选择要取消置顶的地点'
+                  : selectedEditablePlaces.length > 0
+                    ? `删除地点 (${selectedEditablePlaces.length})`
+                    : '选择要删除的地点'}
+              </span>
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* 图8：你的路线清单全屏子页底部居中悬浮玻璃双钮 [ + | ⊞ ] */}
       {!isCollapsed && subview === 'routes' && (
         <div className="am-floating-pill-dock">
@@ -1258,6 +1631,32 @@ export function MobileHomeSheet({
           </div>
         </div>
       )}
+
+      {/* 图2：添加置顶子弹层 */}
+      <PinPlacesSheet
+        open={pinSheetOpen}
+        places={orderedSavedPlaces}
+        pinnedIds={pinnedIds}
+        onTogglePin={(place) => {
+          togglePin(place.id);
+        }}
+        onOpenAddNewPlace={onOpenAddSheet}
+        onClose={() => setPinSheetOpen(false)}
+      />
+
+      {/* 删除 / 取消置顶 玻璃样式交互确认框 */}
+      <GlassConfirmDialog
+        open={pendingDelete !== null && confirmDialogCopy !== null}
+        title={confirmDialogCopy?.title ?? ''}
+        description={confirmDialogCopy?.description}
+        confirmLabel={confirmDialogCopy?.confirmLabel ?? '确认'}
+        tone="danger"
+        busy={deletingPending}
+        onConfirm={handleConfirmPendingDelete}
+        onCancel={() => {
+          if (!deletingPending) setPendingDelete(null);
+        }}
+      />
     </motion.section>
   );
 }

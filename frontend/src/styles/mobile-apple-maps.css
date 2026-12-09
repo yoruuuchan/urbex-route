@@ -1574,6 +1574,10 @@
   padding-bottom: 12px;
 }
 
+.am-subview-body.am-has-floating-dock {
+  padding-bottom: 92px;
+}
+
 .am-pinned-empty {
   min-height: 100%;
   align-items: center;
@@ -1581,6 +1585,10 @@
   padding-bottom: 0;
   text-align: center;
   color: var(--ink-3);
+}
+
+.am-subview-body.am-has-floating-dock.am-pinned-empty {
+  padding-bottom: 68px;
 }
 
 .am-pinned-empty p {
@@ -1947,6 +1955,7 @@
 .am-glass-action-pill {
   pointer-events: auto;
   position: relative;
+  isolation: isolate;
   height: 54px;
   padding: 0 10px;
   border-radius: 999px;
@@ -1958,6 +1967,20 @@
   backdrop-filter: blur(22px) saturate(170%);
   box-shadow: var(--am-glass-pill-rim), var(--am-glass-pill-shadow);
   border: 1px solid var(--am-card-border);
+}
+
+.am-glass-action-pill[data-glass-ready]::after {
+  content: '';
+  position: absolute;
+  inset: 1px;
+  z-index: -1;
+  border-radius: inherit;
+  background: rgba(var(--glass-tint-rgb), 0.34);
+  pointer-events: none;
+}
+
+[data-theme='yoru'] .am-glass-action-pill[data-glass-ready]::after {
+  background: rgba(34, 34, 40, 0.38);
 }
 
 .am-dock-icon-btn {
@@ -1990,7 +2013,7 @@
 }
 
 .am-dock-icon-btn:disabled {
-  opacity: 0.4;
+  opacity: 0.36;
   cursor: default;
 }
 
@@ -2000,6 +2023,561 @@
   right: 0;
   min-width: 196px;
   transform-origin: calc(100% - 38px) bottom;
+}
+
+/* ==================== Places Edit Mode, Drag Reorder & Multi-Select (图3) ==================== */
+.am-subview-header.is-editing {
+  display: grid;
+  grid-template-columns: minmax(74px, auto) minmax(0, 1fr) minmax(74px, auto);
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+}
+
+.am-edit-header-title {
+  margin: 0;
+  text-align: center;
+  font-size: var(--am-type-section) !important;
+  font-weight: var(--weight-semibold);
+  line-height: 1.28;
+  color: var(--ink-1);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.am-edit-header-pill {
+  position: relative;
+  isolation: isolate;
+  justify-self: start;
+  height: 34px;
+  padding: 0 13px;
+  border-radius: 999px;
+  border: 1px solid var(--rim-soft);
+  background: var(--lg-surface), var(--am-circle-btn-bg);
+  -webkit-backdrop-filter: blur(14px) saturate(150%);
+  backdrop-filter: blur(14px) saturate(150%);
+  box-shadow: var(--am-glass-pill-rim), 0 4px 12px -4px rgba(15, 23, 42, 0.14);
+  color: var(--ink-1);
+  font-size: var(--am-type-body);
+  font-weight: var(--weight-medium);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: transform var(--dur-tap) ease, background var(--dur-fast) ease;
+}
+
+.am-subview-header.is-editing > .am-edit-header-pill:last-child {
+  justify-self: end;
+}
+
+.am-edit-header-pill[data-glass-ready]::after {
+  content: '';
+  position: absolute;
+  inset: 1px;
+  z-index: -1;
+  border-radius: inherit;
+  background: rgba(var(--glass-tint-rgb), 0.36);
+  pointer-events: none;
+}
+
+[data-theme='yoru'] .am-edit-header-pill[data-glass-ready]::after {
+  background: rgba(34, 34, 40, 0.42);
+}
+
+.am-edit-header-pill:active {
+  transform: scale(0.94);
+}
+
+.am-edit-head-spacer {
+  display: block;
+  width: 74px;
+}
+
+.am-edit-list {
+  position: relative;
+}
+
+.am-edit-list.is-reordering {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.am-edit-row {
+  position: relative;
+  background: var(--am-card-bg);
+  transition: background var(--dur-fast) ease, box-shadow var(--dur-fast) ease;
+}
+
+.am-edit-row:first-child {
+  border-radius: 26px 26px 0 0;
+}
+
+.am-edit-row:last-child {
+  border-radius: 0 0 26px 26px;
+}
+
+.am-edit-row:only-child {
+  border-radius: 26px;
+}
+
+.am-home-sheet .am-edit-row + .am-edit-row::before {
+  left: 106px;
+}
+
+.am-edit-row.is-dragging {
+  border-radius: 20px;
+  box-shadow: 0 14px 32px -10px rgba(15, 23, 42, 0.24), 0 2px 8px rgba(15, 23, 42, 0.08);
+}
+
+[data-theme='yoru'] .am-edit-row.is-dragging {
+  background: #2e2e32;
+  box-shadow: 0 18px 38px -10px rgba(0, 0, 0, 0.72);
+}
+
+.am-edit-row.is-dragging::before,
+.am-edit-row.is-dragging + .am-edit-row::before {
+  opacity: 0;
+}
+
+.am-edit-row.is-selected {
+  background: rgba(0, 122, 255, 0.055);
+}
+
+[data-theme='yoru'] .am-edit-row.is-selected {
+  background: rgba(10, 132, 255, 0.13);
+}
+
+.am-edit-delete-btn {
+  width: 34px;
+  height: 36px;
+  margin-left: -4px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: transform var(--dur-tap) ease;
+}
+
+.am-edit-delete-btn:active {
+  transform: scale(0.88);
+}
+
+.am-edit-minus-badge {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #ff3b30;
+  display: grid;
+  place-items: center;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+
+[data-theme='yoru'] .am-edit-minus-badge {
+  background: #ff453a;
+}
+
+.am-edit-minus-bar {
+  width: 11px;
+  height: 2.2px;
+  border-radius: 999px;
+  background: #ffffff;
+}
+
+.am-edit-row-main {
+  cursor: default;
+}
+
+.am-edit-drag-handle {
+  width: 38px;
+  height: 44px;
+  margin-right: -4px;
+  padding: 0;
+  border: none;
+  border-radius: 12px;
+  background: transparent;
+  color: rgba(60, 60, 67, 0.34);
+  display: grid;
+  place-items: center;
+  cursor: grab;
+  flex-shrink: 0;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: color var(--dur-fast) ease, background var(--dur-fast) ease;
+}
+
+[data-theme='yoru'] .am-edit-drag-handle {
+  color: rgba(235, 235, 245, 0.36);
+}
+
+.am-edit-drag-handle:active,
+.am-edit-row.is-dragging .am-edit-drag-handle {
+  cursor: grabbing;
+  color: var(--ink-2);
+}
+
+.am-edit-select-row-btn {
+  width: 100%;
+  border: none;
+  background: transparent;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.am-edit-check-circle {
+  width: 22px;
+  height: 22px;
+  margin-left: 2px;
+  border-radius: 50%;
+  border: 1.8px solid rgba(60, 60, 67, 0.28);
+  background: transparent;
+  color: #ffffff;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  transition:
+    background var(--dur-fast) ease,
+    border-color var(--dur-fast) ease,
+    transform var(--dur-tap) ease;
+}
+
+[data-theme='yoru'] .am-edit-check-circle {
+  border-color: rgba(235, 235, 245, 0.3);
+}
+
+.am-edit-check-circle.checked {
+  border-color: var(--am-ios-blue);
+  background: var(--am-ios-blue);
+  box-shadow: 0 3px 10px -2px rgba(0, 122, 255, 0.45);
+}
+
+.am-edit-select-row-btn:active .am-edit-check-circle {
+  transform: scale(0.9);
+}
+
+/* Bottom-right circular blue checkmark button matching 图3 */
+.am-edit-done-fab {
+  position: absolute;
+  right: 20px;
+  bottom: max(18px, env(safe-area-inset-bottom));
+  z-index: 40;
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
+  border: none;
+  background: var(--am-ios-blue);
+  color: #ffffff;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.36),
+    0 10px 26px -6px rgba(0, 122, 255, 0.52),
+    0 2px 6px rgba(0, 122, 255, 0.24);
+  transition: transform var(--dur-tap) ease, filter var(--dur-fast) ease;
+}
+
+.am-edit-done-fab:active {
+  transform: scale(0.92);
+  filter: brightness(0.94);
+}
+
+/* Multi-select floating glass batch delete capsule */
+.am-multiselect-dock-pill {
+  padding: 0 8px;
+}
+
+.am-multiselect-delete-btn {
+  height: 42px;
+  padding: 0 18px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: #ff3b30;
+  font-size: var(--am-type-title);
+  font-weight: var(--weight-medium);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: transform var(--dur-tap) ease, background var(--dur-fast) ease, opacity var(--dur-fast) ease;
+}
+
+[data-theme='yoru'] .am-multiselect-delete-btn {
+  color: #ff453a;
+}
+
+.am-multiselect-delete-btn:active:not(:disabled) {
+  transform: scale(0.95);
+  background: rgba(255, 59, 48, 0.1);
+}
+
+.am-multiselect-delete-btn:disabled {
+  color: var(--ink-3);
+  opacity: 0.65;
+  cursor: default;
+}
+
+/* ==================== Add Pinned Places Sheet (图2) ==================== */
+.am-pin-sheet-scrim {
+  z-index: 74;
+}
+
+.am-pin-sheet-grabber {
+  margin-top: 8px;
+  margin-bottom: 0;
+}
+
+.am-pin-sheet-head {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) 40px;
+  align-items: center;
+  padding: 12px 16px 14px;
+  flex-shrink: 0;
+}
+
+.am-pin-sheet-head h3 {
+  margin: 0;
+  text-align: center;
+  font-size: var(--am-type-section);
+  font-weight: var(--weight-semibold);
+  line-height: 1.28;
+  color: var(--ink-1);
+  letter-spacing: var(--tracking-tight);
+}
+
+.am-pin-head-spacer {
+  display: block;
+  width: 40px;
+  height: 40px;
+}
+
+.am-pin-done-btn {
+  width: 40px;
+  height: 40px;
+  background: var(--am-ios-blue);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.34),
+    0 8px 20px -5px rgba(0, 122, 255, 0.46);
+}
+
+.am-pin-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.am-pin-pick-row {
+  min-height: 70px;
+  padding: 12px 12px 12px 16px;
+}
+
+.am-pin-sheet .am-card {
+  border-radius: 26px;
+  border: none;
+  box-shadow: 0 1px 6px rgba(15, 23, 42, 0.04);
+}
+
+[data-theme='yoru'] .am-pin-sheet .am-card {
+  border: 1px solid var(--am-card-border);
+}
+
+.am-pin-sheet .am-list-row-wrap + .am-list-row-wrap::before {
+  left: 70px;
+  right: 16px;
+  height: 0.5px;
+}
+
+.am-pin-pick-btn {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: none;
+  background: transparent;
+  color: var(--am-ios-blue);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: transform var(--dur-tap) ease, background var(--dur-fast) ease, color var(--dur-fast) ease;
+}
+
+.am-pin-pick-btn:active {
+  transform: scale(0.88);
+  background: var(--am-ios-pill-bg);
+}
+
+.am-pin-pick-btn.is-pinned {
+  background: var(--am-ios-pill-bg);
+  color: var(--am-ios-blue);
+}
+
+.am-pin-empty-cta {
+  margin-top: 4px;
+  height: 38px;
+  padding: 0 16px;
+  border: none;
+  border-radius: 999px;
+  background: var(--am-ios-pill-bg);
+  color: var(--am-ios-blue);
+  font-size: var(--am-type-body);
+  font-weight: var(--weight-medium);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+/* ==================== Glass Confirmation Dialog ==================== */
+.am-glass-dialog-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 88;
+  background: rgba(10, 15, 28, 0.28);
+  display: grid;
+  place-items: center;
+  padding: 20px;
+}
+
+[data-theme='yoru'] .am-glass-dialog-scrim {
+  background: rgba(0, 0, 0, 0.46);
+}
+
+.am-glass-dialog {
+  position: relative;
+  isolation: isolate;
+  width: min(322px, calc(100vw - 44px));
+  border-radius: 28px;
+  padding: 22px 18px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  background: var(--lg-surface), rgba(250, 252, 255, 0.78);
+  -webkit-backdrop-filter: blur(22px) saturate(165%);
+  backdrop-filter: blur(22px) saturate(165%);
+  border: 1px solid var(--rim-soft);
+  box-shadow: var(--rim-veil), 0 26px 60px -16px rgba(15, 23, 42, 0.34), 0 4px 14px rgba(15, 23, 42, 0.1);
+}
+
+[data-theme='yoru'] .am-glass-dialog {
+  background: var(--lg-surface), rgba(32, 34, 42, 0.8);
+  box-shadow: var(--rim-veil), 0 28px 64px -14px rgba(0, 0, 0, 0.7);
+}
+
+.am-glass-dialog[data-glass-ready]::after {
+  content: '';
+  position: absolute;
+  inset: 1px;
+  z-index: -1;
+  border-radius: inherit;
+  background: rgba(255, 255, 255, 0.58);
+  pointer-events: none;
+}
+
+[data-theme='yoru'] .am-glass-dialog[data-glass-ready]::after {
+  background: rgba(28, 30, 38, 0.66);
+}
+
+.am-glass-dialog-body {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 0 4px;
+  text-align: center;
+}
+
+.am-glass-dialog-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: var(--weight-semibold);
+  line-height: 1.32;
+  color: var(--ink-1);
+  letter-spacing: var(--tracking-tight);
+  text-shadow: var(--ink-shadow);
+}
+
+.am-glass-dialog-desc {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: var(--weight-regular);
+  line-height: 1.48;
+  color: var(--ink-2);
+}
+
+.am-glass-dialog-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.am-glass-dialog-btn {
+  height: 44px;
+  padding: 0 14px;
+  border: none;
+  border-radius: 999px;
+  font-size: var(--am-type-title);
+  font-weight: var(--weight-medium);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: transform var(--dur-tap) ease, background var(--dur-fast) ease, filter var(--dur-fast) ease;
+}
+
+.am-glass-dialog-btn:active:not(:disabled) {
+  transform: scale(0.95);
+}
+
+.am-glass-dialog-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.am-glass-dialog-btn.cancel {
+  background: rgba(14, 21, 37, 0.065);
+  color: var(--ink-1);
+  border: 1px solid rgba(14, 21, 37, 0.06);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.72);
+}
+
+[data-theme='yoru'] .am-glass-dialog-btn.cancel {
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+
+.am-glass-dialog-btn.danger {
+  background: #ff3b30;
+  color: #ffffff;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.34),
+    0 8px 18px -6px rgba(255, 59, 48, 0.52);
+}
+
+[data-theme='yoru'] .am-glass-dialog-btn.danger {
+  background: #ff453a;
+}
+
+.am-glass-dialog-btn.primary {
+  background: var(--am-ios-blue);
+  color: #ffffff;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.34),
+    0 8px 18px -6px rgba(0, 122, 255, 0.48);
 }
 
 /* ==================== Mobile Add Place Sheet (图2) ==================== */
