@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 import { api, getFriendlyErrorMessage } from '../api/client';
 import {
-  ACCESS_STATUS_LABELS,
+  ACCESS_STATUS_DETAIL_LABELS,
   ACCESS_STATUS_ORDER,
   DEFAULT_CATEGORIES,
   PLACE_STATUS_LABELS,
@@ -617,7 +617,7 @@ export function PlaceFormSheet({
         >
           <ChevronLeft size={19} strokeWidth={2.2} />
         </button>
-        <h2 className="am-form-mobile-title">{mode === 'create' ? '新增地点' : '编辑地点'}</h2>
+        <h2 className="am-form-mobile-title">{mode === 'create' ? '添加地点' : '编辑地点'}</h2>
         <button
           type="submit"
           className="am-circle-confirm"
@@ -634,7 +634,7 @@ export function PlaceFormSheet({
   return (
     <aside
       className={`form-panel ${isMobile ? 'mobile' : 'desktop'}`}
-      aria-label={mode === 'create' ? '新增地点' : '编辑地点'}
+      aria-label={mode === 'create' ? '添加地点' : '编辑地点'}
     >
       <form className={`form-body${hasFadingHeader ? ' has-fading-header' : ''}`} onSubmit={handleSubmit}>
         {isMobile ? (
@@ -647,12 +647,7 @@ export function PlaceFormSheet({
         ) : (
           <div className="form-head">
             <div>
-              <h2 className="form-title">{mode === 'create' ? '新增地点' : '编辑地点'}</h2>
-              <p className="form-sub">
-                {mode === 'create'
-                  ? '填名称和位置即可保存，其余资料随时补充'
-                  : '修改后保存，未改动的字段保持原样'}
-              </p>
+              <h2 className="form-title">{mode === 'create' ? '添加地点' : '编辑地点'}</h2>
             </div>
             <button type="button" className="ya-icon-btn" onClick={onClose} aria-label="关闭表单">
               <X size={18} strokeWidth={1.75} />
@@ -788,7 +783,7 @@ export function PlaceFormSheet({
                         </div>
                       </>
                     ) : (
-                      <div className="pin-coord-empty">还没有落针，点右侧按钮去地图上点一下</div>
+                      <div className="pin-coord-empty">未选位置</div>
                     )}
                   </div>
                   <button
@@ -797,7 +792,7 @@ export function PlaceFormSheet({
                     onClick={pickMode ? onStopPickMode : onStartPickMode}
                   >
                     <Crosshair size={14} strokeWidth={1.85} />
-                    <span>{pickMode ? '选点中' : coordinate ? '重新落针' : '地图选点'}</span>
+                    <span>{pickMode ? '选点中' : coordinate ? '重新选点' : '地图选点'}</span>
                   </button>
                 </div>
               </div>
@@ -871,7 +866,7 @@ export function PlaceFormSheet({
               id="place-name"
               type="text"
               className="ya-input"
-              placeholder="例如：重庆 XX 废弃水泥厂"
+              placeholder="输入名称"
               maxLength={160}
               value={name}
               onChange={(e) => {
@@ -881,15 +876,13 @@ export function PlaceFormSheet({
             />
 
             <label className="form-label" htmlFor="place-addr" style={{ marginTop: 12 }}>
-              地址（可选）
+              地址
             </label>
             <input
               id="place-addr"
               type="text"
               className="ya-input"
-              placeholder={
-                canSearchPoi ? '选点后自动带出，也可手动修改或留空' : '手动填写地址，或留空直接保存'
-              }
+              placeholder="街道或地标"
               maxLength={500}
               value={address}
               onChange={(e) => setAddress(e.target.value)}
@@ -913,7 +906,7 @@ export function PlaceFormSheet({
             </div>
 
             <div className="form-label" style={{ marginTop: 14 }}>
-              能不能进
+              通行状态
             </div>
             <div className="chip-row">
               {ACCESS_STATUS_ORDER.map((acc) => (
@@ -926,7 +919,7 @@ export function PlaceFormSheet({
                     if (acc === 'unknown') setAccessInfoDate('');
                   }}
                 >
-                  {ACCESS_STATUS_LABELS[acc]}
+                  {acc === 'unknown' ? '不确定' : ACCESS_STATUS_DETAIL_LABELS[acc]}
                 </button>
               ))}
             </div>
@@ -935,13 +928,13 @@ export function PlaceFormSheet({
             {accessStatus !== 'unknown' && (
               <div className="conditional-date">
                 <label className="form-label" htmlFor="place-access-date">
-                  情报时间（可选，如 2026-11 或 2026-11-03）
+                  情报时间
                 </label>
                 <input
                   id="place-access-date"
                   type="text"
                   className="ya-input"
-                  placeholder="2026-11"
+                  placeholder="如 2026-11"
                   value={accessInfoDate}
                   onChange={(e) => setAccessInfoDate(e.target.value)}
                 />
@@ -1007,23 +1000,23 @@ export function PlaceFormSheet({
               id="place-transport"
               className="ya-textarea"
               style={{ minHeight: 58 }}
-              placeholder="地铁出站走多久、公交班次、好不好打车或停车…"
+              placeholder="地铁、公交或停车信息"
               maxLength={10000}
               value={transportNote}
               onChange={(e) => setTransportNote(e.target.value)}
             />
           </div>
 
-          {/* 6. External links + Xiaohongshu share text extractor */}
+          {/* 6. External links + share text extractor */}
           <div className="form-section">
             <div className="form-label-row">
-              <span className="form-label">外部链接 / 小红书分享文案</span>
+              <span className="form-label">外部链接</span>
               <button
                 type="button"
                 className="text-act-btn"
                 onClick={() => setShowManualLink((v) => !v)}
               >
-                {showManualLink ? '收起手动填网址' : '+ 手动填网址'}
+                {showManualLink ? '收起' : '+ 手动添加'}
               </button>
             </div>
 
@@ -1031,7 +1024,7 @@ export function PlaceFormSheet({
               <textarea
                 className="ya-textarea"
                 style={{ minHeight: 56 }}
-                placeholder="直接粘贴小红书整段分享文案或链接…"
+                placeholder="粘贴链接或分享文案"
                 value={shareText}
                 onChange={(e) => {
                   setShareText(e.target.value);
@@ -1123,7 +1116,7 @@ export function PlaceFormSheet({
           {mode === 'create' && (
             <div className="form-section">
               <div className="form-label-row">
-                <span className="form-label">参考图（最多 5 张，地点保存后自动上传）</span>
+                <span className="form-label">参考图</span>
                 <span className="form-count ya-mono">{pendingImages.length} / 5</span>
               </div>
               <div className="pending-images-grid">
@@ -1257,7 +1250,7 @@ export function PlaceFormSheet({
         <GlassConfirmDialog
           open={confirmDelete}
           title={`删除「${editingPlace.name}」？`}
-          description="地点会从地图和路线清单移除，删除后可在提示栏撤销。"
+          description="地点会从地图和待规划移除，删除后可在提示栏撤销。"
           confirmLabel="确认删除"
           busy={deleting}
           onConfirm={handleConfirmDelete}

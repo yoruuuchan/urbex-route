@@ -46,7 +46,7 @@ export function RouteExportSheet({ isMobile, data, loading, onNotify, onClose }:
     <ShareCardSheet
       open={data !== null || Boolean(loading)}
       isMobile={isMobile}
-      title="导出路线清单"
+      title="导出路线"
       closeLabel="关闭导出窗口"
       className="am-route-share-sheet"
       onClose={onClose}

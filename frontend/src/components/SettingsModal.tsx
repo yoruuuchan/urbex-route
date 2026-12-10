@@ -67,7 +67,6 @@ export function SettingsModal({
   const [page, setPage] = useState<SettingsPage>('root');
   const hapticsEnabled = useGlassHapticsEnabled();
   const hapticsTitleId = useId();
-  const hapticsDescId = `${hapticsTitleId}-desc`;
   const hapticsSwitchRef = useRef<LiquidGlassSwitchHandle | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const geoJsonInputRef = useRef<HTMLInputElement | null>(null);
@@ -249,7 +248,7 @@ export function SettingsModal({
                 <div className="backup-well ya-sunken">
                   <div className="settings-pref-row">
                     <div className="backup-row-title" id="settings-glass-label">
-                      液态玻璃材质
+                      液态玻璃
                     </div>
                     <LiquidGlassSwitch
                       checked={prefs.glassEnabled}
@@ -271,13 +270,8 @@ export function SettingsModal({
                     onClick={() => hapticsSwitchRef.current?.triggerToggle()}
                     style={{ cursor: 'pointer' }}
                   >
-                    <div>
-                      <div id={hapticsTitleId} className="backup-row-title">
-                        物理触感反馈
-                      </div>
-                      <div id={hapticsDescId} className="backup-row-sub">
-                        Android App 跟随系统触感设置，开关、滑块、抽屉与地图落点提供轻触反馈
-                      </div>
+                    <div id={hapticsTitleId} className="backup-row-title">
+                      触感反馈
                     </div>
                     <LiquidGlassSwitch
                       ref={hapticsSwitchRef}
@@ -285,7 +279,6 @@ export function SettingsModal({
                       disableHaptics
                       size="mobile"
                       ariaLabelledBy={hapticsTitleId}
-                      ariaDescribedBy={hapticsDescId}
                       onChange={(next) => glassHaptics.setEnabled(next)}
                     />
                   </div>
@@ -293,7 +286,7 @@ export function SettingsModal({
                   <div className="backup-divider" />
 
                   <div className="settings-pref-row">
-                    <div className="backup-row-title">外观主题</div>
+                    <div className="backup-row-title">外观</div>
                     <LiquidGlassSegmented<ThemePreference>
                       className="compact"
                       ariaLabel="外观主题"
@@ -311,10 +304,10 @@ export function SettingsModal({
 
               {/* 2. Map & Travel Preferences */}
               <section className="settings-block">
-                <div className="settings-block-title">地图与出行偏好</div>
+                <div className="settings-block-title">地图与出行</div>
                 <div className="backup-well ya-sunken">
                   <div className="settings-pref-row">
-                    <div className="backup-row-title">默认出行方式</div>
+                    <div className="backup-row-title">出行方式</div>
                     <LiquidGlassSegmented<RouteMode>
                       className="compact"
                       ariaLabel="默认出行方式"
@@ -331,7 +324,7 @@ export function SettingsModal({
                   <div className="backup-divider" />
 
                   <div className="settings-pref-row">
-                    <div className="backup-row-title">默认坐标格式</div>
+                    <div className="backup-row-title">坐标格式</div>
                     <LiquidGlassSegmented<CoordFormatPreference>
                       className="compact"
                       ariaLabel="默认坐标格式"
@@ -347,7 +340,7 @@ export function SettingsModal({
                   <div className="backup-divider" />
 
                   <div className="settings-pref-row">
-                    <div className="backup-row-title">默认外部导航</div>
+                    <div className="backup-row-title">导航应用</div>
                     <LiquidGlassSegmented<NavAppPreference>
                       className="compact"
                       ariaLabel="默认外部导航"
@@ -365,7 +358,7 @@ export function SettingsModal({
 
                   <div className="settings-pref-row">
                     <div className="backup-row-title" id="settings-autolocate-label">
-                      启动时自动定位
+                      启动自动定位
                     </div>
                     <LiquidGlassSwitch
                       checked={prefs.autoLocateOnStart}
@@ -469,7 +462,6 @@ export function SettingsModal({
                         </span>
                         <div className="route-grow">
                           <div className="backup-row-title">退出登录</div>
-                          <div className="backup-row-sub">清除当前浏览器的私有站点登录状态</div>
                         </div>
                       </button>
                     )}
@@ -482,12 +474,11 @@ export function SettingsModal({
           {page === 'data' && (
             <>
               <section className="settings-block">
-                <div className="settings-block-title">GeoJSON 地点数据</div>
+                <div className="settings-block-title">GeoJSON</div>
                 <div className="backup-well ya-sunken">
                   <div className="backup-row">
                     <div>
-                      <div className="backup-row-title">地点导入与导出</div>
-                      <div className="backup-row-sub">WGS84 点位及属性，适合跨工具迁移；导入会自动跳过重复地点。</div>
+                      <div className="backup-row-sub">WGS84 · 自动去重</div>
                     </div>
                   </div>
                   <div className="route-toolbar">
@@ -502,7 +493,7 @@ export function SettingsModal({
                       ) : (
                         <Download size={14} strokeWidth={1.85} />
                       )}
-                      <span>{exporting ? '导出中…' : '导出 GeoJSON'}</span>
+                      <span>{exporting ? '导出中…' : '导出'}</span>
                     </button>
                     <button
                       type="button"
@@ -515,7 +506,7 @@ export function SettingsModal({
                       ) : (
                         <Upload size={14} strokeWidth={1.85} />
                       )}
-                      <span>{importing ? '导入中…' : '导入 GeoJSON'}</span>
+                      <span>{importing ? '导入中…' : '导入'}</span>
                     </button>
                     <input
                       ref={geoJsonInputRef}
@@ -535,13 +526,13 @@ export function SettingsModal({
               </section>
 
               <section className="settings-block">
-                <div className="settings-block-title">完整备份与恢复</div>
+                <div className="settings-block-title">完整备份</div>
                 <div className="backup-well ya-sunken">
                   <div className="backup-row">
                     <div>
-                      <div className="backup-row-title">导出数据快照</div>
+                      <div className="backup-row-title">导出备份</div>
                       <div className="backup-row-sub">
-                        打包地点、图片、路线、合集、常用出发点和软删除记录为 ZIP
+                        地点、图片与路线 (ZIP)
                       </div>
                     </div>
                     <button
@@ -555,7 +546,7 @@ export function SettingsModal({
                       ) : (
                         <Download size={14} strokeWidth={1.85} />
                       )}
-                      <span>{exportingZip ? '打包中…' : '导出 ZIP'}</span>
+                      <span>{exportingZip ? '打包中…' : '导出'}</span>
                     </button>
                   </div>
 
@@ -563,10 +554,7 @@ export function SettingsModal({
 
                   <div className="backup-row">
                     <div>
-                      <div className="backup-row-title">从备份恢复</div>
-                      <div className="backup-row-sub">
-                        先校验结构与哈希，确认预览计数后才会覆盖当前资料库
-                      </div>
+                      <div className="backup-row-title">恢复备份</div>
                     </div>
                     <button
                       type="button"
@@ -612,7 +600,7 @@ export function SettingsModal({
                       <div className="backup-stats">
                         <span className="ya-badge primary">地点 {validation.places}</span>
                         <span className="ya-badge primary">图片 {validation.images}</span>
-                        <span className="ya-badge neutral">路线清单 {validation.basketItems}</span>
+                        <span className="ya-badge neutral">待规划 {validation.basketItems}</span>
                         <span className="ya-badge neutral">已保存路线 {validation.savedRoutes}</span>
                         <span className="ya-badge neutral">地点合集 {validation.collections}</span>
                         <span className="ya-badge neutral">常用出发点 {validation.departurePoints}</span>
@@ -670,15 +658,8 @@ export function SettingsModal({
                   </div>
                   <div className="backup-well ya-sunken">
                     <div className="backup-row">
-                      <div>
-                        <div className="backup-row-title">
-                          {runtimeMode === 'web_demo' ? '重置为初始演示数据' : '导入示例地点'}
-                        </div>
-                        <div className="backup-row-sub">
-                          {runtimeMode === 'web_demo'
-                            ? '恢复默认重庆示例地点、路线清单与最近搜索记录'
-                            : '快速写入一组示例地点，方便体验地图与路线功能'}
-                        </div>
+                      <div className="backup-row-title">
+                        {runtimeMode === 'web_demo' ? '重置演示数据' : '导入示例地点'}
                       </div>
                       <button
                         type="button"
@@ -709,61 +690,47 @@ export function SettingsModal({
           {page === 'map' && (
             <>
               <section className="settings-block">
-                <div className="settings-block-title">地图服务状态</div>
+                <div className="settings-block-title">服务状态</div>
                 <div className="status-well ya-sunken">
                   <div className="status-kv">
-                    <span>数据存储模式</span>
+                    <span>数据存储</span>
                     <span className="status-flag">
                       <span className="ya-dot success" />
                       <span>
                         {runtimeMode === 'native_local'
-                          ? '本机离线存储（免密码）'
+                          ? '本机离线'
                           : runtimeMode === 'web_demo'
-                            ? '公开 Demo（浏览器本地）'
+                            ? '本地演示'
                             : '私有服务端'}
                       </span>
                     </span>
                   </div>
                   <div className="status-kv">
-                    <span>当前地图底图</span>
+                    <span>当前底图</span>
                     <span className="status-flag">
                       <span className={`ya-dot ${mapConfig?.sdk ? 'success' : 'frost'}`} />
                       <span>{mapConfig?.sdk ? '高德地图' : '默认地图'}</span>
                     </span>
                   </div>
                   <div className="status-kv">
-                    <span>搜地点 / 精准算路</span>
+                    <span>搜地点与算路</span>
                     <span className="status-flag">
                       <span
                         className={`ya-dot ${
                           mapConfig?.placeSearchAvailable ? 'success' : 'warning'
                         }`}
                       />
-                      <span>{mapConfig?.placeSearchAvailable ? '已启用' : '离线估算（可免费接入高德）'}</span>
+                      <span>{mapConfig?.placeSearchAvailable ? '已启用' : '离线估算'}</span>
                     </span>
-                  </div>
-                  <div className="status-kv">
-                    <span>重复收藏提醒半径</span>
-                    <span className="ya-mono">{mapConfig?.duplicateRadiusMeters ?? 250} m</span>
                   </div>
                 </div>
               </section>
 
               {onOpenKeyGuide && (
                 <section className="settings-block">
-                  <div className="settings-block-title">高德地图接入</div>
                   <div className="backup-well ya-sunken">
                     <div className="backup-row">
-                      <div>
-                        <div className="backup-row-title">
-                          {mapConfig?.sdk ? '管理高德地图 Key' : '免费接入高德地图'}
-                        </div>
-                        <div className="backup-row-sub">
-                          {mapConfig?.sdk
-                            ? '当前已启用高德 2.0 底图，可切换引擎或补充 Web 服务 Key'
-                            : '填写个人高德 Key，解锁中文高德底图、POI 搜索与精准算路'}
-                        </div>
-                      </div>
+                      <div className="backup-row-title">高德地图 Key</div>
                       <button
                         type="button"
                         className="ya-btn ya-btn-secondary ya-btn-sm"

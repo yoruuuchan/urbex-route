@@ -33,6 +33,7 @@ export function AmapKeyGuideModal({
   const [securityJsCode, setSecurityJsCode] = useState('');
   const [webServiceKey, setWebServiceKey] = useState('');
   const [preferredEngine, setPreferredEngine] = useState<PreferredMapEngine>('auto');
+  const [guideOpen, setGuideOpen] = useState(false);
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -44,9 +45,10 @@ export function AmapKeyGuideModal({
     setSecurityJsCode(cfg.securityJsCode);
     setWebServiceKey(cfg.webServiceKey);
     setPreferredEngine(cfg.preferredEngine);
+    setGuideOpen(!mapConfig?.sdk);
     setAdvancedOpen(false);
     setSavedNotice(false);
-  }, [open]);
+  }, [open, mapConfig?.sdk]);
 
   const handleSave = (overrideEngine?: PreferredMapEngine) => {
     const trimmedKey = webJsKey.trim();
@@ -109,7 +111,7 @@ export function AmapKeyGuideModal({
         >
           <motion.section
             className={`am-key-guide-sheet ${isMobile ? 'mobile' : 'desktop'}`}
-            aria-label="免费接入高德地图"
+            aria-label="高德地图配置"
             role="dialog"
             aria-modal="true"
             initial={isMobile ? { y: 48, opacity: 0 } : { scale: 0.96, opacity: 0 }}
@@ -123,10 +125,7 @@ export function AmapKeyGuideModal({
                 <span className="am-feedback-ico">
                   <KeyRound size={17} strokeWidth={2} />
                 </span>
-                <div>
-                  <h2 className="am-feedback-title">免费接入高德地图</h2>
-                  <p className="am-feedback-sub">个人额度完全免费 · 2 分钟开启路况与搜地点</p>
-                </div>
+                <h2 className="am-feedback-title">高德地图配置</h2>
               </div>
               <button
                 type="button"
@@ -144,7 +143,7 @@ export function AmapKeyGuideModal({
                 <div className="am-card am-key-active-banner">
                   <span className="am-key-active-left">
                     <span className="ya-dot success" />
-                    <span>当前已开启高德地图</span>
+                    <span>已启用高德地图</span>
                   </span>
                   <button
                     type="button"
@@ -156,37 +155,11 @@ export function AmapKeyGuideModal({
                 </div>
               )}
 
-              {/* Step 1: Plain-language instructions to get the free key */}
-              <div className="am-card am-key-step-card">
-                <div className="am-key-step-head">
-                  <span className="am-key-step-num">1</span>
-                  <strong>去高德官网免费领两串字符</strong>
-                </div>
-                <ol className="am-key-simple-list">
-                  <li>点下面按钮打开高德官网，用手机号免费登录并完成个人实名认证</li>
-                  <li>点页面里的「我的应用」→「创建新应用」（应用名随便填）</li>
-                  <li>
-                    点「添加 Key」，服务平台选 <strong>Web 端 (JS API)</strong>，提交后就能看到{' '}
-                    <strong>Key</strong> 和 <strong>安全密钥</strong>
-                  </li>
-                </ol>
-                <a
-                  href="https://lbs.amap.com/"
-                  target="_blank"
-                  rel="noreferrer noopener"
-                  className="am-key-portal-btn"
-                >
-                  <span>打开高德官网免费领取</span>
-                  <ExternalLink size={14} strokeWidth={2.1} />
-                </a>
-              </div>
-
-              {/* Step 2: Paste the two strings & save */}
+              {/* Key & Security Code Form */}
               <div className="am-card am-key-form">
                 <div className="am-key-form-head">
                   <span className="am-key-step-head">
-                    <span className="am-key-step-num">2</span>
-                    <strong>把页面上的两串字符粘进来</strong>
+                    <strong>Web 端 Key (JS API)</strong>
                   </span>
                   {hasSavedInput && (
                     <button
@@ -200,22 +173,22 @@ export function AmapKeyGuideModal({
                 </div>
 
                 <label className="am-feedback-field">
-                  <span>第 1 串：Key</span>
+                  <span>Key</span>
                   <input
                     type="text"
                     className="ya-input ya-mono"
-                    placeholder="把高德页面里的 Key 粘到这里"
+                    placeholder="输入高德 Key"
                     value={webJsKey}
                     onChange={(e) => setWebJsKey(e.target.value)}
                   />
                 </label>
 
                 <label className="am-feedback-field">
-                  <span>第 2 串：安全密钥</span>
+                  <span>安全密钥</span>
                   <input
                     type="password"
                     className="ya-input ya-mono"
-                    placeholder="把旁边的安全密钥粘到这里"
+                    placeholder="输入安全密钥"
                     value={securityJsCode}
                     onChange={(e) => setSecurityJsCode(e.target.value)}
                   />
@@ -227,12 +200,49 @@ export function AmapKeyGuideModal({
                   onClick={() => handleSave()}
                 >
                   {savedNotice ? <Check size={16} strokeWidth={2.4} /> : <Save size={15} strokeWidth={2.2} />}
-                  <span>{savedNotice ? '已保存，正在切换…' : '保存并开启高德地图'}</span>
+                  <span>{savedNotice ? '已保存' : '保存并启用'}</span>
                 </button>
 
-                <p className="am-key-privacy-note">
-                  仅存当前设备，切勿截图或外传给他人。
-                </p>
+                <p className="am-key-privacy-note">仅保存在本机</p>
+              </div>
+
+              {/* Collapsible key tutorial (expanded by default only when not yet configured) */}
+              <div className="am-card am-key-advanced-card">
+                <button
+                  type="button"
+                  className="am-key-advanced-toggle"
+                  aria-expanded={guideOpen}
+                  onClick={() => setGuideOpen((v) => !v)}
+                >
+                  <span>如何获取 Key</span>
+                  <ChevronDown
+                    size={16}
+                    strokeWidth={2}
+                    className={`am-key-advanced-chevron ${guideOpen ? 'open' : ''}`}
+                  />
+                </button>
+
+                {guideOpen && (
+                  <div className="am-key-advanced-body">
+                    <ol className="am-key-simple-list">
+                      <li>登录高德开放平台并完成个人实名认证</li>
+                      <li>进入「我的应用」→「创建新应用」</li>
+                      <li>
+                        点「添加 Key」，平台选 <strong>Web 端 (JS API)</strong>，复制{' '}
+                        <strong>Key</strong> 和 <strong>安全密钥</strong>
+                      </li>
+                    </ol>
+                    <a
+                      href="https://lbs.amap.com/"
+                      target="_blank"
+                      rel="noreferrer noopener"
+                      className="am-key-portal-btn"
+                    >
+                      <span>前往高德开放平台</span>
+                      <ExternalLink size={14} strokeWidth={2.1} />
+                    </a>
+                  </div>
+                )}
               </div>
 
               {/* Collapsible developer-oriented advanced options */}

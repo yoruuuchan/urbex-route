@@ -25,12 +25,12 @@ export function BasketPanel({
       {isMobile && <div className="sheet-handle" />}
       <div className="basket-head">
         <div>
-          <h2 className="basket-title">路线清单</h2>
+          <h2 className="basket-title">待规划</h2>
           <p className="basket-sub">
-            已选 {basket.count} 个候选地点 · 按加入顺序排列
+            已选 {basket.count} 个地点 · 按加入顺序排列
           </p>
         </div>
-        <button type="button" className="ya-icon-btn" onClick={onClose} aria-label="关闭路线清单">
+        <button type="button" className="ya-icon-btn" onClick={onClose} aria-label="关闭待规划">
           <X size={18} strokeWidth={1.75} />
         </button>
       </div>
@@ -39,9 +39,9 @@ export function BasketPanel({
         {basket.items.length === 0 ? (
           <div className="basket-empty ya-sunken">
             <MapIcon size={24} strokeWidth={1.6} />
-            <div className="basket-empty-title">路线清单还是空的</div>
+            <div className="basket-empty-title">待规划还是空的</div>
             <div className="basket-empty-sub">
-              点开地图上的地点，把顺路想一起去的地方先收进这里，再进入算路规划。
+              点开地图上的地点先加入待规划，凑齐后再统一排路线。
             </div>
           </div>
         ) : (
@@ -73,8 +73,8 @@ export function BasketPanel({
                   type="button"
                   className="ya-icon-btn"
                   onClick={() => onRemovePlace(item.id)}
-                  title="移出路线清单"
-                  aria-label={`将 ${item.name} 移出路线清单`}
+                  title="移出待规划"
+                  aria-label={`将 ${item.name} 移出待规划`}
                 >
                   <Trash2 size={15} strokeWidth={1.75} />
                 </button>

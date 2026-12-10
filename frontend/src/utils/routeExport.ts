@@ -113,16 +113,19 @@ function planMatchesNodes(plan: RoutePlan, nodes: RouteExportPoint[]): boolean {
 }
 
 function estimateSourceLabel(estimates: RouteEstimate[], offlineLegs: number): string | null {
-  if (offlineLegs === estimates.length) return OFFLINE_ROUTE_LABEL;
+  if (offlineLegs === estimates.length) return '离线估算';
   if (offlineLegs > 0) return '含离线估算';
-  if (estimates.every((estimate) => estimate.source === 'amap')) return '高德算路估算';
+  if (estimates.every((estimate) => estimate.source === 'amap')) return '高德算路';
   return null;
 }
 
-export function formatRouteExportLeg(leg: RouteExportLegEstimate): string {
+export function formatRouteExportLeg(
+  leg: RouteExportLegEstimate,
+  omitOfflineLabel = false,
+): string {
   const parts = [leg.durationText, leg.distanceText];
   const note = leg.source === 'offline'
-    ? OFFLINE_ROUTE_LABEL
+    ? omitOfflineLabel ? '' : OFFLINE_ROUTE_LABEL
     : leg.transitLines.slice(0, 2).join(' / ');
   if (note) parts.push(note);
   return parts.join(' · ');
@@ -282,10 +285,13 @@ export function formatRouteExportText(data: RouteExportData): string {
     );
   }
 
+  const omitOfflinePerLeg = Boolean(
+    data.summary && data.summary.offlineLegs === data.summary.estimatedLegs,
+  );
   for (const node of data.nodes) {
     lines.push('');
     if (node.incomingLeg) {
-      lines.push(`↓ ${formatRouteExportLeg(node.incomingLeg)}`);
+      lines.push(`↓ ${formatRouteExportLeg(node.incomingLeg, omitOfflinePerLeg)}`);
     }
 
     if (node.kind === 'origin') {

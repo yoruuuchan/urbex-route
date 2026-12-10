@@ -26,7 +26,6 @@ import { GLASS_SPRING } from '../../utils/glassOptics';
 import { getPreciseLocation } from '../../utils/location';
 import { Magnetic } from '../glass/Magnetic';
 import { LiquidGlassLayer } from '../glass/LiquidGlassLayer';
-import { TextMorph } from '../glass/TextMorph';
 import { AirspaceOverlayCheckbox } from './AirspaceOverlayCheckbox';
 import { AmapView } from './AmapView';
 import { DroneHudOverlay } from './DroneHudOverlay';
@@ -80,12 +79,6 @@ interface MapStageProps {
   onUserLocationChange?: (loc: { wgsLng: number; wgsLat: number; accuracy: number }) => void;
   onOpenKeyGuide?: () => void;
 }
-
-const LAYER_LABELS: Record<MapLayerMode, string> = {
-  vector: '标准',
-  traffic: '路况',
-  satellite: '卫星',
-};
 
 export const MapStage = forwardRef<MapCameraHandle, MapStageProps>(function MapStage(
   {
@@ -395,12 +388,6 @@ export const MapStage = forwardRef<MapCameraHandle, MapStageProps>(function MapS
     setSdkError(reason);
   }, []);
 
-  const mapModeCaption = useLiveAmap
-    ? `高德 2.0 · ${LAYER_LABELS[layerMode]}`
-    : sdkError
-      ? `开源真实底图（高德降级）· ${LAYER_LABELS[layerMode]}`
-      : `开源免费地图 · ${LAYER_LABELS[layerMode]}`;
-
   const resolvedMobileBottom =
     mobileControlsBottomPx !== undefined
       ? mobileControlsBottomPx
@@ -695,21 +682,13 @@ export const MapStage = forwardRef<MapCameraHandle, MapStageProps>(function MapS
         />
       )}
 
-      {/* Bottom-left scale & subtle engine indicator (desktop) */}
+      {/* Bottom-left scale bar (desktop) */}
       {!isMobile && !droneHudActive && (
         <div className="map-bottom-meta">
           <div className="map-scale-bar">
             <span className="map-scale-text ya-mono">{scaleLabel}</span>
             <span className="map-scale-line" />
           </div>
-          <span
-            className="map-mode-pill ya-glass"
-            data-glass-tier="prism"
-            title={sdkError || undefined}
-          >
-            <span className={`ya-dot ${useLiveAmap ? 'success' : 'frost'}`} />
-            <TextMorph>{mapModeCaption}</TextMorph>
-          </span>
         </div>
       )}
     </div>

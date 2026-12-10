@@ -123,7 +123,7 @@ export function PinPlacesSheet({
                 <input
                   type="text"
                   className="am-add-search-input"
-                  placeholder="搜索已存地点"
+                  placeholder="搜索地点"
                   value={query}
                   onChange={(event) => setQuery(event.target.value)}
                   aria-label="搜索可置顶的收藏地点"
@@ -142,22 +142,19 @@ export function PinPlacesSheet({
             </div>
 
             <div className="am-add-scroll">
-              <div className="am-pin-section-head">
-                <span className="am-section-kicker">
-                  {query.trim()
-                    ? `匹配地点 · ${filteredPlaces.length}`
-                    : unpinnedCount > 0
-                      ? '可置顶的地点'
-                      : '已存地点'}
-                </span>
-                {!query.trim() && places.length > 0 && unpinnedCount === 0 && (
-                  <span className="am-muted-caption">已全部置顶</span>
-                )}
-              </div>
+              {(query.trim() || (places.length > 0 && unpinnedCount === 0)) && (
+                <div className="am-pin-section-head">
+                  {query.trim() ? (
+                    <span className="am-section-kicker">{filteredPlaces.length} 个结果</span>
+                  ) : (
+                    <span className="am-muted-caption">已全部置顶</span>
+                  )}
+                </div>
+              )}
 
               {places.length === 0 ? (
                 <div className="am-card am-empty-card">
-                  <p>还没有收藏任何地点，先去添加一个地点吧。</p>
+                  <p>暂无收藏地点</p>
                   <button
                     type="button"
                     className="am-pin-empty-cta"
@@ -167,12 +164,12 @@ export function PinPlacesSheet({
                     }}
                   >
                     <Plus size={15} strokeWidth={2.3} />
-                    <span>添加新地点</span>
+                    <span>添加地点</span>
                   </button>
                 </div>
               ) : filteredPlaces.length === 0 ? (
                 <div className="am-card am-empty-card">
-                  <p>没有找到匹配的收藏地点。</p>
+                  <p>无匹配地点</p>
                 </div>
               ) : (
                 <div className="am-card am-grouped-list">

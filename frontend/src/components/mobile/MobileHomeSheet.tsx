@@ -572,12 +572,12 @@ export function MobileHomeSheet({
     return count === 1
       ? {
           title: `删除地点「${items[0].name}」？`,
-          description: '删除后将从收藏地图与路线清单中移出，可在顶部提示中立即撤销。',
+          description: '删除后将从收藏地图与待规划中移出，可在顶部提示中立即撤销。',
           confirmLabel: '删除',
         }
       : {
           title: `删除选中的 ${count} 个地点？`,
-          description: '删除后将从收藏地图与路线清单中移出，可在顶部提示中立即撤销。',
+          description: '删除后将从收藏地图与待规划中移出，可在顶部提示中立即撤销。',
           confirmLabel: `删除 (${count})`,
         };
   }, [pendingDelete]);
@@ -620,10 +620,14 @@ export function MobileHomeSheet({
     [validRecentPlaces],
   );
 
+  const basketCover = useMemo(
+    () => basket.items.find((i) => i.coverImageUrl)?.coverImageUrl ?? null,
+    [basket.items],
+  );
+
   // Use the same saved routes and covers in the preview carousel and full list.
   const routeCards = useMemo(() => {
     const usedCovers = new Set<string>();
-    const basketCover = basket.items.find((i) => i.coverImageUrl)?.coverImageUrl ?? null;
     const placeCovers = places
       .map((place) => place.coverImageUrl)
       .filter((url): url is string => Boolean(url));
@@ -660,7 +664,7 @@ export function MobileHomeSheet({
         palette: palettes[idx % palettes.length],
       };
     });
-  }, [basket.items, savedRoutes, places, placeCoverById]);
+  }, [basketCover, savedRoutes, places, placeCoverById]);
 
   const openRouteCardMenu = useCallback(
     (
@@ -973,7 +977,7 @@ export function MobileHomeSheet({
               }}
             >
               {inBasket ? <Check size={15} strokeWidth={2.2} /> : <Plus size={15} strokeWidth={2.2} />}
-              <span>{inBasket ? '移出路线清单' : '加入路线清单'}</span>
+              <span>{inBasket ? '移出待规划' : '加入待规划'}</span>
             </button>
             {item.removableRecentId && (
               <button
@@ -1160,7 +1164,7 @@ export function MobileHomeSheet({
                       ? '已存地点'
                       : subview === 'recents'
                         ? '最近搜索'
-                        : '你的路线清单'}
+                        : '路线'}
               </h2>
             </div>
             <button
@@ -1215,7 +1219,7 @@ export function MobileHomeSheet({
                 >
                   <FolderOpen size={20} strokeWidth={1.9} className="am-dir-icon" />
                   <span className="am-dir-label">地点合集</span>
-                  <span className="am-dir-count ya-mono">{collections.length} 个合集</span>
+                  <span className="am-dir-count ya-mono">{collections.length} 个</span>
                   <ChevronRight size={16} strokeWidth={2} className="am-muted-chevron" />
                 </button>
 
@@ -1225,7 +1229,7 @@ export function MobileHomeSheet({
                 <h3 className="am-section-heading">最近添加</h3>
                 {places.length === 0 ? (
                   <div className="am-card am-empty-card">
-                    <p>还没有收藏任何地点，点击主页「+ 添加」开始记录。</p>
+                    <p>还没有收藏地点</p>
                   </div>
                 ) : (
                   <div className="am-card am-grouped-list">
@@ -1431,10 +1435,30 @@ export function MobileHomeSheet({
               )}
             </div>
           ) : subview === 'routes' ? (
-            /* ==================== 图8：你的路线清单完整页 ==================== */
+            /* ==================== 图8：路线完整页 ==================== */
             <div className="am-subview-body am-routes-subview-body">
               <div className="am-routes-vertical-list">
-                {routeCards.length === 0 && (
+                {basket.count > 0 && (
+                  <div className="am-card am-route-row-card is-draft">
+                    <button
+                      type="button"
+                      className="am-route-row-main"
+                      onClick={() => onOpenRoutePlanner()}
+                    >
+                      <span
+                        className="am-route-row-thumb is-draft-thumb"
+                      >
+                        <Route size={24} strokeWidth={1.9} />
+                      </span>
+                      <span className="am-route-row-info">
+                        <span className="am-list-title">待规划</span>
+                        <span className="am-list-sub">{basket.count} 个地点</span>
+                      </span>
+                      <span className="am-draft-go-pill">去规划</span>
+                    </button>
+                  </div>
+                )}
+                {basket.count === 0 && routeCards.length === 0 && (
                   <div className="am-card am-empty-card"><p>还没有保存的路线</p></div>
                 )}
                 {routeCards.map((card) => (
@@ -1576,7 +1600,7 @@ export function MobileHomeSheet({
                 )}
               </section>
 
-              {/* Route list shortcut */}
+              {/* Saved routes + live staging draft */}
               <section className="am-section">
                 <button
                   type="button"
@@ -1586,11 +1610,37 @@ export function MobileHomeSheet({
                     setSubview('routes');
                   }}
                 >
-                  <span>路线清单</span>
+                  <span>路线</span>
                   <ChevronRight size={17} strokeWidth={2.2} className="am-muted-chevron" />
                 </button>
 
                 <div className="am-guide-carousel">
+                  {basket.count > 0 && (
+                    <div
+                      className="am-guide-card is-draft"
+                      onClick={() => onOpenRoutePlanner()}
+                      role="button"
+                      tabIndex={0}
+                      aria-label={`待规划，${basket.count} 个地点，点击去规划`}
+                      onKeyDown={(e) => {
+                        if (e.target !== e.currentTarget) return;
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          onOpenRoutePlanner();
+                        }
+                      }}
+                    >
+                      <div className="am-guide-cover is-draft-cover">
+                        <Route size={34} strokeWidth={1.7} className="am-guide-cover-ico" />
+                        <div className="am-guide-cover-fade" aria-hidden="true" />
+                        <span className="am-guide-draft-badge">去规划</span>
+                      </div>
+                      <div className="am-guide-meta">
+                        <div className="am-guide-title">待规划</div>
+                        <div className="am-guide-sub is-draft-count">{basket.count} 个地点</div>
+                      </div>
+                    </div>
+                  )}
                   {routeCards.map((card) => (
                     <div
                       key={card.id}

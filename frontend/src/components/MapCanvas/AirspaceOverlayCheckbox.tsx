@@ -48,29 +48,31 @@ export function AirspaceOverlayCheckbox({
       </span>
       <span className="map-airspace-copy">
         <span id={titleId} className="map-airspace-title">
-          叠加显示无人机空域信息
+          无人机空域
         </span>
-        <span id={descriptionId} className="map-airspace-description">
-          <span className="map-airspace-legend-item">
-            <span className="map-airspace-dot flyable" aria-hidden="true" />
-            <span>≤120m适飞</span>
+        {enabled && (
+          <span id={descriptionId} className="map-airspace-description">
+            <span className="map-airspace-legend-item">
+              <span className="map-airspace-dot flyable" aria-hidden="true" />
+              <span>适飞</span>
+            </span>
+            <span className="map-airspace-legend-item">
+              <span className="map-airspace-dot controlled" aria-hidden="true" />
+              <span>管制</span>
+            </span>
+            <span className="map-airspace-legend-item">
+              <span className="map-airspace-dot nofly" aria-hidden="true" />
+              <span>禁飞</span>
+            </span>
           </span>
-          <span className="map-airspace-legend-item">
-            <span className="map-airspace-dot controlled" aria-hidden="true" />
-            <span>管制需申报</span>
-          </span>
-          <span className="map-airspace-legend-item">
-            <span className="map-airspace-dot nofly" aria-hidden="true" />
-            <span>禁飞</span>
-          </span>
-        </span>
+        )}
       </span>
       <LiquidGlassSwitch
         ref={switchRef}
         checked={enabled}
         size={size}
         ariaLabelledBy={titleId}
-        ariaDescribedBy={descriptionId}
+        ariaDescribedBy={enabled ? descriptionId : undefined}
         onChange={(next) => {
           if (next !== enabled) onToggle();
         }}

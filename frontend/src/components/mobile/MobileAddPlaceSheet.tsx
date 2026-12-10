@@ -215,7 +215,7 @@ export function MobileAddPlaceSheet({
                   ref={inputRef}
                   type="text"
                   className="am-add-search-input"
-                  placeholder="粘贴小红书、抖音或网页分享链接…"
+                  placeholder="粘贴链接或分享文案"
                   value={inputText}
                   onChange={(e) => {
                     const nextVal = e.target.value;
@@ -298,29 +298,23 @@ export function MobileAddPlaceSheet({
                     )}
                   </div>
                   <div className="am-parsed-title">
-                    {parsed.suggestedName || parsed.title || '未提取到地名（可在下一步补填）'}
+                    {parsed.suggestedName || parsed.title || '未识别到地名'}
                   </div>
                   {parsed.suggestedAddress && (
                     <div className="am-parsed-sub">地址：{parsed.suggestedAddress}</div>
                   )}
                   {parsed.url && <div className="am-parsed-url">{parsed.url}</div>}
-                  {!parsed.aiEnhanced && (
-                    <div className="am-parsed-hint">
-                      已提取基础信息，进入表单后可继续补充坐标和备注。
-                    </div>
-                  )}
                   <button
                     type="button"
                     className="ya-btn ya-btn-primary am-full-btn"
                     onClick={handleConfirm}
                   >
-                    带入表单并落针保存
+                    继续填写
                   </button>
                 </div>
               )}
 
-              {/* Directly actionable map/manual creation methods (link paste lives in the top input bar) */}
-              <div className="am-section-kicker">其他落点方式</div>
+              {/* Directly actionable map/manual creation methods */}
               <div className="am-card am-grouped-list">
                 <div className="am-list-row-wrap">
                   <button
@@ -335,8 +329,7 @@ export function MobileAddPlaceSheet({
                       <MapPin size={18} strokeWidth={1.9} />
                     </span>
                     <span className="am-list-main">
-                      <span className="am-list-title">在地图上点选落针</span>
-                      <span className="am-list-sub">回到地图点击任意位置精准定坐标</span>
+                      <span className="am-list-title">地图选点</span>
                     </span>
                     <ChevronRight size={16} strokeWidth={2} className="am-muted-chevron" />
                   </button>
@@ -361,9 +354,8 @@ export function MobileAddPlaceSheet({
                     </span>
                     <span className="am-list-main">
                       <span className="am-list-title">
-                        {markingLocation ? '正在获取当前位置…' : '标记我当前的位置'}
+                        {markingLocation ? '正在定位…' : '当前位置'}
                       </span>
-                      <span className="am-list-sub">读取当前 GPS 坐标并立刻创建地点</span>
                     </span>
                     <ChevronRight size={16} strokeWidth={2} className="am-muted-chevron" />
                   </button>
@@ -379,8 +371,7 @@ export function MobileAddPlaceSheet({
                       <PenLine size={18} strokeWidth={1.9} />
                     </span>
                     <span className="am-list-main">
-                      <span className="am-list-title">手动填写完整地点资料</span>
-                      <span className="am-list-sub">填写名称、位置、备注与参考图</span>
+                      <span className="am-list-title">手动填写</span>
                     </span>
                     <ChevronRight size={16} strokeWidth={2} className="am-muted-chevron" />
                   </button>

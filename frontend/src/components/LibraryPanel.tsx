@@ -7,6 +7,7 @@ import {
   MapPin,
   Pencil,
   Plus,
+  Route,
   Search,
   Trash2,
   X,
@@ -39,6 +40,7 @@ interface Props {
   onSectionChange: (section: LibrarySection) => void;
   onCollectionsChange: (collections: PlaceCollection[]) => void;
   onBrowseCollection: (id: string) => void;
+  onPlanCollection?: (collection: PlaceCollection) => void;
   onFocusCoordinate?: (lng: number, lat: number) => void;
   onPickOnMap: MapPicker;
   onNotify?: (message: string, tone?: 'ok' | 'info' | 'error') => void;
@@ -57,6 +59,7 @@ export function LibraryPanel({
   collections,
   onCollectionsChange,
   onBrowseCollection,
+  onPlanCollection,
   onFocusCoordinate,
   onPickOnMap,
   onNotify,
@@ -68,6 +71,7 @@ export function LibraryPanel({
         collections={collections}
         onChange={onCollectionsChange}
         onBrowse={onBrowseCollection}
+        onPlan={onPlanCollection}
         onNotify={onNotify}
       />
       <DeparturePointsSection
@@ -93,10 +97,7 @@ export function LibraryPanel({
             <div className="am-full-sheet-head">
               <div className="am-grabber-bar" onClick={onClose} aria-hidden="true" />
               <div className="am-subview-header">
-                <div>
-                  <h2>地点合集</h2>
-                  <p className="am-sheet-subtitle">统一管理地点合集与常用路线起点</p>
-                </div>
+                <h2>地点合集</h2>
                 <button
                   type="button"
                   className="am-circle-close"
@@ -120,10 +121,7 @@ export function LibraryPanel({
     <div hidden={pickingOnMap}>
       <div className="basket-panel route-panel desktop-side-panel">
         <div className="basket-head">
-          <div>
-            <h2 className="basket-title">地点合集</h2>
-            <p className="basket-sub">地点合集与常用路线起点同页管理</p>
-          </div>
+          <h2 className="basket-title">地点合集</h2>
           <button type="button" className="ya-icon-btn" onClick={onClose} aria-label="关闭资料库">
             <X size={18} strokeWidth={1.75} />
           </button>
@@ -138,11 +136,13 @@ function CollectionsSection({
   collections,
   onChange,
   onBrowse,
+  onPlan,
   onNotify,
 }: {
   collections: PlaceCollection[];
   onChange: (collections: PlaceCollection[]) => void;
   onBrowse: (id: string) => void;
+  onPlan?: (collection: PlaceCollection) => void;
   onNotify?: (message: string, tone?: 'ok' | 'info' | 'error') => void;
 }) {
   const [draft, setDraft] = useState<{ id?: string; name: string; placeIds: string[] } | null>(null);
@@ -246,7 +246,7 @@ function CollectionsSection({
             onClick={() => begin()}
           >
             <Plus size={15} strokeWidth={2.2} />
-            <span>新建合集</span>
+            <span>新建</span>
           </button>
         )}
       </div>
@@ -373,7 +373,7 @@ function CollectionsSection({
         </fieldset>
       ) : collections.length === 0 ? (
         <div className="am-card am-empty-card">
-          <p>还没有地点合集，点右上角「+ 新建合集」按专题整理收藏。</p>
+          <p>暂无地点合集</p>
         </div>
       ) : (
         <div className="am-card am-grouped-list">
@@ -389,10 +389,23 @@ function CollectionsSection({
                 </span>
                 <span className="am-list-main">
                   <span className="am-list-title">{item.name}</span>
-                  <span className="am-list-sub">{item.placeIds.length} 个地点 · 点击筛选地图</span>
+                  <span className="am-list-sub">{item.placeIds.length} 个地点</span>
                 </span>
               </button>
               <div className="am-row-icon-actions">
+                {onPlan && (
+                  <button
+                    type="button"
+                    className="am-collection-plan-btn"
+                    aria-label={`用合集「${item.name}」规划路线`}
+                    title="用此合集规划路线"
+                    disabled={busy || item.placeIds.length === 0}
+                    onClick={() => onPlan(item)}
+                  >
+                    <Route size={13} strokeWidth={2.1} aria-hidden="true" />
+                    <span>规划</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   className="am-row-more-btn"
@@ -541,7 +554,7 @@ function DeparturePointsSection({
             }}
           >
             <Plus size={15} strokeWidth={2.2} />
-            <span>新建出发点</span>
+            <span>新建</span>
           </button>
         )}
       </div>
@@ -591,7 +604,7 @@ function DeparturePointsSection({
                 <span className="am-flat-select-val">
                   {draft.coordinate
                     ? formatCoordPair(draft.coordinate.lng, draft.coordinate.lat)
-                    : '点击通过定位、搜索或地图选点'}
+                    : '选择位置'}
                 </span>
                 <ChevronRight size={16} strokeWidth={2} className="am-muted-chevron" />
               </button>

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { motion, useMotionValue } from 'motion/react';
-import { AlertTriangle, MoreHorizontal, Pencil, Trash2 } from 'lucide-react';
+import { AlertTriangle, GripVertical, MoreHorizontal, Pencil, Trash2 } from 'lucide-react';
 import type { PlaceSummary, RouteLocation } from '../../api/types';
 import { glassHaptics } from '../../utils/glassHaptics';
 import { GLASS_SPRING } from '../../utils/glassOptics';
@@ -332,6 +332,16 @@ export function OrderedRouteStops({
                   <span>{subtitle}</span>
                 </span>
               </div>
+            )}
+
+            {canReorder && (
+              <GripVertical
+                size={15}
+                strokeWidth={1.9}
+                className="am-muted-chevron"
+                style={{ opacity: 0.5, flexShrink: 0 }}
+                aria-hidden="true"
+              />
             )}
 
             <div className="am-more-wrap">

@@ -3,7 +3,7 @@ import { motion, useReducedMotion } from 'motion/react';
 import NumberFlow from '@number-flow/react';
 import { Crosshair, MapPin, RotateCcw, X } from 'lucide-react';
 import {
-  ACCESS_STATUS_LABELS,
+  ACCESS_STATUS_DETAIL_LABELS,
   ACCESS_STATUS_ORDER,
   PLACE_STATUS_LABELS,
   PLACE_STATUS_ORDER,
@@ -166,13 +166,7 @@ export function FilterPopover({
           <div className="am-full-sheet-head">
             <div className="am-grabber-bar" onClick={onClose} aria-hidden="true" />
             <div className="am-subview-header">
-              <div>
-                <h2>筛选收藏</h2>
-                <p className="am-sheet-subtitle">
-                  同组取并集，跨组取交集 · 命中{' '}
-                  <span className="am-inline-num ya-mono">{matchedCount}</span> 个
-                </p>
-              </div>
+              <h2>筛选收藏</h2>
               <div className="am-head-right-group">
                 {totalSelected > 0 && (
                   <button type="button" className="am-link-blue-btn" onClick={handleReset}>
@@ -195,7 +189,6 @@ export function FilterPopover({
           <div className="am-full-sheet-scroll">
             {/* Group 1: Status & Access */}
             <div className="am-filter-section-wrap">
-              <h3 className="am-section-kicker">状态与通行</h3>
               <div className="am-card am-filter-card">
                 <div className="am-filter-block">
                   <div className="am-filter-block-title">个人状态</div>
@@ -215,7 +208,7 @@ export function FilterPopover({
                 </div>
 
                 <div className="am-filter-block">
-                  <div className="am-filter-block-title">能不能进</div>
+                  <div className="am-filter-block-title">通行状态</div>
                   <div className="am-chip-flow">
                     {ACCESS_STATUS_ORDER.map((acc) => (
                       <button
@@ -227,7 +220,7 @@ export function FilterPopover({
                           selectFilterChange({ ...value, accessStatus: toggleItem(value.accessStatus, acc) })
                         }
                       >
-                        {ACCESS_STATUS_LABELS[acc]}
+                        {acc === 'unknown' ? '不确定' : ACCESS_STATUS_DETAIL_LABELS[acc]}
                       </button>
                     ))}
                   </div>
@@ -237,9 +230,9 @@ export function FilterPopover({
 
             {/* Group 2: Categories */}
             <div className="am-filter-section-wrap">
-              <h3 className="am-section-kicker">地点类型</h3>
               <div className="am-card am-filter-card">
                 <div className="am-filter-block">
+                  <div className="am-filter-block-title">地点类型</div>
                   <div className="am-chip-flow">
                     {filters.categories.map((cat) => (
                       <button
@@ -260,7 +253,6 @@ export function FilterPopover({
             {/* Group 3: Collections & Areas */}
             {hasRegionOrCollection && (
               <div className="am-filter-section-wrap">
-                <h3 className="am-section-kicker">合集与区域</h3>
                 <div className="am-card am-filter-card">
                   {collections.length > 0 && (
                     <div className="am-filter-block">
@@ -332,11 +324,10 @@ export function FilterPopover({
 
             {/* Group 4: Time & Distance (zero nested boxes!) */}
             <div className="am-filter-section-wrap">
-              <h3 className="am-section-kicker">时间与距离</h3>
               <div className="am-card am-filter-card">
                 <div className="am-filter-block">
-                  <div className="am-filter-block-title">最近更新时间</div>
-                  <div className="am-chip-flow" role="group" aria-label="最近更新时间">
+                  <div className="am-filter-block-title">更新时间</div>
+                  <div className="am-chip-flow" role="group" aria-label="更新时间">
                     {UPDATED_OPTIONS.map((opt) => (
                       <button
                         key={opt.label}
@@ -356,7 +347,7 @@ export function FilterPopover({
 
                 <div className="am-filter-block">
                   <div className="am-filter-block-head">
-                    <span className="am-filter-block-title">直线距离</span>
+                    <span className="am-filter-block-title">距离</span>
                     {(value.radiusMeters || value.distanceCenter) && (
                       <button
                         type="button"
@@ -366,11 +357,11 @@ export function FilterPopover({
                           onChange({ ...value, radiusMeters: null, distanceCenter: null });
                         }}
                       >
-                        清除距离
+                        清除
                       </button>
                     )}
                   </div>
-                  <div className="am-chip-flow" role="group" aria-label="直线距离范围">
+                  <div className="am-chip-flow" role="group" aria-label="距离范围">
                     {RADIUS_OPTIONS.map((opt) => (
                       <button
                         key={opt.label}
@@ -400,7 +391,7 @@ export function FilterPopover({
                       onClick={() => void useDeviceCenter()}
                     >
                       {locating ? <span className="ya-breathe" /> : <Crosshair size={15} strokeWidth={2} />}
-                      <span>{locating ? '定位中…' : '用当前位置'}</span>
+                      <span>{locating ? '定位中…' : '当前位置'}</span>
                     </button>
                     <button
                       type="button"
@@ -409,7 +400,7 @@ export function FilterPopover({
                       onClick={onChooseMapCenter}
                     >
                       <MapPin size={15} strokeWidth={2} />
-                      <span>地图选中心</span>
+                      <span>地图选点</span>
                     </button>
                   </div>
 
@@ -426,7 +417,7 @@ export function FilterPopover({
                   ) : (
                     value.radiusMeters && (
                       <p className="am-muted-caption" style={{ marginTop: 8 }}>
-                        请选择当前位置或在地图点选中心后生效
+                        需先选定中心点
                       </p>
                     )
                   )}
@@ -459,7 +450,7 @@ export function FilterPopover({
         <div>
           <h3 className="filter-title">筛选收藏</h3>
           <p className="filter-sub">
-            同组条件取并集，跨组条件取交集 · 命中 <NumberFlow value={matchedCount} className="ya-mono" /> 个
+            命中 <NumberFlow value={matchedCount} className="ya-mono" /> 个
           </p>
         </div>
         <div className="filter-head-actions">
@@ -498,7 +489,7 @@ export function FilterPopover({
         </section>
 
         <section className="filter-group">
-          <div className="filter-group-label">能不能进</div>
+          <div className="filter-group-label">通行状态</div>
           <div className="filter-chips">
             {ACCESS_STATUS_ORDER.map((acc) => (
               <button
@@ -510,7 +501,7 @@ export function FilterPopover({
                   selectFilterChange({ ...value, accessStatus: toggleItem(value.accessStatus, acc) })
                 }
               >
-                {ACCESS_STATUS_LABELS[acc]}
+                {acc === 'unknown' ? '不确定' : ACCESS_STATUS_DETAIL_LABELS[acc]}
               </button>
             ))}
           </div>
@@ -607,7 +598,7 @@ export function FilterPopover({
 
         <section className="filter-group">
           <div className="filter-group-head-inline">
-            <span className="filter-group-label">直线距离</span>
+            <span className="filter-group-label">距离</span>
             {(value.radiusMeters || value.distanceCenter) && (
               <button
                 type="button"
@@ -617,11 +608,11 @@ export function FilterPopover({
                   onChange({ ...value, radiusMeters: null, distanceCenter: null });
                 }}
               >
-                清除距离
+                清除
               </button>
             )}
           </div>
-          <div className="filter-chips" role="group" aria-label="直线距离范围">
+          <div className="filter-chips" role="group" aria-label="距离范围">
             {RADIUS_OPTIONS.map((opt) => (
               <button
                 key={opt.label}
@@ -651,7 +642,7 @@ export function FilterPopover({
                 onClick={() => void useDeviceCenter()}
               >
                 {locating ? <span className="ya-breathe" /> : <Crosshair size={13} strokeWidth={1.85} />}
-                <span>{locating ? '定位中…' : '用当前位置'}</span>
+                <span>{locating ? '定位中…' : '当前位置'}</span>
               </button>
               <button
                 type="button"
@@ -660,7 +651,7 @@ export function FilterPopover({
                 onClick={onChooseMapCenter}
               >
                 <MapPin size={13} strokeWidth={1.85} />
-                <span>地图选中心</span>
+                <span>地图选点</span>
               </button>
             </div>
             {value.distanceCenter ? (
@@ -675,7 +666,7 @@ export function FilterPopover({
               </div>
             ) : (
               value.radiusMeters && (
-                <p className="route-muted">请选择当前位置或在地图点选中心后生效</p>
+                <p className="route-muted">需先选定中心点</p>
               )
             )}
             {locationError && (

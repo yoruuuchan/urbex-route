@@ -128,7 +128,7 @@ export function FeedbackSheet({ open, isMobile, contextHint, onClose }: Feedback
             ) : (
               <form className="am-feedback-form" onSubmit={handleSubmit}>
                 <label className="am-feedback-field">
-                  <span>你的邮箱</span>
+                  <span>邮箱</span>
                   <input
                     type="email"
                     name="email"
@@ -150,7 +150,7 @@ export function FeedbackSheet({ open, isMobile, contextHint, onClose }: Feedback
                     minLength={5}
                     maxLength={2000}
                     rows={4}
-                    placeholder="请简要描述遇到的问题…"
+                    placeholder="描述遇到的问题"
                     value={message}
                     onChange={(e) => setMessage(e.target.value)}
                   />

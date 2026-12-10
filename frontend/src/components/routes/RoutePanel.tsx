@@ -131,6 +131,8 @@ interface Props {
   allowPoiSearch?: boolean;
   initialView: 'edit' | 'saved';
   initialRouteId?: string;
+  initialStops?: RouteLocation[];
+  initialName?: string;
   pickingOnMap: boolean;
   onPickOnMap: (onPicked: (coordinate: CoordinateInput) => void) => void;
   onRoutePreviewChange: (overlay: MapRouteOverlay | null) => void;
@@ -303,6 +305,8 @@ export function RoutePanel({
   allowPoiSearch = true,
   initialView,
   initialRouteId,
+  initialStops,
+  initialName,
   pickingOnMap,
   onPickOnMap,
   onRoutePreviewChange,
@@ -324,10 +328,12 @@ export function RoutePanel({
     initialRouteId ? 'trip' : initialView,
   );
   const [editor, setEditor] = useState<Editor>(() => ({
-    name: '',
+    name: initialName ?? '',
     mode: prefs.defaultRouteMode,
     origin: null,
-    stops: basket.items.map(placeRouteLocation),
+    stops: initialStops
+      ? initialStops.slice(0, ROUTE_STOP_LIMIT)
+      : basket.items.map(placeRouteLocation),
     endKind: 'last_stop',
     destination: null,
   }));
@@ -1068,12 +1074,12 @@ export function RoutePanel({
   const subtitle =
     view === 'trip' && trip
       ? planMetrics
-        ? `预计 ${planMetrics.durationText} · ${validTripStops.length} 站 · 已打卡 ${completedCount}`
-        : `${ROUTE_MODE_LABELS[trip.draft.mode]} · ${validTripStops.length} 个地点 · 已打卡 ${completedCount}`
+        ? `${planMetrics.durationText} · ${validTripStops.length} 站`
+        : `${ROUTE_MODE_LABELS[trip.draft.mode]} · ${validTripStops.length} 站`
       : view === 'saved'
-        ? `共 ${savedRoutes.length} 条已保存路线`
+        ? `${savedRoutes.length} 条路线`
         : planMetrics
-          ? `预计 ${planMetrics.durationText} · 总程 ${planMetrics.distanceText}`
+          ? `${planMetrics.durationText} · ${planMetrics.distanceText}`
           : null;
 
   const compactPillSub =
@@ -1201,7 +1207,7 @@ export function RoutePanel({
                 onClick={startNewDraft}
               >
                 <Plus size={15} strokeWidth={2.2} />
-                <span>{basket.count > 0 ? `从清单新建（${basket.count} 站）` : '新建空白路线'}</span>
+                <span>{basket.count > 0 ? `从待规划新建（${basket.count} 站）` : '新建空白路线'}</span>
               </button>
             </div>
           )}
@@ -1216,10 +1222,7 @@ export function RoutePanel({
           {!loadingSaved && savedRoutes.length === 0 && !error && (
             <div className="am-route-card am-route-empty-card">
               <Route size={26} strokeWidth={1.6} className="am-route-empty-ico" />
-              <div className="am-route-empty-title">还没有保存的路线</div>
-              <p className="am-route-empty-sub">
-                先把想去的地点加入路线清单，排好顺序算出时间后即可保存，出门直接跟着打卡导航。
-              </p>
+              <div className="am-route-empty-title">暂无保存的路线</div>
             </div>
           )}
 
@@ -1309,9 +1312,6 @@ export function RoutePanel({
             <div className="am-route-group-head">
               <div className="am-route-group-heading">
                 <h3>行程路线</h3>
-                {editor.stops.length > 1 && (
-                  <span className="am-route-sort-hint">长按地点可拖动排序</span>
-                )}
               </div>
               {canSuggestOrder && !suggestedStops && (
                 <button
@@ -1337,8 +1337,8 @@ export function RoutePanel({
                   transition={GLASS_SPRING}
                 >
                   <div className="am-route-suggest-head">
-                    <strong>推荐访问顺序</strong>
-                    <span>从起点按直线距离逐站最近推算</span>
+                    <strong>推荐顺序</strong>
+                    <span>按直线距离就近排序</span>
                   </div>
                   <ol className="route-order-preview">
                     {suggestedStops.map((stop, idx) => (
@@ -1398,7 +1398,7 @@ export function RoutePanel({
                 <RouteEndpointTitle
                   location={editor.origin}
                   kind="origin"
-                  placeholder="选择起点（定位 / 地图 / 出发点）"
+                  placeholder="选择起点"
                 />
                 <ChevronRight size={17} strokeWidth={2} className="am-muted-chevron" />
               </button>
@@ -1523,18 +1523,18 @@ export function RoutePanel({
                 }}
               >
                 {planning ? <span className="ya-breathe" /> : <Route size={17} strokeWidth={2.2} />}
-                <span>{planning ? '正在计算路线…' : plan ? '重新计算路线' : '计算路线时间'}</span>
+                <span>{planning ? '计算中…' : plan ? '重新计算' : '计算路线'}</span>
               </button>
             </div>
             {!draft && (
               <p className="am-route-cta-hint">
                 {!editor.origin
-                  ? '选择「出发起点」后即可估算各段交通时间'
+                  ? '请先选择起点'
                   : editor.stops.length === 0
-                    ? '请至少添加 1 个途经地点'
+                    ? '请添加途经地点'
                     : editor.endKind === 'custom' && !editor.destination
                       ? '请选择终点'
-                      : `请将途经地点控制在 ${ROUTE_STOP_LIMIT} 站以内`}
+                      : `最多 ${ROUTE_STOP_LIMIT} 站`}
               </p>
             )}
           </div>
@@ -1552,7 +1552,7 @@ export function RoutePanel({
           {/* 5. Compact Save Card: Name input paired directly with Save button */}
           <section className="am-route-group">
             <div className="am-route-group-head">
-              <h3>{editor.id ? '更新路线名称' : '保存为常用路线'}</h3>
+              <h3>路线名称</h3>
             </div>
             <div className="am-route-card am-route-save-card">
               <div className="am-route-name-wrap">
@@ -1561,7 +1561,7 @@ export function RoutePanel({
                     className={`am-route-name-mirror ${editor.name ? '' : 'is-placeholder'}`}
                     aria-hidden="true"
                   >
-                    {editor.name || '输入路线名称，如：周末南岸线'}
+                    {editor.name || '路线名称，如：周末南岸线'}
                   </span>
                 )}
                 <input
@@ -1571,7 +1571,7 @@ export function RoutePanel({
                   value={editor.name}
                   maxLength={160}
                   aria-label="路线名称"
-                  placeholder={nameInputFocused ? '输入路线名称，如：周末南岸线' : undefined}
+                  placeholder={nameInputFocused ? '路线名称，如：周末南岸线' : undefined}
                   onFocus={() => {
                     setNameInputFocused(true);
                     if (isMobile && mobileSnap !== 'expanded') {
@@ -1664,7 +1664,7 @@ export function RoutePanel({
                 const stopSub = deleted
                   ? '已删除'
                   : [
-                      done ? '已完成' : isNext ? '下一站' : null,
+                      !done && isNext ? '下一站' : null,
                       meta?.category,
                       meta?.address,
                     ]
@@ -1801,7 +1801,7 @@ export function RoutePanel({
           {/* Route Time Estimate */}
           <section className="am-route-group">
             <div className="am-route-group-head">
-              <h3>交通时间估算</h3>
+              <h3>交通估算</h3>
               <button
                 type="button"
                 className="am-link-blue-btn am-route-recalc-btn"
@@ -1813,7 +1813,7 @@ export function RoutePanel({
                 ) : (
                   <RotateCcw size={13} strokeWidth={2.1} />
                 )}
-                <span>{planning ? '算路中…' : '重新估算'}</span>
+                <span>{planning ? '计算中…' : '重新估算'}</span>
               </button>
             </div>
             {plan ? (

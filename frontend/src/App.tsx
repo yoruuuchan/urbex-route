@@ -20,6 +20,7 @@ import type {
   PlaceFilters,
   PlaceStatus,
   PlaceSummary,
+  RouteLocation,
   SavedRoute,
 } from './api/types';
 import { AmapKeyGuideModal } from './components/AmapKeyGuideModal';
@@ -83,6 +84,7 @@ import {
   routeExportSourceFromDetail,
   type RouteExportData,
 } from './utils/routeExport';
+import { placeRouteLocation, ROUTE_STOP_LIMIT } from './utils/routes';
 import { copyTextToClipboard, sharePlace } from './utils/sharing';
 import {
   loadPinnedPlaceIds,
@@ -110,7 +112,13 @@ type RightSurface =
   | { kind: 'edit'; place: PlaceDetail }
   | { kind: 'basket' }
   | { kind: 'library'; section: LibrarySection }
-  | { kind: 'routes'; initialView: 'edit' | 'saved'; initialRouteId?: string };
+  | {
+      kind: 'routes';
+      initialView: 'edit' | 'saved';
+      initialRouteId?: string;
+      initialStops?: RouteLocation[];
+      initialName?: string;
+    };
 
 export function App() {
   const isMobile = useMediaQuery('(max-width: 859px)');
@@ -751,10 +759,41 @@ export function App() {
       setBasket(next);
       if (exists) glassHaptics.selection();
       else glassHaptics.snap();
-      pushToast(exists ? '已移出路线清单' : '已加入路线清单', { tone: 'ok' });
+      pushToast(exists ? '已移出待规划' : '已加入待规划', { tone: 'ok' });
     } catch (err) {
       glassHaptics.reject();
-      pushToast(getFriendlyErrorMessage(err, '更新路线清单失败'), { tone: 'error' });
+      pushToast(getFriendlyErrorMessage(err, '更新待规划失败'), { tone: 'error' });
+    }
+  };
+
+  const handlePlanFromCollection = async (collection: PlaceCollection) => {
+    try {
+      const { items } = await api.listPlaces({});
+      const byId = new Map(items.map((item) => [item.id, item]));
+      const matched = (collection.placeIds ?? [])
+        .map((id) => byId.get(id))
+        .filter((item): item is PlaceSummary => Boolean(item));
+      if (matched.length === 0) {
+        glassHaptics.reject();
+        pushToast('该合集里还没有可规划的地点', { tone: 'info' });
+        return;
+      }
+      const stops = matched.slice(0, ROUTE_STOP_LIMIT).map(placeRouteLocation);
+      glassHaptics.snap();
+      setFilterOpen(false);
+      setMobileRouteSnap('half');
+      setSurface({
+        kind: 'routes',
+        initialView: 'edit',
+        initialStops: stops,
+        initialName: collection.name,
+      });
+      if (matched.length > ROUTE_STOP_LIMIT) {
+        pushToast(`已载入合集前 ${ROUTE_STOP_LIMIT} 个地点开始规划`, { tone: 'info' });
+      }
+    } catch (failure) {
+      glassHaptics.reject();
+      pushToast(getFriendlyErrorMessage(failure, '无法读取合集地点'), { tone: 'error' });
     }
   };
 
@@ -1561,6 +1600,8 @@ export function App() {
           allowPoiSearch={Boolean(mapConfig?.placeSearchAvailable)}
           initialView={surface.initialView}
           initialRouteId={surface.initialRouteId}
+          initialStops={surface.initialStops}
+          initialName={surface.initialName}
           pickingOnMap={pickingOnMap}
           onPickOnMap={(onPicked) => startMapPick('点击地图选择路线位置', onPicked)}
           onRoutePreviewChange={setRouteOverlay}
@@ -1616,6 +1657,7 @@ export function App() {
               if (list && list.length > 0) mapRef.current?.fitPlaces(list);
             });
           }}
+          onPlanCollection={(collection) => void handlePlanFromCollection(collection)}
           onFocusCoordinate={focusCoordinate}
           onPickOnMap={(onPicked) => startMapPick('点击地图选择常用出发点', onPicked)}
           onNotify={(msg, tone) => pushToast(msg, { tone: tone ?? 'ok' })}

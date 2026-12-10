@@ -529,21 +529,27 @@ function measureCardLayout(
   const nameLineH = 22;
   const legLineH = 17;
 
+  const omitOfflinePerLeg = Boolean(
+    data.summary && data.summary.offlineLegs === data.summary.estimatedLegs,
+  );
+
   data.nodes.forEach((node, idx) => {
     let legLines: string[] = [];
     let legHeight = 0;
     if (node.incomingLeg && idx > 0) {
       setFont(ctx, 500, 11.5, 'ui');
-      legLines = wrapText(ctx, formatRouteExportLeg(node.incomingLeg), NODE_TEXT_MAX_W - 12);
+      legLines = wrapText(
+        ctx,
+        formatRouteExportLeg(node.incomingLeg, omitOfflinePerLeg),
+        NODE_TEXT_MAX_W - 12,
+      );
       legHeight = legLines.length * legLineH + 10;
     }
 
     let roleLabel: string | null = null;
     let finishBadge: string | null = null;
-    if (node.kind === 'origin') {
-      roleLabel = '起点';
-    } else if (node.kind === 'destination') {
-      roleLabel = node.isReturnToOrigin ? '终点 · 返回起点' : '终点';
+    if (node.kind === 'destination' && node.isReturnToOrigin) {
+      roleLabel = '返回起点';
     } else if (node.isLastStopFinish) {
       finishBadge = '终点';
     }
@@ -726,32 +732,34 @@ export async function renderRouteCardCanvas(
     setFont(ctx, 500, 11.5, 'ui');
     ctx.fillStyle = palette.ink3;
     ctx.fillText(
-      data.summary.isPartial ? '已知路段合计' : '预计总交通时间',
+      data.summary.isPartial ? '已知路段' : '预计耗时',
       innerX,
       y + 14,
     );
 
     const statusBadgeText = data.summary.isPartial && data.summary.offlineLegs === 0
       ? `已算 ${data.summary.estimatedLegs} / ${data.summary.totalLegs} 段`
-      : data.summary.sourceLabel ?? '路线估算';
+      : data.summary.sourceLabel ?? null;
     const hasWarning = data.summary.isPartial || data.summary.offlineLegs > 0;
-    setFont(ctx, 500, 11, 'ui');
-    const badgeW = Math.ceil(ctx.measureText(statusBadgeText).width + 16);
-    const badgeX = innerRight - badgeW;
-    ctx.save();
-    ctx.fillStyle = hasWarning ? palette.warning100 : palette.primary100;
-    roundedRectPath(ctx, badgeX, y + 10.5, badgeW, 20, 10);
-    ctx.fill();
-    ctx.fillStyle = hasWarning ? palette.warning700 : palette.primary700;
-    ctx.fillText(statusBadgeText, badgeX + 8, y + 14.5);
-    ctx.restore();
+    if (statusBadgeText) {
+      setFont(ctx, 500, 11, 'ui');
+      const badgeW = Math.ceil(ctx.measureText(statusBadgeText).width + 16);
+      const badgeX = innerRight - badgeW;
+      ctx.save();
+      ctx.fillStyle = hasWarning ? palette.warning100 : palette.primary100;
+      roundedRectPath(ctx, badgeX, y + 10.5, badgeW, 20, 10);
+      ctx.fill();
+      ctx.fillStyle = hasWarning ? palette.warning700 : palette.primary700;
+      ctx.fillText(statusBadgeText, badgeX + 8, y + 14.5);
+      ctx.restore();
+    }
 
     // Metrics row: prominent duration left, clean distance right
     setFont(ctx, 700, 23, 'ui');
     ctx.fillStyle = palette.ink1;
     ctx.fillText(data.summary.durationText, innerX, y + 38);
 
-    const distLabel = `距离 ${data.summary.distanceText}`;
+    const distLabel = data.summary.distanceText;
     setFont(ctx, 600, 13.5, 'mono');
     const distW = ctx.measureText(distLabel).width;
     ctx.fillStyle = palette.ink2;
@@ -760,7 +768,7 @@ export async function renderRouteCardCanvas(
     if (data.summary.isPartial) {
       setFont(ctx, 400, 11, 'ui');
       ctx.fillStyle = palette.warning700;
-      ctx.fillText('部分路段未算出，不影响其余路段和站序参考', innerX, y + 73);
+      ctx.fillText('部分路段未算出', innerX, y + 73);
     }
   }
 
@@ -899,14 +907,9 @@ export async function renderRouteCardCanvas(
     });
   });
 
-  // 8. Quiet Console Footer
+  // 8. Quiet Console Footer (brand watermark only; mode/duration already at top)
   setFont(ctx, 400, 11.5, 'ui');
   ctx.fillStyle = palette.ink3;
-  const footerLeft = data.summary
-    ? `${data.modeLabel} · 预计 ${data.summary.durationText}`
-    : `${data.modeLabel} · 按当前站序导出`;
-  ctx.fillText(footerLeft, CONTENT_X, layout.footerY);
-
   const footerRight = APP_NAME;
   const frW = ctx.measureText(footerRight).width;
   ctx.fillText(footerRight, CONTENT_X + CONTENT_W - frW, layout.footerY);

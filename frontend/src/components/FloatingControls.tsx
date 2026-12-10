@@ -92,11 +92,11 @@ export function FloatingControls({
             <input
               type="text"
               className="search-input"
-              placeholder="搜索我的地点…"
+              placeholder="搜索地点或地址"
               value={searchText}
               onFocus={() => setSearchFocused(true)}
               onChange={(e) => onSearchChange(e.target.value)}
-              aria-label="搜索我的收藏地点"
+              aria-label="搜索收藏地点"
             />
             {loadingPlaces && <span className="ya-breathe" />}
             {searchText && (
@@ -134,14 +134,24 @@ export function FloatingControls({
                 <div className="search-drop-head">
                   <span>
                     {searchText.trim()
-                      ? `收藏匹配 · ${places.length}`
-                      : `当前视图收藏 · ${places.length}`}
+                      ? `${places.length} 个匹配`
+                      : `${places.length} 个地点`}
                   </span>
-                  <span className="search-drop-hint">仅搜索我的收藏</span>
                 </div>
                 {places.length === 0 ? (
                   <div className="search-empty">
-                    没有匹配的收藏地点。想找新地方请点「新增地点」。
+                    <span>无匹配地点</span>
+                    <button
+                      type="button"
+                      className="text-act-btn"
+                      style={{ marginLeft: 8 }}
+                      onClick={() => {
+                        setSearchFocused(false);
+                        onOpenAdd();
+                      }}
+                    >
+                      添加地点
+                    </button>
                   </div>
                 ) : (
                   <div className="search-list">
@@ -216,7 +226,7 @@ export function FloatingControls({
             aria-label="新增地点"
           >
             <Plus size={17} strokeWidth={2} />
-            {!isMobile && <span>新增地点</span>}
+            {!isMobile && <span>添加地点</span>}
           </motion.button>
         </Magnetic>
 
@@ -234,16 +244,12 @@ export function FloatingControls({
               aria-expanded={basketOpen}
             >
               <MapIcon size={16} strokeWidth={1.75} />
-              <span className="basket-pill-label">路线清单</span>
-              <span className="basket-pill-count pill-inline-metric">
-                <TextMorph>{basketCount > 0 ? '已选' : '空'}</TextMorph>
-                {basketCount > 0 && (
-                  <>
-                    <NumberFlow value={basketCount} className="ya-mono basket-flow-num" />
-                    <span>个地点</span>
-                  </>
-                )}
-              </span>
+              <span className="basket-pill-label">待规划</span>
+              {basketCount > 0 && (
+                <span className="basket-pill-count pill-inline-metric">
+                  <NumberFlow value={basketCount} className="ya-mono basket-flow-num" />
+                </span>
+              )}
             </motion.button>
           </Magnetic>
         )}
@@ -280,7 +286,7 @@ export function FloatingControls({
             >
               <Flag size={14} strokeWidth={1.85} />
               <span className="pill-inline-metric">
-                <TextMorph>{basketCount > 0 ? '已选' : '路线清单'}</TextMorph>
+                <TextMorph>{basketCount > 0 ? '已选' : '待规划'}</TextMorph>
                 {basketCount > 0 && (
                   <>
                     <NumberFlow value={basketCount} className="ya-mono basket-flow-num" />

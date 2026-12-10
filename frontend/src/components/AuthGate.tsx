@@ -32,8 +32,6 @@ export function AuthGate({ onAuthenticated }: AuthGateProps) {
       <div className="auth-card ya-surface">
         <h1 className="auth-wordmark">{APP_NAME}</h1>
 
-        <p className="auth-lead">输入站点密码，访问你的地点与路线清单。</p>
-
         <form className="auth-form" onSubmit={handleSubmit}>
           <label className="auth-field-wrap" htmlFor="site-password">
             <Lock size={16} strokeWidth={1.75} className="auth-field-icon" />

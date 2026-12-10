@@ -1009,7 +1009,7 @@ export const FallbackCanvasMap = forwardRef<MapCameraHandle, MapCanvasCommonProp
                   strokeLinejoin="round"
                   dangerouslySetInnerHTML={{ __html: visual.svgPath }}
                 />
-                {inBasket && <span className="map-pin-basket-pip" title="已在路线清单" />}
+                {inBasket && <span className="map-pin-basket-pip" title="已在待规划" />}
               </span>
               <span
                 className="map-pin-tip"

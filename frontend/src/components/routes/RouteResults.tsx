@@ -16,7 +16,7 @@ export function RouteResults({ plan, retrying, onRetry, onFocusCoordinate }: Pro
   const seconds = estimates.reduce((total, estimate) => total + estimate.durationSeconds, 0);
   const meters = estimates.reduce((total, estimate) => total + estimate.distanceMeters, 0);
   const failed = plan.legs.length - estimates.length;
-  const allOk = plan.legs.length > 0 && failed === 0;
+  const allOffline = estimates.length > 0 && estimates.every((est) => est.source === 'offline');
 
   return (
     <section className="am-route-results" aria-label="算路结果" aria-live="polite">
@@ -38,25 +38,29 @@ export function RouteResults({ plan, retrying, onRetry, onFocusCoordinate }: Pro
             <div className="am-route-summary-top">
               <span className="am-route-summary-label">
                 <Clock size={14} strokeWidth={2} />
-                <span>{failed ? '已知路段合计' : '预计总交通时间'}</span>
+                <span>{failed ? '已知路段' : '预计耗时'}</span>
               </span>
-              <span className={`am-route-pill-tag ${allOk ? 'ok' : 'warn'}`}>
-                {estimates.length} / {plan.legs.length} 段
-              </span>
+              {failed > 0 ? (
+                <span className="am-route-pill-tag warn">
+                  {estimates.length} / {plan.legs.length} 段
+                </span>
+              ) : allOffline ? (
+                <span className="am-route-pill-tag warn">离线估算</span>
+              ) : null}
             </div>
 
             {estimates.length > 0 ? (
               <div className="am-route-summary-metrics">
                 <strong className="am-route-summary-duration">{formatRouteDuration(seconds)}</strong>
-                <span className="am-route-summary-distance ya-mono">总程 {formatDistance(meters)}</span>
+                <span className="am-route-summary-distance ya-mono">{formatDistance(meters)}</span>
               </div>
             ) : (
-              <div className="am-route-summary-warn">暂未算出任何路段，可单独重试下方路段</div>
+              <div className="am-route-summary-warn">暂未算出路段，可点击下方重试</div>
             )}
 
             {failed > 0 && estimates.length > 0 && (
               <p className="am-route-summary-warn">
-                另有 {failed} 段未算出，不影响其余路段参考
+                另有 {failed} 段未算出
               </p>
             )}
           </div>
@@ -113,7 +117,7 @@ export function RouteResults({ plan, retrying, onRetry, onFocusCoordinate }: Pro
                     {leg.estimate ? (
                       <div className="am-route-leg-meta">
                         <span className="ya-mono">{formatDistance(leg.estimate.distanceMeters)}</span>
-                        {leg.estimate.source === 'offline' && <span>{OFFLINE_ROUTE_LABEL}</span>}
+                        {!allOffline && leg.estimate.source === 'offline' && <span>{OFFLINE_ROUTE_LABEL}</span>}
                         {leg.estimate.transitLines.length > 0 && (
                           <div className="am-route-transit-chips">
                             {leg.estimate.transitLines.map((line, i) => (
