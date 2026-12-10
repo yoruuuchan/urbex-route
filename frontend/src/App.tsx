@@ -1704,6 +1704,7 @@ export function App() {
                 }
               : undefined
           }
+          onNotify={(text, tone) => pushToast(text, { tone })}
           onLogout={handleLogout}
           onClose={() => setSettingsOpen(false)}
         />

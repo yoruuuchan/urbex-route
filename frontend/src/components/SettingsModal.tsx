@@ -1,6 +1,7 @@
-import { useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  Check,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
@@ -24,6 +25,13 @@ import {
 } from '../api/client';
 import type { BackupSummary, MapConfig, RouteMode } from '../api/types';
 import {
+  APP_ICON_OPTIONS,
+  getActiveAppIcon,
+  loadStoredAppIcon,
+  setActiveAppIcon,
+  type AppIconId,
+} from '../utils/appIcon';
+import {
   useAppPreferences,
   type CoordFormatPreference,
   type NavAppPreference,
@@ -44,6 +52,7 @@ interface SettingsModalProps {
   onResetDemo?: () => Promise<void>;
   onOpenKeyGuide?: () => void;
   onOpenFeedback?: () => void;
+  onNotify?: (text: string, tone?: 'ok' | 'info' | 'error') => void;
   onLogout: () => Promise<void>;
   onClose: () => void;
 }
@@ -58,6 +67,7 @@ export function SettingsModal({
   onResetDemo,
   onOpenKeyGuide,
   onOpenFeedback,
+  onNotify,
   onLogout,
   onClose,
 }: SettingsModalProps) {
@@ -65,6 +75,8 @@ export function SettingsModal({
   const localFirst = isLocalFirstMode();
   const { prefs, updatePreferences } = useAppPreferences();
   const [page, setPage] = useState<SettingsPage>('root');
+  const [appIcon, setAppIcon] = useState<AppIconId>(() => loadStoredAppIcon());
+  const [switchingIcon, setSwitchingIcon] = useState(false);
   const hapticsEnabled = useGlassHapticsEnabled();
   const hapticsTitleId = useId();
   const hapticsSwitchRef = useRef<LiquidGlassSwitchHandle | null>(null);
@@ -82,6 +94,37 @@ export function SettingsModal({
   const [confirmOverwrite, setConfirmOverwrite] = useState(false);
   const [restoring, setRestoring] = useState(false);
   const [restoreSuccess, setRestoreSuccess] = useState<string | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    void getActiveAppIcon().then((resolved) => {
+      if (alive) setAppIcon(resolved);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const handleSelectAppIcon = async (next: AppIconId) => {
+    if (switchingIcon || next === appIcon) return;
+    const prev = appIcon;
+    setAppIcon(next);
+    setSwitchingIcon(true);
+    glassHaptics.selection();
+    try {
+      const result = await setActiveAppIcon(next);
+      setAppIcon(result.icon);
+      if (result.nativeApplied && result.changed) {
+        onNotify?.('图标已切换，桌面将在几秒内刷新', 'info');
+      }
+    } catch {
+      setAppIcon(prev);
+      glassHaptics.reject();
+      onNotify?.('图标切换失败，请重试', 'error');
+    } finally {
+      setSwitchingIcon(false);
+    }
+  };
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -298,6 +341,50 @@ export function SettingsModal({
                         { value: 'yoru', label: '深色' },
                       ]}
                     />
+                  </div>
+
+                  <div className="backup-divider" />
+
+                  <div className="settings-pref-row settings-icon-row">
+                    <div className="backup-row-title" id="settings-app-icon-label">
+                      应用图标
+                    </div>
+                    <div
+                      className="settings-icon-picker"
+                      role="radiogroup"
+                      aria-labelledby="settings-app-icon-label"
+                    >
+                      {APP_ICON_OPTIONS.map((option) => {
+                        const selected = appIcon === option.id;
+                        return (
+                          <button
+                            key={option.id}
+                            type="button"
+                            role="radio"
+                            aria-checked={selected}
+                            disabled={switchingIcon}
+                            className={`settings-icon-opt${selected ? ' active' : ''}`}
+                            onClick={() => void handleSelectAppIcon(option.id)}
+                          >
+                            <span className="settings-icon-thumb">
+                              <img
+                                src={option.previewSrc}
+                                alt={option.label}
+                                width={52}
+                                height={52}
+                                draggable={false}
+                              />
+                              {selected && (
+                                <span className="settings-icon-check" aria-hidden="true">
+                                  <Check size={11} strokeWidth={3} />
+                                </span>
+                              )}
+                            </span>
+                            <span className="settings-icon-label">{option.label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
                 </div>
               </section>

@@ -8,9 +8,11 @@ import './styles/app.css';
 import './styles/mobile-apple-maps.css';
 import { App } from './App';
 import { isNativeApp } from './local/amapKeys';
+import { initWebAppIcon } from './utils/appIcon';
 import { initLiquidGlassPointer } from './utils/liquidGlass';
 
 initLiquidGlassPointer();
+initWebAppIcon();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

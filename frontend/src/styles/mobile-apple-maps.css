@@ -7359,3 +7359,102 @@
   color: var(--ink-3);
   flex-shrink: 0;
 }
+
+/* Settings App Icon picker */
+.settings-icon-row {
+  align-items: center;
+  padding: 2px 0;
+}
+
+.settings-icon-picker {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 14px;
+  flex-shrink: 0;
+}
+
+.settings-icon-opt {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  color: var(--ink-2);
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms ease;
+}
+
+.settings-icon-opt:active {
+  transform: scale(0.93);
+}
+
+.settings-icon-opt:disabled {
+  opacity: 0.7;
+  cursor: default;
+}
+
+.settings-icon-thumb {
+  position: relative;
+  width: 52px;
+  height: 52px;
+  border-radius: 13px;
+  padding: 0;
+  display: block;
+  box-shadow:
+    0 2px 8px rgba(14, 21, 37, 0.12),
+    0 0 0 1px rgba(14, 21, 37, 0.08);
+  transition: box-shadow 180ms ease;
+}
+
+[data-theme='yoru'] .settings-icon-thumb {
+  box-shadow:
+    0 3px 10px rgba(0, 0, 0, 0.38),
+    0 0 0 1px rgba(255, 255, 255, 0.12);
+}
+
+.settings-icon-thumb img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  border-radius: 13px;
+  object-fit: cover;
+  user-select: none;
+}
+
+.settings-icon-opt.active .settings-icon-thumb {
+  box-shadow:
+    0 0 0 2px var(--am-card-bg, var(--bg-elevated)),
+    0 0 0 4.5px var(--am-ios-blue, #007aff),
+    0 4px 12px rgba(0, 122, 255, 0.22);
+}
+
+.settings-icon-check {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  background: var(--am-ios-blue, #007aff);
+  color: #ffffff;
+  display: grid;
+  place-items: center;
+  border: 2px solid var(--am-card-bg, var(--bg-elevated));
+  box-shadow: 0 2px 5px rgba(0, 122, 255, 0.35);
+}
+
+.settings-icon-label {
+  font-size: 12px;
+  line-height: 1.2;
+  font-weight: 500;
+  color: var(--ink-3);
+  transition: color 160ms ease;
+}
+
+.settings-icon-opt.active .settings-icon-label {
+  color: var(--am-ios-blue, #007aff);
+  font-weight: 600;
+}
