@@ -252,11 +252,13 @@ export const AmapView = forwardRef<MapCameraHandle, AmapViewProps>(function Amap
     let instance: any;
     let pressTimer: number | null = null;
     let pressMoved = false;
+    let domTouchCleanup: (() => void) | null = null;
 
     loadAmapSdk({ key: sdkKey, version: sdkVersion, securityProxyPath })
       .then((AMap) => {
-        if (cancelled || !containerRef.current) return;
-        const map = new AMap.Map(containerRef.current, {
+        const el = containerRef.current;
+        if (cancelled || !el) return;
+        const map = new AMap.Map(el, {
           zoom: 12.5,
           zooms: [3, 20],
           center: [106.5715, 29.5473],
@@ -305,7 +307,6 @@ export const AmapView = forwardRef<MapCameraHandle, AmapViewProps>(function Amap
         map.on('click', (ev: any) => {
           if (!ev?.lnglat) return;
           if (pickModeRef.current) {
-            glassHaptics.drop();
             callbacksRef.current.onMapPick({
               lng: ev.lnglat.getLng(),
               lat: ev.lnglat.getLat(),
@@ -316,45 +317,78 @@ export const AmapView = forwardRef<MapCameraHandle, AmapViewProps>(function Amap
           }
         });
 
-        // Support long-press on Amap to drop a pin anytime
-        map.on('mousedown', (ev: any) => {
-          if (pickModeRef.current || !ev?.lnglat) return;
-          pressMoved = false;
-          pressTimer = window.setTimeout(() => {
-            if (!pressMoved) {
-              glassHaptics.drop();
-              callbacksRef.current.onMapPick({
-                lng: ev.lnglat.getLng(),
-                lat: ev.lnglat.getLat(),
-                coordinateSystem: 'GCJ02',
-              });
-            }
-          }, 550);
-        });
-        map.on('touchstart', (ev: any) => {
-          if (pickModeRef.current || !ev?.lnglat) return;
-          pressMoved = false;
-          pressTimer = window.setTimeout(() => {
-            if (!pressMoved) {
-              glassHaptics.drop();
-              callbacksRef.current.onMapPick({
-                lng: ev.lnglat.getLng(),
-                lat: ev.lnglat.getLat(),
-                coordinateSystem: 'GCJ02',
-              });
-            }
-          }, 550);
-        });
+        // Unified long-press on Amap with touch/mouse deduplication and cancel handling
+        let lastTouchStartAt = 0;
+        let lastLongPressAt = 0;
+        let touchOrigin: { x: number; y: number } | null = null;
         const cancelPress = () => {
           pressMoved = true;
+          touchOrigin = null;
           if (pressTimer !== null) {
             window.clearTimeout(pressTimer);
             pressTimer = null;
           }
         };
+        const schedulePress = (lnglat: any, fromTouch: boolean) => {
+          if (pickModeRef.current || !lnglat) return;
+          const now = performance.now();
+          if (fromTouch) {
+            lastTouchStartAt = now;
+          } else if (now - lastTouchStartAt < 700) {
+            return;
+          }
+          cancelPress();
+          pressMoved = false;
+          pressTimer = window.setTimeout(() => {
+            pressTimer = null;
+            if (pressMoved) return;
+            const firedAt = performance.now();
+            if (firedAt - lastLongPressAt < 700) return;
+            lastLongPressAt = firedAt;
+            callbacksRef.current.onMapPick({
+              lng: lnglat.getLng(),
+              lat: lnglat.getLat(),
+              coordinateSystem: 'GCJ02',
+            });
+          }, 550);
+        };
+        map.on('mousedown', (ev: any) => {
+          schedulePress(ev?.lnglat, false);
+        });
+        map.on('touchstart', (ev: any) => {
+          const orig = ev?.originEvent as TouchEvent | undefined;
+          if (orig?.touches && orig.touches.length !== 1) {
+            cancelPress();
+            return;
+          }
+          schedulePress(ev?.lnglat, true);
+          if (orig?.touches?.[0]) {
+            touchOrigin = { x: orig.touches[0].clientX, y: orig.touches[0].clientY };
+          }
+        });
         map.on('dragstart', cancelPress);
+        map.on('zoomstart', cancelPress);
         map.on('mouseup', cancelPress);
         map.on('touchend', cancelPress);
+        map.on('touchcancel', cancelPress);
+
+        const onDomTouchMove = (e: TouchEvent) => {
+          if (!touchOrigin) return;
+          if (e.touches.length !== 1) {
+            cancelPress();
+            return;
+          }
+          const t = e.touches[0];
+          if (Math.hypot(t.clientX - touchOrigin.x, t.clientY - touchOrigin.y) > 10) {
+            cancelPress();
+          }
+        };
+        el.addEventListener('touchmove', onDomTouchMove, { passive: true });
+        el.addEventListener('touchcancel', cancelPress, { passive: true });
+        domTouchCleanup = () => {
+          el.removeEventListener('touchmove', onDomTouchMove);
+          el.removeEventListener('touchcancel', cancelPress);
+        };
       })
       .catch((err) => {
         if (!cancelled) {
@@ -364,6 +398,8 @@ export const AmapView = forwardRef<MapCameraHandle, AmapViewProps>(function Amap
 
     return () => {
       cancelled = true;
+      domTouchCleanup?.();
+      domTouchCleanup = null;
       if (pressTimer !== null) window.clearTimeout(pressTimer);
       clusterRef.current?.setMap(null);
       clusterRef.current = null;
@@ -408,16 +444,20 @@ export const AmapView = forwardRef<MapCameraHandle, AmapViewProps>(function Amap
         rotateEnable: Boolean(fpv3dBuildings),
         pitchEnable: Boolean(fpv3dBuildings),
       });
+      const immediate =
+        typeof window !== 'undefined' &&
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       if (fpv3dBuildings) {
         const curZoom = typeof map.getZoom === 'function' ? Number(map.getZoom()) : 16;
         if (curZoom < 16.8) {
-          map.setZoom?.(16.8, false, 540);
+          map.setZoom?.(16.8, immediate, immediate ? 0 : 540);
         }
-        map.setPitch?.(46, false, 580);
-        map.setRotation?.(-18, false, 580);
+        map.setPitch?.(46, immediate, immediate ? 0 : 580);
+        map.setRotation?.(-18, immediate, immediate ? 0 : 580);
       } else {
-        map.setPitch?.(0, false, 480);
-        map.setRotation?.(0, false, 480);
+        map.setPitch?.(0, immediate, immediate ? 0 : 480);
+        map.setRotation?.(0, immediate, immediate ? 0 : 480);
       }
     } catch {
       // ignore if map is still booting
@@ -1023,7 +1063,6 @@ export const AmapView = forwardRef<MapCameraHandle, AmapViewProps>(function Amap
       });
       draftMarkerRef.current.on('dragend', (ev: any) => {
         if (!ev?.lnglat) return;
-        glassHaptics.drop();
         callbacksRef.current.onMapPick({
           lng: ev.lnglat.getLng(),
           lat: ev.lnglat.getLat(),

@@ -1,5 +1,5 @@
 import { useEffect, type ReactNode } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { Moon, Sun, X } from 'lucide-react';
 import { GLASS_SPRING } from '../utils/glassOptics';
 import type { RouteCardFormat, RouteCardTheme } from '../utils/routeCardCanvas';
@@ -24,6 +24,7 @@ export function ShareCardSheet({
   onClose,
   children,
 }: ShareCardSheetProps) {
+  const reduceMotion = useReducedMotion();
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (event: KeyboardEvent) => {
@@ -44,7 +45,7 @@ export function ShareCardSheet({
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          transition={{ duration: 0.16 }}
+          transition={{ duration: reduceMotion ? 0.01 : 0.16 }}
           onClick={onClose}
         >
           <motion.section
@@ -52,9 +53,9 @@ export function ShareCardSheet({
             role="dialog"
             aria-modal="true"
             aria-label={title}
-            initial={isMobile ? { y: 48, opacity: 0 } : { scale: 0.96, opacity: 0 }}
+            initial={reduceMotion ? { opacity: 0 } : isMobile ? { y: 48, opacity: 0 } : { scale: 0.96, opacity: 0 }}
             animate={isMobile ? { y: 0, opacity: 1 } : { scale: 1, opacity: 1 }}
-            exit={isMobile ? { y: 40, opacity: 0 } : { scale: 0.96, opacity: 0 }}
+            exit={reduceMotion ? { opacity: 0 } : isMobile ? { y: 40, opacity: 0 } : { scale: 0.96, opacity: 0 }}
             transition={GLASS_SPRING}
             onClick={(event) => event.stopPropagation()}
           >

@@ -677,7 +677,6 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
-  animation: ya-pop-in var(--dur-fast) var(--ease-out);
   z-index: 40;
 }
 
@@ -1285,7 +1284,17 @@
 [data-glass-enabled='false'] .map-tool-btn,
 [data-glass-enabled='false'] .map-layer-popover,
 [data-glass-enabled='false'] .map-status-pill,
-[data-glass-enabled='false'] .toast-item {
+[data-glass-enabled='false'] .toast-item,
+[data-glass-enabled='false'] .ctrl-pill,
+[data-glass-enabled='false'] .mobile-basket-pill,
+[data-glass-enabled='false'] .search-shell,
+[data-glass-enabled='false'] .search-dropdown,
+[data-glass-enabled='false'] .filter-panel.ya-glass-strong,
+[data-glass-enabled='false'] .map-ctrl-btn,
+[data-glass-enabled='false'] .map-zoom-group,
+[data-glass-enabled='false'] .map-mode-pill,
+[data-glass-enabled='false'] .map-pick-banner,
+[data-glass-enabled='false'] .inline-menu {
   background: var(--am-card-bg) !important;
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
@@ -1516,7 +1525,6 @@
   -webkit-backdrop-filter: blur(var(--glass-veil-blur)) saturate(112%);
   backdrop-filter: blur(var(--glass-veil-blur)) saturate(112%);
   box-shadow: var(--rim-veil), var(--shadow-glass-md);
-  animation: ya-pop-in var(--dur-fast) var(--ease-out);
   z-index: 45;
 }
 
@@ -1761,7 +1769,6 @@
 .filter-panel {
   border-radius: var(--radius-xl);
   padding: 16px 18px;
-  animation: ya-pop-in var(--dur-fast) var(--ease-out);
 }
 
 .filter-panel.ya-glass-strong {

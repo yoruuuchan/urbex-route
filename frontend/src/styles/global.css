@@ -130,6 +130,18 @@ a {
   box-shadow: var(--rim-veil), var(--shadow-glass-md);
 }
 
+[data-glass-enabled='false'] .glass-dew,
+[data-glass-enabled='false'] .glass-prism,
+[data-glass-enabled='false'] .glass-veil,
+[data-glass-enabled='false'] .ya-glass,
+[data-glass-enabled='false'] .ya-glass-strong,
+[data-glass-enabled='false'] [data-glass-tier] {
+  background: var(--bg-surface) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  text-shadow: none;
+}
+
 .glass-magnetic {
   display: inline-flex;
   pointer-events: auto;

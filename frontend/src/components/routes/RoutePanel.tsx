@@ -371,6 +371,7 @@ export function RoutePanel({
     lastTime: number;
     velocityY: number;
     moved: boolean;
+    halfZone: 'below' | 'above' | 'at';
   } | null>(null);
   const settleAnimation = useRef<AnimationPlaybackControls | null>(null);
   const releaseVelocity = useRef<number | null>(null);
@@ -885,6 +886,7 @@ export function RoutePanel({
       return;
     }
     if (editor.endKind !== endKind) {
+      glassHaptics.selection();
       changeEditor((current) => ({ ...current, endKind, destination: null }));
     }
     setPick(null);
@@ -923,14 +925,23 @@ export function RoutePanel({
     if (!e.isPrimary || e.button !== 0) return;
     if (e.target instanceof Element && e.target.closest('button, input, a')) return;
     settleAnimation.current?.stop();
+    const startLift = visualLift.get();
+    const startHeight = getRoutePanelHeight(startLift, collapsedLift);
+    const halfZone: 'below' | 'above' | 'at' =
+      startHeight <= heights.half - 12
+        ? 'below'
+        : startHeight >= heights.half + 12
+          ? 'above'
+          : 'at';
     sheetDragRef.current = {
       pointerId: e.pointerId,
       startY: e.clientY,
-      startLift: visualLift.get(),
+      startLift,
       lastY: e.clientY,
       lastTime: performance.now(),
       velocityY: 0,
       moved: false,
+      halfZone,
     };
     setSheetDragging(true);
     try {
@@ -958,12 +969,24 @@ export function RoutePanel({
 
     const lift = drag.startLift - rawDy;
     const expandedLift = heights.expanded + ROUTE_OPEN_SHEET_INSET;
-    if (lift > expandedLift) {
-      visualLift.set(expandedLift + applyRubberBand(lift - expandedLift, 34));
-    } else if (lift < collapsedLift) {
-      visualLift.set(collapsedLift + applyRubberBand(lift - collapsedLift, 22));
-    } else {
-      visualLift.set(lift);
+    const nextLift =
+      lift > expandedLift
+        ? expandedLift + applyRubberBand(lift - expandedLift, 34)
+        : lift < collapsedLift
+          ? collapsedLift + applyRubberBand(lift - collapsedLift, 22)
+          : lift;
+    visualLift.set(nextLift);
+
+    const curHeight = getRoutePanelHeight(nextLift, collapsedLift);
+    if (drag.halfZone === 'below' && curHeight >= heights.half + 12) {
+      drag.halfZone = 'above';
+      glassHaptics.selection();
+    } else if (drag.halfZone === 'above' && curHeight <= heights.half - 12) {
+      drag.halfZone = 'below';
+      glassHaptics.selection();
+    } else if (drag.halfZone === 'at') {
+      if (curHeight <= heights.half - 16) drag.halfZone = 'below';
+      else if (curHeight >= heights.half + 16) drag.halfZone = 'above';
     }
   };
 
@@ -988,27 +1011,36 @@ export function RoutePanel({
     setSheetDragging(false);
 
     if (cancelled) return;
+    const commitUserSnap = (nextSnap: MobileRouteSnap) => {
+      if (nextSnap !== mobileSnap) {
+        glassHaptics.snap();
+      }
+      onMobileSnapChange?.(nextSnap);
+    };
+
     if (!moved) {
-      onMobileSnapChange?.(
+      commitUserSnap(
         mobileSnap === 'collapsed' ? 'half' : mobileSnap === 'half' ? 'expanded' : 'half',
       );
       return;
     }
 
     if (vy < -0.4) {
-      onMobileSnapChange?.(finalHeight > heights.half * 0.85 ? 'expanded' : 'half');
+      commitUserSnap(finalHeight > heights.half * 0.85 ? 'expanded' : 'half');
       return;
     }
     if (vy > 0.36) {
-      onMobileSnapChange?.(finalHeight < heights.half * 1.15 ? 'collapsed' : 'half');
+      commitUserSnap(finalHeight < heights.half * 1.15 ? 'collapsed' : 'half');
       return;
     }
 
-    if (
-      mobileSnap === 'half' &&
-      getRoutePanelHeight(drag.startLift, collapsedLift) - finalHeight > 55
-    ) {
-      onMobileSnapChange?.('collapsed');
+    const startHeight = getRoutePanelHeight(drag.startLift, collapsedLift);
+    if (mobileSnap === 'half' && startHeight - finalHeight > 55) {
+      commitUserSnap('collapsed');
+      return;
+    }
+    if (mobileSnap === 'collapsed' && finalHeight - startHeight > 40) {
+      commitUserSnap('half');
       return;
     }
 
@@ -1016,11 +1048,11 @@ export function RoutePanel({
     const dHalf = Math.abs(finalHeight - heights.half);
     const dExpanded = Math.abs(finalHeight - heights.expanded);
     if (dCollapsed <= dHalf && dCollapsed <= dExpanded) {
-      onMobileSnapChange?.('collapsed');
+      commitUserSnap('collapsed');
     } else if (dExpanded <= dHalf) {
-      onMobileSnapChange?.('expanded');
+      commitUserSnap('expanded');
     } else {
-      onMobileSnapChange?.('half');
+      commitUserSnap('half');
     }
   };
 
@@ -1468,6 +1500,7 @@ export function RoutePanel({
                         onClick={() => {
                           setModeMenuOpen(false);
                           if (mode !== editor.mode) {
+                            glassHaptics.selection();
                             changeEditor((current) => ({ ...current, mode }));
                           }
                         }}

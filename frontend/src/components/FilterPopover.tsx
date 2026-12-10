@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { motion, useReducedMotion } from 'motion/react';
 import NumberFlow from '@number-flow/react';
 import { Crosshair, MapPin, RotateCcw, X } from 'lucide-react';
 import {
@@ -15,6 +16,7 @@ import {
 import { getFriendlyErrorMessage } from '../api/client';
 import { formatCoordPair } from '../utils/format';
 import { glassHaptics } from '../utils/glassHaptics';
+import { GLASS_SPRING } from '../utils/glassOptics';
 import { getPreciseLocation } from '../utils/location';
 
 export interface ActiveFilters {
@@ -89,6 +91,7 @@ export function FilterPopover({
   onChooseMapCenter,
 }: FilterPopoverProps) {
   const totalSelected = countActiveFilters(value);
+  const reduceMotion = useReducedMotion();
   const [locating, setLocating] = useState(false);
   const [locationError, setLocationError] = useState('');
   const attempt = useRef(0);
@@ -141,12 +144,23 @@ export function FilterPopover({
   if (isMobile) {
     const hasRegionOrCollection = collections.length > 0 || cities.length > 0 || districts.length > 0;
     return (
-      <div className="modal-scrim bottom" onClick={onClose}>
-        <section
-          className="am-sheet-full am-filter-sheet"
+      <motion.div
+        className="modal-scrim bottom"
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        exit={{ opacity: 0 }}
+        transition={{ duration: reduceMotion ? 0.01 : 0.16 }}
+        onClick={onClose}
+      >
+        <motion.section
+          className="am-sheet-full am-motion-sheet am-filter-sheet"
           role="dialog"
           aria-modal="true"
           aria-label="筛选收藏"
+          initial={reduceMotion ? { opacity: 0 } : { y: 64, opacity: 0 }}
+          animate={{ y: 0, opacity: 1 }}
+          exit={reduceMotion ? { opacity: 0 } : { y: 56, opacity: 0 }}
+          transition={GLASS_SPRING}
           onClick={(e) => e.stopPropagation()}
         >
           <div className="am-full-sheet-head">
@@ -329,7 +343,10 @@ export function FilterPopover({
                         type="button"
                         aria-pressed={value.updatedWithinDays === opt.days}
                         className={`am-chip ${value.updatedWithinDays === opt.days ? 'selected' : ''}`}
-                        onClick={() => selectFilterChange({ ...value, updatedWithinDays: opt.days })}
+                        onClick={() => {
+                          if (value.updatedWithinDays === opt.days) return;
+                          selectFilterChange({ ...value, updatedWithinDays: opt.days });
+                        }}
                       >
                         {opt.label}
                       </button>
@@ -360,13 +377,14 @@ export function FilterPopover({
                         type="button"
                         aria-pressed={value.radiusMeters === opt.meters}
                         className={`am-chip ${value.radiusMeters === opt.meters ? 'selected' : ''}`}
-                        onClick={() =>
+                        onClick={() => {
+                          if (value.radiusMeters === opt.meters) return;
                           selectFilterChange({
                             ...value,
                             radiusMeters: opt.meters,
                             distanceCenter: opt.meters ? value.distanceCenter : null,
-                          })
-                        }
+                          });
+                        }}
                       >
                         {opt.label}
                       </button>
@@ -429,8 +447,8 @@ export function FilterPopover({
               <span>个结果</span>
             </button>
           </div>
-        </section>
-      </div>
+        </motion.section>
+      </motion.div>
     );
   }
 
@@ -471,7 +489,7 @@ export function FilterPopover({
                 type="button"
                 aria-pressed={value.status.includes(st)}
                 className={`ya-chip ${value.status.includes(st) ? 'selected' : ''}`}
-                onClick={() => onChange({ ...value, status: toggleItem(value.status, st) })}
+                onClick={() => selectFilterChange({ ...value, status: toggleItem(value.status, st) })}
               >
                 {PLACE_STATUS_LABELS[st]}
               </button>
@@ -489,7 +507,7 @@ export function FilterPopover({
                 aria-pressed={value.accessStatus.includes(acc)}
                 className={`ya-chip ${value.accessStatus.includes(acc) ? 'selected' : ''}`}
                 onClick={() =>
-                  onChange({ ...value, accessStatus: toggleItem(value.accessStatus, acc) })
+                  selectFilterChange({ ...value, accessStatus: toggleItem(value.accessStatus, acc) })
                 }
               >
                 {ACCESS_STATUS_LABELS[acc]}
@@ -507,7 +525,7 @@ export function FilterPopover({
                 type="button"
                 aria-pressed={value.category.includes(cat)}
                 className={`ya-chip ${value.category.includes(cat) ? 'selected' : ''}`}
-                onClick={() => onChange({ ...value, category: toggleItem(value.category, cat) })}
+                onClick={() => selectFilterChange({ ...value, category: toggleItem(value.category, cat) })}
               >
                 {cat}
               </button>
@@ -528,7 +546,7 @@ export function FilterPopover({
                   className={`ya-chip ${value.collectionId === collection.id ? 'selected' : ''}`}
                   aria-pressed={value.collectionId === collection.id}
                   onClick={() =>
-                    onChange({
+                    selectFilterChange({
                       ...value,
                       collectionId: value.collectionId === collection.id ? null : collection.id,
                     })
@@ -558,7 +576,7 @@ export function FilterPopover({
                     key={name}
                     aria-pressed={value[key].includes(name)}
                     className={`ya-chip ${value[key].includes(name) ? 'selected' : ''}`}
-                    onClick={() => onChange({ ...value, [key]: toggleItem(value[key], name) })}
+                    onClick={() => selectFilterChange({ ...value, [key]: toggleItem(value[key], name) })}
                   >
                     {name}
                   </button>
@@ -576,7 +594,10 @@ export function FilterPopover({
                 type="button"
                 aria-pressed={value.updatedWithinDays === opt.days}
                 className={`ya-chip ${value.updatedWithinDays === opt.days ? 'selected' : ''}`}
-                onClick={() => onChange({ ...value, updatedWithinDays: opt.days })}
+                onClick={() => {
+                  if (value.updatedWithinDays === opt.days) return;
+                  selectFilterChange({ ...value, updatedWithinDays: opt.days });
+                }}
               >
                 {opt.label}
               </button>
@@ -607,13 +628,14 @@ export function FilterPopover({
                 type="button"
                 aria-pressed={value.radiusMeters === opt.meters}
                 className={`ya-chip ${value.radiusMeters === opt.meters ? 'selected' : ''}`}
-                onClick={() =>
-                  onChange({
+                onClick={() => {
+                  if (value.radiusMeters === opt.meters) return;
+                  selectFilterChange({
                     ...value,
                     radiusMeters: opt.meters,
                     distanceCenter: opt.meters ? value.distanceCenter : null,
-                  })
-                }
+                  });
+                }}
               >
                 {opt.label}
               </button>
@@ -667,5 +689,25 @@ export function FilterPopover({
     </div>
   );
 
-  return <div className="filter-popover-anchor">{content}</div>;
+  return (
+    <motion.div
+      className="filter-popover-anchor"
+      style={{ transformOrigin: 'top left' }}
+      initial={reduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: -4 }}
+      animate={{ opacity: 1, scale: 1, y: 0 }}
+      exit={
+        reduceMotion
+          ? { opacity: 0, transition: { duration: 0.08 } }
+          : {
+              opacity: 0,
+              scale: 0.96,
+              y: -4,
+              transition: { ...GLASS_SPRING, opacity: { duration: 0.14 } },
+            }
+      }
+      transition={{ ...GLASS_SPRING, opacity: { duration: 0.16 } }}
+    >
+      {content}
+    </motion.div>
+  );
 }

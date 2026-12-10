@@ -57,9 +57,11 @@ import { useAppPreferences } from '../utils/appPreferences';
 import { glassHaptics } from '../utils/glassHaptics';
 import { applyRubberBand, GLASS_SPRING } from '../utils/glassOptics';
 import { buildExternalNavUrl, NAV_APP_LABELS } from '../utils/routes';
-import { sharePlace } from '../utils/sharing';
+import { copyTextToClipboard, sharePlace } from '../utils/sharing';
 import { useUserProfile } from '../utils/userProfile';
 import { CategoryBadge } from './CategoryBadge';
+import { GlassConfirmDialog } from './glass/GlassConfirmDialog';
+import { GlassMenu } from './glass/GlassMenu';
 import { TextMorph } from './glass/TextMorph';
 import { LiquidGlassLayer } from './glass/LiquidGlassLayer';
 
@@ -202,11 +204,17 @@ export function PlaceDetailPanel({
   const coordDatumLabel = prefs.coordFormat === 'wgs84' ? 'WGS-84' : 'GCJ-02';
   const getPreferredCoord = (target: PlaceDetail) =>
     prefs.coordFormat === 'wgs84' ? target.coordinate : target.amapCoordinate;
-  const copyPreferredCoord = (target: PlaceDetail) => {
+  const copyPreferredCoord = async (target: PlaceDetail) => {
     const coord = getPreferredCoord(target);
     const coordStr = `${coord.lat.toFixed(6)}, ${coord.lng.toFixed(6)}`;
-    navigator.clipboard?.writeText(coordStr);
-    onCopySuccess(`已复制 ${coordDatumLabel} 坐标`);
+    const ok = await copyTextToClipboard(coordStr);
+    if (ok) {
+      glassHaptics.confirm();
+      onCopySuccess(`已复制 ${coordDatumLabel} 坐标`);
+    } else {
+      glassHaptics.reject();
+      onCopySuccess('复制坐标失败，请重试');
+    }
   };
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -219,6 +227,7 @@ export function PlaceDetailPanel({
     lastTime: number;
     velocityY: number;
     moved: boolean;
+    halfZone: 'below' | 'above' | 'at';
   } | null>(null);
   const settleAnimation = useRef<AnimationPlaybackControls | null>(null);
   const releaseVelocity = useRef<number | null>(null);
@@ -376,14 +385,23 @@ export function PlaceDetailPanel({
     if (!e.isPrimary || e.button !== 0) return;
     if (e.target instanceof Element && e.target.closest('button, input, a')) return;
     settleAnimation.current?.stop();
+    const startLift = visualLift.get();
+    const startHeight = getDetailPanelHeight(startLift, collapsedLift);
+    const halfZone: 'below' | 'above' | 'at' =
+      startHeight <= heights.half - 12
+        ? 'below'
+        : startHeight >= heights.half + 12
+          ? 'above'
+          : 'at';
     sheetDragRef.current = {
       pointerId: e.pointerId,
       startY: e.clientY,
-      startLift: visualLift.get(),
+      startLift,
       lastY: e.clientY,
       lastTime: performance.now(),
       velocityY: 0,
       moved: false,
+      halfZone,
     };
     setSheetDragging(true);
     try {
@@ -411,12 +429,24 @@ export function PlaceDetailPanel({
 
     const lift = drag.startLift - rawDy;
     const expandedLift = heights.expanded + DETAIL_OPEN_SHEET_INSET;
-    if (lift > expandedLift) {
-      visualLift.set(expandedLift + applyRubberBand(lift - expandedLift, 34));
-    } else if (lift < collapsedLift) {
-      visualLift.set(collapsedLift + applyRubberBand(lift - collapsedLift, 22));
-    } else {
-      visualLift.set(lift);
+    const nextLift =
+      lift > expandedLift
+        ? expandedLift + applyRubberBand(lift - expandedLift, 34)
+        : lift < collapsedLift
+          ? collapsedLift + applyRubberBand(lift - collapsedLift, 22)
+          : lift;
+    visualLift.set(nextLift);
+
+    const curHeight = getDetailPanelHeight(nextLift, collapsedLift);
+    if (drag.halfZone === 'below' && curHeight >= heights.half + 12) {
+      drag.halfZone = 'above';
+      glassHaptics.selection();
+    } else if (drag.halfZone === 'above' && curHeight <= heights.half - 12) {
+      drag.halfZone = 'below';
+      glassHaptics.selection();
+    } else if (drag.halfZone === 'at') {
+      if (curHeight <= heights.half - 16) drag.halfZone = 'below';
+      else if (curHeight >= heights.half + 16) drag.halfZone = 'above';
     }
   };
 
@@ -803,22 +833,20 @@ export function PlaceDetailPanel({
           <ChevronDown size={13} strokeWidth={2} />
         </button>
 
-        {statusMenuOpen && (
-          <div className="inline-menu ya-glass-strong" data-glass-tier="veil">
-            <div className="inline-menu-head">切换个人状态</div>
-            {PLACE_STATUS_ORDER.map((st) => (
-              <button
-                key={st}
-                type="button"
-                className={`inline-menu-item ${place.status === st ? 'selected' : ''}`}
-                onClick={() => handleStatusPick(st)}
-              >
-                <span>{PLACE_STATUS_LABELS[st]}</span>
-                {place.status === st && <Check size={14} strokeWidth={2.2} />}
-              </button>
-            ))}
-          </div>
-        )}
+        <GlassMenu open={statusMenuOpen} className="inline-menu">
+          <div className="inline-menu-head">切换个人状态</div>
+          {PLACE_STATUS_ORDER.map((st) => (
+            <button
+              key={st}
+              type="button"
+              className={`inline-menu-item ${place.status === st ? 'selected' : ''}`}
+              onClick={() => handleStatusPick(st)}
+            >
+              <span>{PLACE_STATUS_LABELS[st]}</span>
+              {place.status === st && <Check size={14} strokeWidth={2.2} />}
+            </button>
+          ))}
+        </GlassMenu>
       </div>
 
       {/* Access status + info date quick selector */}
@@ -841,68 +869,49 @@ export function PlaceDetailPanel({
           <ChevronDown size={13} strokeWidth={2} />
         </button>
 
-        {accessMenuOpen && (
-          <div className="inline-menu wide ya-glass-strong" data-glass-tier="veil">
-            <div className="inline-menu-head">能不能进与情报时间</div>
-            <div className="inline-menu-date">
-              <label htmlFor="quick-access-date">情报时间（可选，如 2026-11）</label>
-              <input
-                id="quick-access-date"
-                type="text"
-                className="ya-input"
-                placeholder="YYYY-MM 或 YYYY-MM-DD"
-                value={accessDateDraft}
-                onChange={(e) => setAccessDateDraft(e.target.value)}
-              />
-            </div>
-            {ACCESS_STATUS_ORDER.map((acc) => (
-              <button
-                key={acc}
-                type="button"
-                className={`inline-menu-item ${place.accessStatus === acc ? 'selected' : ''}`}
-                onClick={() => handleAccessPick(acc)}
-              >
-                <span>{ACCESS_STATUS_LABELS[acc]}（{ACCESS_STATUS_DETAIL_LABELS[acc]}）</span>
-                {place.accessStatus === acc && <Check size={14} strokeWidth={2.2} />}
-              </button>
-            ))}
+        <GlassMenu open={accessMenuOpen} className="inline-menu wide">
+          <div className="inline-menu-head">能不能进与情报时间</div>
+          <div className="inline-menu-date">
+            <label htmlFor="quick-access-date">情报时间（可选，如 2026-11）</label>
+            <input
+              id="quick-access-date"
+              type="text"
+              className="ya-input"
+              placeholder="YYYY-MM 或 YYYY-MM-DD"
+              value={accessDateDraft}
+              onChange={(e) => setAccessDateDraft(e.target.value)}
+            />
           </div>
-        )}
+          {ACCESS_STATUS_ORDER.map((acc) => (
+            <button
+              key={acc}
+              type="button"
+              className={`inline-menu-item ${place.accessStatus === acc ? 'selected' : ''}`}
+              onClick={() => handleAccessPick(acc)}
+            >
+              <span>{ACCESS_STATUS_LABELS[acc]}（{ACCESS_STATUS_DETAIL_LABELS[acc]}）</span>
+              {place.accessStatus === acc && <Check size={14} strokeWidth={2.2} />}
+            </button>
+          ))}
+        </GlassMenu>
       </div>
     </div>
   ) : null;
 
   // Delete confirmation modal
-  const deleteModal = confirmDelete && place && (
-    <div className="modal-scrim center" onClick={() => setConfirmDelete(false)}>
-      <div className="confirm-dialog ya-surface" onClick={(e) => e.stopPropagation()}>
-        <h3>删除「{place.name}」？</h3>
-        <p>删除后地点会先移出地图和路线清单，几秒内仍可以通过提示栏撤销恢复。</p>
-        <div className="confirm-actions">
-          <button
-            type="button"
-            className="ya-btn ya-btn-secondary"
-            onClick={() => setConfirmDelete(false)}
-            disabled={deleting}
-          >
-            取消
-          </button>
-          <button
-            type="button"
-            className="ya-btn ya-btn-danger"
-            onClick={handleConfirmDelete}
-            disabled={deleting}
-          >
-            {deleting ? (
-              <span className="ya-breathe" />
-            ) : (
-              <Trash2 size={15} strokeWidth={1.75} />
-            )}
-            <span>{deleting ? '删除中…' : '确认删除'}</span>
-          </button>
-        </div>
-      </div>
-    </div>
+  const deleteModal = (
+    <GlassConfirmDialog
+      open={Boolean(confirmDelete && place)}
+      title={place ? `删除「${place.name}」？` : '删除地点？'}
+      description="删除后地点会先移出地图和路线清单，几秒内仍可以通过提示栏撤销恢复。"
+      confirmLabel="确认删除"
+      tone="danger"
+      busy={deleting}
+      onConfirm={handleConfirmDelete}
+      onCancel={() => {
+        if (!deleting) setConfirmDelete(false);
+      }}
+    />
   );
 
   // ---------------- MOBILE APPLE MAPS BOTTOM SHEET (图11–图14 + 底部折叠浮窗) ----------------
@@ -965,7 +974,10 @@ export function PlaceDetailPanel({
                 onClick={() => {
                   if (!place) return;
                   void sharePlace(place).then((result) => {
-                    if (result) onCopySuccess(result);
+                    if (result) {
+                      glassHaptics.confirm();
+                      onCopySuccess(result);
+                    }
                   });
                 }}
               >
@@ -1401,7 +1413,10 @@ export function PlaceDetailPanel({
                   title="分享地点"
                   onClick={() => {
                     void sharePlace(place).then((result) => {
-                      if (result) onCopySuccess(result);
+                      if (result) {
+                        glassHaptics.confirm();
+                        onCopySuccess(result);
+                      }
                     });
                   }}
                 >

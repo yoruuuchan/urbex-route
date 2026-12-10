@@ -18,6 +18,7 @@ interface DroneHudOverlayProps {
   userWgsCoord?: { lng: number; lat: number } | null;
   diveActive?: boolean;
   diveTelemetry?: EarthDiveTelemetry | null;
+  handoffSettling?: boolean;
   is3dBuildings?: boolean;
   onToggle3dView?: () => void;
   onToggleSatellite: () => void;
@@ -165,6 +166,7 @@ export function DroneHudOverlay({
   userWgsCoord,
   diveActive = false,
   diveTelemetry = null,
+  handoffSettling = false,
   is3dBuildings = false,
   onToggle3dView,
   onToggleSatellite,
@@ -204,6 +206,8 @@ export function DroneHudOverlay({
   const gyroLastRawPitchRef = useRef<number | null>(null);
   const horizonLevelLockRef = useRef<'init' | 'armed' | 'locked'>('init');
   const northSnapLockRef = useRef<'init' | 'armed' | 'locked'>('init');
+  const lastMagneticHapticAtRef = useRef(0);
+  const autoRotateUntilRef = useRef(0);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -349,11 +353,24 @@ export function DroneHudOverlay({
   }, [isMoving]);
 
   const isDiving = Boolean(diveActive || diveTelemetry !== null);
+  const isMagneticMuted = isDiving || handoffSettling;
   const diveP = diveTelemetry ? diveTelemetry.progress : diveActive ? 0 : 1;
 
-  // Hysteresis-guarded 0 deg gyro horizon level lock (muted during the orbital dive sequence)
+  // Mute programmatic rotation transitions (3D buildings toggle / handoff settle) for True North snap
   useEffect(() => {
-    if (isDiving || !gyroAttitude.active) {
+    autoRotateUntilRef.current = performance.now() + 750;
+  }, [is3dBuildings, isMagneticMuted]);
+
+  const tryClaimMagneticHaptic = (windowMs = 140): boolean => {
+    const now = performance.now();
+    if (now - lastMagneticHapticAtRef.current < windowMs) return false;
+    lastMagneticHapticAtRef.current = now;
+    return true;
+  };
+
+  // Hysteresis-guarded 0 deg gyro horizon level lock (muted during orbital dive and handoff settle)
+  useEffect(() => {
+    if (isMagneticMuted || !gyroAttitude.active) {
       horizonLevelLockRef.current = 'init';
       return;
     }
@@ -365,15 +382,17 @@ export function DroneHudOverlay({
     }
     if (state === 'armed' && absRoll <= 1.5) {
       horizonLevelLockRef.current = 'locked';
-      glassHaptics.selection();
+      if (tryClaimMagneticHaptic()) {
+        glassHaptics.selection();
+      }
     } else if (state === 'locked' && absRoll >= 5) {
       horizonLevelLockRef.current = 'armed';
     }
-  }, [isDiving, gyroAttitude.active, gyroAttitude.rollDeg]);
+  }, [isMagneticMuted, gyroAttitude.active, gyroAttitude.rollDeg]);
 
   // Hysteresis-guarded 000 deg True North snap when manually rotating the 3D buildings view
   useEffect(() => {
-    if (isDiving || !is3dBuildings || !camera.supports3d) {
+    if (isMagneticMuted || !is3dBuildings || !camera.supports3d) {
       northSnapLockRef.current = 'init';
       return;
     }
@@ -385,11 +404,14 @@ export function DroneHudOverlay({
     }
     if (state === 'armed' && northDist <= 2) {
       northSnapLockRef.current = 'locked';
-      glassHaptics.snap();
+      const isProgrammatic = performance.now() < autoRotateUntilRef.current;
+      if (!isProgrammatic && isMoving && tryClaimMagneticHaptic()) {
+        glassHaptics.snap();
+      }
     } else if (state === 'locked' && northDist >= 6) {
       northSnapLockRef.current = 'armed';
     }
-  }, [isDiving, is3dBuildings, camera.supports3d, camera.rotation]);
+  }, [isMagneticMuted, is3dBuildings, camera.supports3d, camera.rotation, isMoving]);
 
   const activeLng = diveTelemetry
     ? diveTelemetry.targetLng
@@ -474,7 +496,6 @@ export function DroneHudOverlay({
   }, [coordCopyText, coordSystem, onNotify]);
 
   const handleDropPin = useCallback(() => {
-    glassHaptics.drop();
     onExit();
     onDropPin({
       lng: camera.wgsLng,

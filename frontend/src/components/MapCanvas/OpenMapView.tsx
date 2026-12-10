@@ -186,9 +186,20 @@ export const OpenMapView = forwardRef<MapCameraHandle, OpenMapViewProps>(functio
     map.on('zoomend moveend', updateScale);
     updateScale();
 
+    // Unified long-press / contextmenu / pick submission with gesture deduplication
+    let lpTimer: number | null = null;
+    let lpStart: { x: number; y: number } | null = null;
+    let lastLongPressAt = 0;
+    const clearLp = () => {
+      if (lpTimer !== null) {
+        window.clearTimeout(lpTimer);
+        lpTimer = null;
+      }
+      lpStart = null;
+    };
+
     map.on('click', (evt: L.LeafletMouseEvent) => {
       if (pickModeRef.current) {
-        glassHaptics.drop();
         callbacksRef.current.onMapPick({
           lng: evt.latlng.lng,
           lat: evt.latlng.lat,
@@ -201,7 +212,9 @@ export const OpenMapView = forwardRef<MapCameraHandle, OpenMapViewProps>(functio
 
     map.on('contextmenu', (evt: L.LeafletMouseEvent) => {
       evt.originalEvent.preventDefault();
-      glassHaptics.drop();
+      clearLp();
+      if (performance.now() - lastLongPressAt < 700) return;
+      lastLongPressAt = performance.now();
       callbacksRef.current.onMapPick({
         lng: evt.latlng.lng,
         lat: evt.latlng.lat,
@@ -209,29 +222,24 @@ export const OpenMapView = forwardRef<MapCameraHandle, OpenMapViewProps>(functio
       });
     });
 
-    // Touch long-press support for mobile map picking
-    let lpTimer: number | null = null;
-    let lpStart: { x: number; y: number } | null = null;
-    const clearLp = () => {
-      if (lpTimer !== null) {
-        window.clearTimeout(lpTimer);
-        lpTimer = null;
-      }
-      lpStart = null;
-    };
+    map.on('movestart zoomstart dragstart', clearLp);
+
     const onTouchStart = (e: TouchEvent) => {
-      if (e.touches.length !== 1) {
-        clearLp();
-        return;
-      }
+      clearLp();
+      if (e.touches.length !== 1) return;
       const t = e.touches[0];
       lpStart = { x: t.clientX, y: t.clientY };
       lpTimer = window.setTimeout(() => {
         if (!lpStart) return;
+        const now = performance.now();
+        if (now - lastLongPressAt < 700) {
+          clearLp();
+          return;
+        }
+        lastLongPressAt = now;
         const rect = el.getBoundingClientRect();
         const pt = L.point(lpStart.x - rect.left, lpStart.y - rect.top);
         const latlng = map.containerPointToLatLng(pt);
-        glassHaptics.drop();
         callbacksRef.current.onMapPick({
           lng: latlng.lng,
           lat: latlng.lat,
@@ -241,7 +249,11 @@ export const OpenMapView = forwardRef<MapCameraHandle, OpenMapViewProps>(functio
       }, 560);
     };
     const onTouchMove = (e: TouchEvent) => {
-      if (!lpStart || e.touches.length !== 1) return;
+      if (!lpStart) return;
+      if (e.touches.length !== 1) {
+        clearLp();
+        return;
+      }
       const t = e.touches[0];
       if (Math.hypot(t.clientX - lpStart.x, t.clientY - lpStart.y) > 10) clearLp();
     };

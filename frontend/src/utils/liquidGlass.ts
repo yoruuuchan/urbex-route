@@ -92,6 +92,11 @@ function isGlassTier(value: string | undefined): value is GlassTier {
   return value === 'dew' || value === 'prism' || value === 'veil';
 }
 
+function isGlassEnabled(): boolean {
+  if (typeof document === 'undefined') return true;
+  return document.documentElement.getAttribute('data-glass-enabled') !== 'false';
+}
+
 function isSatelliteLayerActive(): boolean {
   return Boolean(document.querySelector('.map-stage[data-map-layer="satellite"]'));
 }
@@ -99,7 +104,9 @@ function isSatelliteLayerActive(): boolean {
 function resolveGlassTier(el: HTMLElement): GlassTier {
   if (
     isSatelliteLayerActive() &&
-    el.closest('.top-controls, .map-controls, .map-bottom-meta, .map-pick-banner, .am-map-fab-stack')
+    el.closest(
+      '.top-controls, .map-controls, .map-bottom-meta, .map-pick-banner, .am-map-fab-stack, .am-search-pill, .am-detail-top, .am-route-top, .am-glass-action-pill',
+    )
   ) {
     return 'veil';
   }
@@ -379,7 +386,7 @@ function buildBackdropValue(tier: GlassTier, filterId: string): string {
 }
 
 function applyRefractionToElement(el: HTMLElement): void {
-  if (el.hasAttribute('data-glass-host')) {
+  if (!isGlassEnabled() || el.hasAttribute('data-glass-host')) {
     if (el.dataset.lgFilter) {
       delete el.dataset.lgFilter;
       el.style.removeProperty('backdrop-filter');
@@ -461,6 +468,14 @@ export function initLiquidGlassPointer(): void {
 
     const scan = () => {
       pending = false;
+      if (!isGlassEnabled()) {
+        document.querySelectorAll<HTMLElement>('[data-lg-filter]').forEach((node) => {
+          resizeObs.unobserve(node);
+          tracked.delete(node);
+          clearRefractionFromElement(node);
+        });
+        return;
+      }
       const activeNodes = new Set(
         Array.from(document.querySelectorAll<HTMLElement>(REFRACT_SELECTOR)).filter(
           (el) => !el.hasAttribute('data-glass-host'),
@@ -493,7 +508,7 @@ export function initLiquidGlassPointer(): void {
       childList: true,
       subtree: true,
       attributes: true,
-      attributeFilter: ['data-map-layer', 'data-glass-tier'],
+      attributeFilter: ['data-map-layer', 'data-glass-tier', 'data-glass-enabled'],
     });
     scheduleScan();
   }
@@ -516,6 +531,10 @@ export function initLiquidGlassPointer(): void {
     window.addEventListener(
       'pointermove',
       (event: PointerEvent) => {
+        if (!isGlassEnabled()) {
+          clearActive();
+          return;
+        }
         const target =
           event.target instanceof Element
             ? event.target.closest<HTMLElement>(INTERACTIVE_SELECTOR)
@@ -549,6 +568,7 @@ export function initLiquidGlassPointer(): void {
   window.addEventListener(
     'pointerdown',
     (event: PointerEvent) => {
+      if (!isGlassEnabled()) return;
       const target =
         event.target instanceof Element
           ? event.target.closest<HTMLElement>(INTERACTIVE_SELECTOR)

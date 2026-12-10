@@ -21,7 +21,7 @@ export async function shareOrDownloadBlob(
   blob: Blob,
   fileName: string,
   title: string,
-): Promise<string> {
+): Promise<string | null> {
   if (isNativeApp()) {
     try {
       const base64 = await blobToBase64(blob);
@@ -38,8 +38,8 @@ export async function shareOrDownloadBlob(
       });
       return '已打开系统分享与保存';
     } catch (err) {
-      if (err instanceof Error && /cancel/i.test(err.message)) {
-        return '已取消分享';
+      if (err instanceof Error && /cancel|abort|dismiss/i.test(err.message)) {
+        return null;
       }
     }
   }
@@ -121,7 +121,7 @@ export async function shareTextNative(
       await Share.share({ title, text: content, dialogTitle: title });
       return '已打开系统分享';
     } catch (err) {
-      if (err instanceof Error && /cancel/i.test(err.message)) return null;
+      if (err instanceof Error && /cancel|abort|dismiss/i.test(err.message)) return null;
     }
   }
   if (canNativeShareText()) {

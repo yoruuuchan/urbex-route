@@ -803,9 +803,14 @@ export function MobileHomeSheet({
       return;
     }
 
-    // Also allow gentle downward drag from half (> 55px) to collapse cleanly
-    if (snap === 'half' && getPanelHeight(drag.startLift, collapsedLift) - finalHeight > 55) {
+    // Gentle drag thresholds from half -> collapsed and collapsed -> half (unified with Detail & Route sheets)
+    const startHeight = getPanelHeight(drag.startLift, collapsedLift);
+    if (snap === 'half' && startHeight - finalHeight > 55) {
       commitUserSnap('collapsed');
+      return;
+    }
+    if (snap === 'collapsed' && finalHeight - startHeight > 40) {
+      commitUserSnap('half');
       return;
     }
 
@@ -863,8 +868,16 @@ export function MobileHomeSheet({
     }
     if (tracker.count === 10) {
       tracker.count = 0;
-      // Keep taps 1-9 completely silent; fire a single sudden ignition cue on the 10th tap.
-      fpvHaptics.play('ignition');
+      const reduceMotion =
+        typeof window !== 'undefined' &&
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      // Keep taps 1-9 completely silent; match the entry tactile cue to the active visual path.
+      if (reduceMotion) {
+        glassHaptics.snap();
+      } else {
+        fpvHaptics.play('ignition');
+      }
       // Trigger iOS DeviceOrientation permission inside the user tap gesture before entering FPV mode.
       void requestFpvGyroPermission();
       setSubview('home');
@@ -1899,7 +1912,9 @@ export function MobileHomeSheet({
         places={orderedSavedPlaces}
         pinnedIds={pinnedIds}
         onTogglePin={(place) => {
-          togglePin(place.id);
+          const pinned = togglePin(place.id);
+          if (pinned) glassHaptics.snap();
+          else glassHaptics.selection();
         }}
         onOpenAddNewPlace={onOpenAddSheet}
         onClose={() => setPinSheetOpen(false)}

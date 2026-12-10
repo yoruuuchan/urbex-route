@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { App as CapApp } from '@capacitor/app';
 import { StatusBar, Style as StatusBarStyle } from '@capacitor/status-bar';
-import { useMotionValue, useTransform } from 'motion/react';
+import { AnimatePresence, useMotionValue, useTransform } from 'motion/react';
 import {
   api,
   getFriendlyErrorMessage,
@@ -232,6 +232,7 @@ export function App() {
   const mapPicker = useRef<{
     accept: (coordinate: CoordinateInput) => void;
     cancel?: () => void;
+    haptic?: 'drop' | 'snap' | 'selection';
   } | null>(null);
 
   // Toasts
@@ -601,12 +602,15 @@ export function App() {
         `当前位置 (${snapshot.gcj02.lat.toFixed(6)}, ${snapshot.gcj02.lng.toFixed(6)})`;
       const copied = await copyTextToClipboard(copyLabel);
       if (copied) {
+        glassHaptics.confirm();
         pushToast(`已复制地点名称「${copyLabel}」`, { tone: 'ok' });
         return true;
       }
+      glassHaptics.reject();
       pushToast('复制失败，当前浏览器限制写入剪贴板', { tone: 'error' });
       return false;
     } catch (err) {
+      glassHaptics.reject();
       pushToast(getFriendlyErrorMessage(err, '获取当前位置失败'), { tone: 'error' });
       return false;
     }
@@ -628,8 +632,10 @@ export function App() {
       setFilterOpen(false);
       setSurface({ kind: 'create' });
       mapRef.current?.flyTo(gcjLng, gcjLat, 16);
+      glassHaptics.snap();
       pushToast('已标记当前位置，可补充地点信息后保存', { tone: 'ok' });
     } catch (err) {
+      glassHaptics.reject();
       pushToast(getFriendlyErrorMessage(err, '定位失败，可直接点「地图选点」落针'), {
         tone: 'error',
       });
@@ -644,8 +650,12 @@ export function App() {
           basket.items.find((p) => p.id === placeId) ??
           (await api.getPlace(placeId));
         const res = await sharePlace(target);
-        if (res) pushToast(res, { tone: 'ok' });
+        if (res) {
+          glassHaptics.confirm();
+          pushToast(res, { tone: 'ok' });
+        }
       } catch (err) {
+        glassHaptics.reject();
         pushToast(getFriendlyErrorMessage(err, `分享「${fallbackName}」失败`), { tone: 'error' });
       }
     },
@@ -657,8 +667,10 @@ export function App() {
       try {
         await api.deleteSavedRoute(routeId);
         setSavedRoutes((current) => current.filter((route) => route.id !== routeId));
+        glassHaptics.confirm();
         pushToast(`已删除路线「${title}」`, { tone: 'info' });
       } catch (err) {
+        glassHaptics.reject();
         pushToast(getFriendlyErrorMessage(err, `删除路线「${title}」失败`), { tone: 'error' });
       }
     },
@@ -822,8 +834,10 @@ export function App() {
         setLightboxIndex(refreshed.images.length - 1);
       }
       await Promise.all([fetchPlaces(), api.getBasket().then(setBasket)]);
+      glassHaptics.confirm();
       pushToast('已删除参考图，封面已同步更新', { tone: 'ok' });
     } catch (err) {
+      glassHaptics.reject();
       pushToast(getFriendlyErrorMessage(err, '删除图片失败'), { tone: 'error' });
     }
   };
@@ -949,6 +963,7 @@ export function App() {
                 api.getPlaceFilters().then(setFilterOptions),
                 api.getBasket().then(setBasket),
               ]);
+              glassHaptics.confirm();
               pushToast(
                 deleted.length === 1
                   ? `已撤销删除「${deleted[0].name}」`
@@ -956,6 +971,7 @@ export function App() {
                 { tone: 'ok' },
               );
             } catch (restoreErr) {
+              glassHaptics.reject();
               pushToast(getFriendlyErrorMessage(restoreErr, '撤销删除失败'), { tone: 'error' });
             }
           })();
@@ -977,14 +993,17 @@ export function App() {
       if (relocatingPlace) {
         setPickMode(false);
         setDraftPin(null);
+        glassHaptics.drop();
         try {
           const updated = await api.updatePlace(relocatingPlace.id, { coordinate: coord });
           setPlaceDetail(updated);
           setSurface({ kind: 'detail', placeId: updated.id });
           await Promise.all([fetchPlaces(), api.getBasket().then(setBasket)]);
           mapRef.current?.flyTo(updated.amapCoordinate.lng, updated.amapCoordinate.lat);
+          glassHaptics.confirm();
           pushToast(`已更新「${updated.name}」的位置`, { tone: 'ok' });
         } catch (err) {
+          glassHaptics.reject();
           pushToast(getFriendlyErrorMessage(err, '更新坐标失败'), { tone: 'error' });
         } finally {
           setRelocatingPlace(null);
@@ -993,6 +1012,7 @@ export function App() {
       }
 
       // Case 2: Picking coordinate for Create / Edit form (or long-press anywhere)
+      glassHaptics.drop();
       setDraftPin({ lng: displayPair[0], lat: displayPair[1] });
       setPickedFormCoord({
         coordinate: coord,
@@ -1132,10 +1152,11 @@ export function App() {
     label: string,
     accept: (coordinate: CoordinateInput) => void,
     cancel?: () => void,
+    haptic: 'drop' | 'snap' | 'selection' = 'drop',
   ) {
     setFilterOpen(false);
     setDraftPin(null);
-    mapPicker.current = { accept, cancel };
+    mapPicker.current = { accept, cancel, haptic };
     setMapPickLabel(label);
   }
 
@@ -1148,6 +1169,10 @@ export function App() {
     const picker = mapPicker.current;
     if (picker) {
       stopMapPick();
+      const semantic = picker.haptic ?? 'drop';
+      if (semantic === 'selection') glassHaptics.selection();
+      else if (semantic === 'snap') glassHaptics.snap();
+      else glassHaptics.drop();
       picker.accept(coordinate);
       return;
     }
@@ -1172,6 +1197,7 @@ export function App() {
         openFilters();
       },
       openFilters,
+      'selection',
     );
   }
 
@@ -1408,19 +1434,22 @@ export function App() {
       )}
 
       {/* Filter Popover / Mobile Sheet */}
-      {filterOpen && (
-        <FilterPopover
-          isMobile={isMobile}
-          filters={filterOptions}
-          collections={collections}
-          value={activeFilters}
-          matchedCount={places.length}
-          onChange={setActiveFilters}
-          onReset={() => setActiveFilters(EMPTY_FILTERS)}
-          onChooseMapCenter={pickFilterCenter}
-          onClose={() => setFilterOpen(false)}
-        />
-      )}
+      <AnimatePresence>
+        {filterOpen && (
+          <FilterPopover
+            key={isMobile ? 'filter-mobile' : 'filter-desktop'}
+            isMobile={isMobile}
+            filters={filterOptions}
+            collections={collections}
+            value={activeFilters}
+            matchedCount={places.length}
+            onChange={setActiveFilters}
+            onReset={() => setActiveFilters(EMPTY_FILTERS)}
+            onChooseMapCenter={pickFilterCenter}
+            onClose={() => setFilterOpen(false)}
+          />
+        )}
+      </AnimatePresence>
 
       {/* Detail Panel (Desktop Right / Mobile Bottom Sheet) */}
       {surface.kind === 'detail' && (

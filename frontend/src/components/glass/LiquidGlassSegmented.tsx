@@ -9,6 +9,8 @@ import {
   type PointerEvent,
   type ReactNode,
 } from 'react';
+import { useAppPreferences } from '../../utils/appPreferences';
+import { glassHaptics } from '../../utils/glassHaptics';
 import {
   AnalyticSpring,
   LIQUID_SPRINGS as SPRINGS,
@@ -32,6 +34,7 @@ export interface LiquidGlassSegmentedProps<T extends string> {
   ariaLabel: string;
   className?: string;
   disabled?: boolean;
+  disableHaptics?: boolean;
 }
 
 interface SegGeometry {
@@ -71,6 +74,8 @@ const DEFAULT_GEOM: SegGeometry = {
  *   capsule lens with RGB chromatic dispersion, analytic damped springs, velocity droplet
  *   stretch, and 1:1 pointer drag with rubber-band edge resistance.
  */
+const SEG_BOUNDARY_HYSTERESIS = 0.08;
+
 export function LiquidGlassSegmented<T extends string>({
   options,
   value,
@@ -78,10 +83,16 @@ export function LiquidGlassSegmented<T extends string>({
   ariaLabel,
   className = '',
   disabled = false,
+  disableHaptics = false,
 }: LiquidGlassSegmentedProps<T>) {
   const rawId = useId();
   const filterId = `lg-seg-${rawId.replace(/[^a-zA-Z0-9_-]/g, '')}`;
+  const { prefs } = useAppPreferences();
+  const glassEnabled = prefs.glassEnabled;
+  const glassEnabledRef = useRef(glassEnabled);
+  glassEnabledRef.current = glassEnabled;
   const useSvgRefraction = useMemo(() => supportsChromiumBackdropSvg(), []);
+  const activeSvgRefraction = useSvgRefraction && glassEnabled;
 
   const rootRef = useRef<HTMLDivElement | null>(null);
   const btnRefs = useRef<Array<HTMLButtonElement | null>>([]);
@@ -109,6 +120,8 @@ export function LiquidGlassSegmented<T extends string>({
   optionsRef.current = options;
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
+  const disableHapticsRef = useRef(disableHaptics);
+  disableHapticsRef.current = disableHaptics;
 
   const textures = useMemo(
     () => getCapsuleLensTextures(geom.liftedW, geom.liftedH, geom.bezel),
@@ -125,6 +138,8 @@ export function LiquidGlassSegmented<T extends string>({
       startX: number;
       startPos: number;
       tappedIndex: number;
+      previewIndex: number;
+      wallHit: boolean;
       scaleX: number;
       moved: boolean;
       slop: number;
@@ -172,10 +187,11 @@ export function LiquidGlassSegmented<T extends string>({
 
     // Rest = sculpted luminous pearl-glass (under text) + crisp Fresnel rim (over bezel).
     // Lifted / dragging / gliding = clears pearl body & raises crystal magnifying refractive lens above text.
-    const solidOpacity = clamp(0.88 - Math.max(0, liftUnit - 0.16) * 1.35, 0.08, 0.88);
-    const lensOpacity = clamp((liftUnit - 0.22) * 2.6, 0, 1);
-    const rimOpacity = mix(0.86, 1, clamp(liftUnit * 2.2, 0, 1));
-    const glossOpacity = mix(0.54, 0.92, clamp(liftUnit * 1.8, 0, 1));
+    const glassOn = glassEnabledRef.current;
+    const solidOpacity = glassOn ? clamp(0.88 - Math.max(0, liftUnit - 0.16) * 1.35, 0.08, 0.88) : 1;
+    const lensOpacity = glassOn ? clamp((liftUnit - 0.22) * 2.6, 0, 1) : 0;
+    const rimOpacity = glassOn ? mix(0.86, 1, clamp(liftUnit * 2.2, 0, 1)) : 0;
+    const glossOpacity = glassOn ? mix(0.54, 0.92, clamp(liftUnit * 1.8, 0, 1)) : 0;
 
     if (solidRef.current) solidRef.current.style.opacity = solidOpacity.toFixed(3);
     if (backdropRef.current) backdropRef.current.style.opacity = lensOpacity.toFixed(3);
@@ -186,7 +202,7 @@ export function LiquidGlassSegmented<T extends string>({
     if (glossRef.current) glossRef.current.style.opacity = glossOpacity.toFixed(3);
 
     if (causticRef.current) {
-      const causticOpacity = clamp(0.24 + liftUnit * 0.62, 0, 0.88);
+      const causticOpacity = glassOn ? clamp(0.24 + liftUnit * 0.62, 0, 0.88) : 0;
       causticRef.current.style.opacity = causticOpacity.toFixed(3);
       causticRef.current.style.transform = `translate3d(${cx.toFixed(1)}px, 0, 0)`;
     }
@@ -236,7 +252,12 @@ export function LiquidGlassSegmented<T extends string>({
     }
     st.pos.to(clampedIdx, SPRINGS.toggle);
     wake();
-    if (changed) onChangeRef.current(chosen.value);
+    if (changed) {
+      if (!disableHapticsRef.current) {
+        glassHaptics.selection();
+      }
+      onChangeRef.current(chosen.value);
+    }
   };
 
   const measure = () => {
@@ -331,7 +352,7 @@ export function LiquidGlassSegmented<T extends string>({
       st.cleanupDrag?.();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [geom]);
+  }, [geom, glassEnabled]);
 
   const findNearestEnabledIndex = (rawIndex: number): number => {
     const opts = optionsRef.current;
@@ -346,6 +367,16 @@ export function LiquidGlassSegmented<T extends string>({
       }
     }
     return bestIdx;
+  };
+
+  const findHysteresisEnabledIndex = (rawIndex: number, currentIndex: number): number => {
+    const candidate = findNearestEnabledIndex(rawIndex);
+    if (candidate === currentIndex) return currentIndex;
+    const mid = (currentIndex + candidate) / 2;
+    if (candidate > currentIndex) {
+      return rawIndex >= mid + SEG_BOUNDARY_HYSTERESIS ? candidate : currentIndex;
+    }
+    return rawIndex <= mid - SEG_BOUNDARY_HYSTERESIS ? candidate : currentIndex;
   };
 
   const handlePointerEnter = (e: PointerEvent<HTMLDivElement>) => {
@@ -394,6 +425,8 @@ export function LiquidGlassSegmented<T extends string>({
       startX: e.clientX,
       startPos: st.pos.value,
       tappedIndex,
+      previewIndex: activeIndexRef.current,
+      wallHit: false,
       scaleX,
       moved: false,
       slop,
@@ -410,7 +443,24 @@ export function LiquidGlassSegmented<T extends string>({
       const raw = drag.startPos + dx / Math.max(1, g.step);
       const p = raw < 0 ? raw * 0.25 : raw > maxIdx ? maxIdx + (raw - maxIdx) * 0.25 : raw;
       st.pos.to(p, SPRINGS.track);
-      setHoverIndex(findNearestEnabledIndex(raw));
+      const nextPreview = findHysteresisEnabledIndex(raw, drag.previewIndex);
+      if (nextPreview !== drag.previewIndex) {
+        drag.previewIndex = nextPreview;
+        setHoverIndex(nextPreview);
+        if (!disableHapticsRef.current) {
+          glassHaptics.selection({ frequent: true });
+        }
+      }
+      if (!disableHapticsRef.current) {
+        const overshootPx =
+          raw < 0 ? -raw * g.step : raw > maxIdx ? (raw - maxIdx) * g.step : 0;
+        if (overshootPx > 10 && !drag.wallHit) {
+          drag.wallHit = true;
+          glassHaptics.selection();
+        } else if (raw >= 0 && raw <= maxIdx && drag.wallHit) {
+          drag.wallHit = false;
+        }
+      }
       wake();
     };
 
@@ -426,11 +476,18 @@ export function LiquidGlassSegmented<T extends string>({
       if (!drag || ev.pointerId !== drag.pointerId) return;
       const moved = drag.moved;
       const tapped = drag.tappedIndex;
+      const previewIndex = drag.previewIndex;
       st.drag = null;
       setHoverIndex(null);
       detach();
 
       if (ev.type === 'pointercancel') {
+        if (moved) {
+          st.suppressClick = true;
+          window.setTimeout(() => {
+            st.suppressClick = false;
+          }, 350);
+        }
         st.pos.to(activeIndexRef.current, SPRINGS.toggle);
         st.lift.to(st.hovered ? 0.14 : 0, SPRINGS.release);
         wake();
@@ -442,7 +499,7 @@ export function LiquidGlassSegmented<T extends string>({
         window.setTimeout(() => {
           st.suppressClick = false;
         }, 350);
-        const nextIdx = findNearestEnabledIndex(st.pos.target);
+        const nextIdx = previewIndex;
         st.lift.to(st.hovered ? 0.14 : 0, SPRINGS.release);
         st.pos.to(nextIdx, SPRINGS.toggle);
         wake();
@@ -460,6 +517,9 @@ export function LiquidGlassSegmented<T extends string>({
           st.pos.to(tapped, SPRINGS.toggle);
           scheduleRelease(260);
           wake();
+          if (!disableHapticsRef.current) {
+            glassHaptics.selection();
+          }
           onChangeRef.current(chosen.value);
         } else {
           st.lift.to(st.hovered ? 0.14 : 0, SPRINGS.release);
@@ -512,7 +572,7 @@ export function LiquidGlassSegmented<T extends string>({
       onPointerLeave={handlePointerLeave}
       onPointerDown={handlePointerDown}
     >
-      {useSvgRefraction && (
+      {activeSvgRefraction && (
         <svg
           className="lg-sw-filter-svg"
           width="0"
@@ -672,9 +732,9 @@ export function LiquidGlassSegmented<T extends string>({
       >
         <span
           ref={backdropRef}
-          className={`lg-seg-backdrop${useSvgRefraction ? ' is-refractive' : ''}`}
+          className={`lg-seg-backdrop${activeSvgRefraction ? ' is-refractive' : ''}`}
           style={
-            useSvgRefraction
+            activeSvgRefraction
               ? {
                   backdropFilter: `url(#${filterId}) saturate(1.32) contrast(1.06)`,
                   WebkitBackdropFilter: `url(#${filterId}) saturate(1.32) contrast(1.06)`,

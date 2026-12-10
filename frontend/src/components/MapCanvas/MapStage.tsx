@@ -8,7 +8,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import { AnimatePresence, motion, type MotionValue } from 'motion/react';
+import { AnimatePresence, motion, useReducedMotion, type MotionValue } from 'motion/react';
 import {
   Activity,
   Crosshair,
@@ -22,6 +22,7 @@ import {
 import type { CoordinateInput, MapConfig, MapLayerMode, PlaceSummary } from '../../api/types';
 import { wgs84ToGcj02Display } from '../../utils/format';
 import { fpvHaptics, glassHaptics } from '../../utils/glassHaptics';
+import { GLASS_SPRING } from '../../utils/glassOptics';
 import { getPreciseLocation } from '../../utils/location';
 import { Magnetic } from '../glass/Magnetic';
 import { LiquidGlassLayer } from '../glass/LiquidGlassLayer';
@@ -118,6 +119,7 @@ export const MapStage = forwardRef<MapCameraHandle, MapStageProps>(function MapS
   ref,
 ) {
   const cameraRef = useRef<MapCameraHandle | null>(null);
+  const reduceMotion = useReducedMotion();
   const [sdkError, setSdkError] = useState<string | null>(null);
   const [scaleLabel, setScaleLabel] = useState('1 km');
   const [locating, setLocating] = useState(false);
@@ -154,9 +156,26 @@ export const MapStage = forwardRef<MapCameraHandle, MapStageProps>(function MapS
   const userWgsCoordRef = useRef(userWgsCoord);
   userWgsCoordRef.current = userWgsCoord;
 
+  const diveActiveRef = useRef(diveActive);
+  diveActiveRef.current = diveActive;
+  const mountedRef = useRef(true);
+  const locateSeqRef = useRef(0);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      locateSeqRef.current += 1;
+    };
+  }, []);
+
   useEffect(() => {
     if (droneHudActive) {
       setLayerMenuOpen(false);
+      const reduceMotion =
+        typeof window !== 'undefined' &&
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       const target = userWgsCoordRef.current ?? {
         lng: latestCameraRef.current.wgsLng,
         lat: latestCameraRef.current.wgsLat,
@@ -165,12 +184,13 @@ export const MapStage = forwardRef<MapCameraHandle, MapStageProps>(function MapS
       diveTargetRef.current = target;
       const [gcjLng, gcjLat] = wgs84ToGcj02Display(target.lng, target.lat);
       setFpv3dBuildings(false);
+      const entryZoom = reduceMotion ? 17.2 : 18.0;
       setHudCamera({
         wgsLng: target.lng,
         wgsLat: target.lat,
         gcjLng,
         gcjLat,
-        zoom: 18.0,
+        zoom: entryZoom,
         pitch: 0,
         rotation: 0,
         supports3d: Boolean(mapConfig?.sdk && !sdkError),
@@ -179,28 +199,31 @@ export const MapStage = forwardRef<MapCameraHandle, MapStageProps>(function MapS
       if (layerModeRef.current !== 'satellite') {
         setLayerMode('satellite');
       }
-      // Pre-position the underlying nadir satellite map at overview scale (Z13.0) so it can plunge straight down to Z18.0!
+      const initialZoom = reduceMotion ? entryZoom : 13.0;
       if (cameraRef.current?.setCamera3d) {
         cameraRef.current.setCamera3d({
           lng: gcjLng,
           lat: gcjLat,
-          zoom: 13.0,
+          zoom: initialZoom,
           pitch: 0,
           rotation: 0,
           immediate: true,
         });
       } else {
-        cameraRef.current?.jumpTo?.(gcjLng, gcjLat, 13.0);
+        cameraRef.current?.jumpTo?.(gcjLng, gcjLat, initialZoom);
       }
       setHandoffSettling(false);
       setDiveTelemetry(null);
-      setDiveActive(true);
+      setDiveActive(!reduceMotion);
     } else {
+      const wasDiving = diveActiveRef.current;
       setDiveActive(false);
       setDiveTelemetry(null);
       setFpv3dBuildings(false);
       setHandoffSettling(false);
-      fpvHaptics.cancel();
+      if (wasDiving) {
+        fpvHaptics.cancel();
+      }
       if (handoffTimerRef.current !== null) {
         window.clearTimeout(handoffTimerRef.current);
         handoffTimerRef.current = null;
@@ -331,29 +354,40 @@ export const MapStage = forwardRef<MapCameraHandle, MapStageProps>(function MapS
 
   const handleLocate = useCallback(async () => {
     if (locating) return;
+    const seq = ++locateSeqRef.current;
     const session = pickSession.current.version;
+    const startedInPickMode = pickSession.current.mode;
     setLocating(true);
     setUserLocation(null);
     try {
       const { coordinate, accuracy } = await getPreciseLocation();
+      if (!mountedRef.current || locateSeqRef.current !== seq) return;
       const [lng, lat] = wgs84ToGcj02Display(coordinate.lng, coordinate.lat);
       setUserLocation({ lng, lat, accuracy });
       onUserLocationChange?.({ wgsLng: coordinate.lng, wgsLat: coordinate.lat, accuracy });
+      const pickSessionStale = startedInPickMode && pickSession.current.version !== session;
       if (pickSession.current.mode && pickSession.current.version === session) {
-        glassHaptics.drop();
         pickSession.current.onMapPick(coordinate);
-      } else {
+      } else if (!pickSessionStale) {
         glassHaptics.snap();
       }
-      onLocateFeedback(`已定位，精度约 ${Math.ceil(accuracy)} 米`, 'info');
+      if (!pickSessionStale) {
+        onLocateFeedback(`已定位，精度约 ${Math.ceil(accuracy)} 米`, 'info');
+      }
     } catch (error) {
-      glassHaptics.reject();
-      onLocateFeedback(
-        error instanceof Error ? error.message : '定位失败，请在地图上选点',
-        'error',
-      );
+      if (!mountedRef.current || locateSeqRef.current !== seq) return;
+      const pickSessionStale = startedInPickMode && pickSession.current.version !== session;
+      if (!pickSessionStale) {
+        glassHaptics.reject();
+        onLocateFeedback(
+          error instanceof Error ? error.message : '定位失败，请在地图上选点',
+          'error',
+        );
+      }
     } finally {
-      setLocating(false);
+      if (mountedRef.current && locateSeqRef.current === seq) {
+        setLocating(false);
+      }
     }
   }, [locating, onLocateFeedback, onUserLocationChange]);
 
@@ -457,6 +491,7 @@ export const MapStage = forwardRef<MapCameraHandle, MapStageProps>(function MapS
             userWgsCoord={userWgsCoord}
             diveActive={diveActive}
             diveTelemetry={diveTelemetry}
+            handoffSettling={handoffSettling}
             is3dBuildings={fpv3dBuildings}
             onToggle3dView={useLiveAmap ? handleToggleFpv3dView : undefined}
             onToggleSatellite={() => {
@@ -560,45 +595,66 @@ export const MapStage = forwardRef<MapCameraHandle, MapStageProps>(function MapS
               </button>
             </Magnetic>
 
-            {layerMenuOpen && (
-              <div data-glass-tier="veil" className="map-layer-popover ya-glass-strong from-left">
-                <div className="layer-pop-head">地图模式</div>
-                <button
-                  type="button"
-                  className={`layer-option ${layerMode === 'vector' ? 'selected' : ''}`}
-                  onClick={() => {
-                    setLayerMode('vector');
-                    setLayerMenuOpen(false);
-                  }}
+            <AnimatePresence>
+              {layerMenuOpen && (
+                <motion.div
+                  data-glass-tier="veil"
+                  className="map-layer-popover ya-glass-strong from-left"
+                  style={{ transformOrigin: 'left bottom' }}
+                  initial={reduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.86 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  exit={
+                    reduceMotion
+                      ? { opacity: 0, transition: { duration: 0.08 } }
+                      : {
+                          opacity: 0,
+                          scale: 0.86,
+                          transition: { ...GLASS_SPRING, opacity: { duration: 0.14 } },
+                        }
+                  }
+                  transition={{ ...GLASS_SPRING, opacity: { duration: 0.16 } }}
                 >
-                  <MapIcon size={15} strokeWidth={1.75} />
-                  <span>标准底图</span>
-                </button>
-                <button
-                  type="button"
-                  className={`layer-option ${layerMode === 'traffic' ? 'selected' : ''}`}
-                  onClick={() => {
-                    setLayerMode('traffic');
-                    setLayerMenuOpen(false);
-                  }}
-                >
-                  <Activity size={15} strokeWidth={1.75} />
-                  <span>实时路况</span>
-                </button>
-                <button
-                  type="button"
-                  className={`layer-option ${layerMode === 'satellite' ? 'selected' : ''}`}
-                  onClick={() => {
-                    setLayerMode('satellite');
-                    setLayerMenuOpen(false);
-                  }}
-                >
-                  <Satellite size={15} strokeWidth={1.75} />
-                  <span>卫星影像</span>
-                </button>
-                <AirspaceOverlayCheckbox enabled={airspaceOverlayEnabled} onToggle={toggleAirspaceOverlay} />
-              </div>
-            )}
+                  <div className="layer-pop-head">地图模式</div>
+                  <button
+                    type="button"
+                    className={`layer-option ${layerMode === 'vector' ? 'selected' : ''}`}
+                    onClick={() => {
+                      if (layerMode !== 'vector') glassHaptics.selection();
+                      setLayerMode('vector');
+                      setLayerMenuOpen(false);
+                    }}
+                  >
+                    <MapIcon size={15} strokeWidth={1.75} />
+                    <span>标准底图</span>
+                  </button>
+                  <button
+                    type="button"
+                    className={`layer-option ${layerMode === 'traffic' ? 'selected' : ''}`}
+                    onClick={() => {
+                      if (layerMode !== 'traffic') glassHaptics.selection();
+                      setLayerMode('traffic');
+                      setLayerMenuOpen(false);
+                    }}
+                  >
+                    <Activity size={15} strokeWidth={1.75} />
+                    <span>实时路况</span>
+                  </button>
+                  <button
+                    type="button"
+                    className={`layer-option ${layerMode === 'satellite' ? 'selected' : ''}`}
+                    onClick={() => {
+                      if (layerMode !== 'satellite') glassHaptics.selection();
+                      setLayerMode('satellite');
+                      setLayerMenuOpen(false);
+                    }}
+                  >
+                    <Satellite size={15} strokeWidth={1.75} />
+                    <span>卫星影像</span>
+                  </button>
+                  <AirspaceOverlayCheckbox enabled={airspaceOverlayEnabled} onToggle={toggleAirspaceOverlay} />
+                </motion.div>
+              )}
+            </AnimatePresence>
           </div>
 
           <div className="map-zoom-group ya-glass-strong" data-glass-tier="dew">

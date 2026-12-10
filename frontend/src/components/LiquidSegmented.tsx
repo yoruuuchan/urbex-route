@@ -147,10 +147,18 @@ export function LiquidSegmented<T extends string>({
       observer.disconnect();
       window.removeEventListener('resize', handleInstantRemeasure);
       if (resizeRafRef.current !== null) window.cancelAnimationFrame(resizeRafRef.current);
-      if (glideTimerRef.current !== null) window.clearTimeout(glideTimerRef.current);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeIndex, options.length]);
+
+  useEffect(() => {
+    return () => {
+      if (glideTimerRef.current !== null) {
+        window.clearTimeout(glideTimerRef.current);
+        glideTimerRef.current = null;
+      }
+    };
+  }, []);
 
   const findNearestEnabledSlot = (centerX: number): number => {
     const slots = slotsRef.current;

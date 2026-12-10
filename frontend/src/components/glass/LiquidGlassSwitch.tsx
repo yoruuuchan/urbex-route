@@ -9,6 +9,7 @@ import {
   type PointerEvent,
 } from 'react';
 
+import { useAppPreferences } from '../../utils/appPreferences';
 import { glassHaptics } from '../../utils/glassHaptics';
 
 /**
@@ -89,6 +90,9 @@ import {
 
 /* ---------- Component ---------- */
 
+const SWITCH_ON_THRESHOLD = 0.58;
+const SWITCH_OFF_THRESHOLD = 0.42;
+
 export const LiquidGlassSwitch = forwardRef<LiquidGlassSwitchHandle, LiquidGlassSwitchProps>(
   function LiquidGlassSwitch(
     {
@@ -104,6 +108,10 @@ export const LiquidGlassSwitch = forwardRef<LiquidGlassSwitchHandle, LiquidGlass
   ) {
     const rawId = useId();
     const filterId = `lg-sw-${rawId.replace(/[^a-zA-Z0-9_-]/g, '')}`;
+    const { prefs } = useAppPreferences();
+    const glassEnabled = prefs.glassEnabled;
+    const glassEnabledRef = useRef(glassEnabled);
+    glassEnabledRef.current = glassEnabled;
     const geom = GEOMETRY[size];
     const travel = geom.trackW - geom.pad * 2 - geom.restW;
 
@@ -112,6 +120,7 @@ export const LiquidGlassSwitch = forwardRef<LiquidGlassSwitchHandle, LiquidGlass
       [geom],
     );
     const useSvgRefraction = useMemo(() => supportsChromiumBackdropSvg(), []);
+    const activeSvgRefraction = useSvgRefraction && glassEnabled;
 
     const fillRef = useRef<HTMLSpanElement | null>(null);
     const causticRef = useRef<HTMLSpanElement | null>(null);
@@ -189,9 +198,10 @@ export const LiquidGlassSwitch = forwardRef<LiquidGlassSwitchHandle, LiquidGlass
       }
 
       // Rest = luminous translucent pearl-glass; lifted = crystal clear magnifying lens
-      const solidOpacity = clamp(0.78 - liftUnit * 1.55, 0, 0.78);
-      const lensOpacity = mix(0.45, 1, clamp(liftUnit * 2.5, 0, 1));
-      const rimOpacity = mix(0.78, 1, clamp(liftUnit * 2.2, 0, 1));
+      const glassOn = glassEnabledRef.current;
+      const solidOpacity = glassOn ? clamp(0.78 - liftUnit * 1.55, 0, 0.78) : 1;
+      const lensOpacity = glassOn ? mix(0.45, 1, clamp(liftUnit * 2.5, 0, 1)) : 0;
+      const rimOpacity = glassOn ? mix(0.78, 1, clamp(liftUnit * 2.2, 0, 1)) : 0;
 
       if (solidRef.current) solidRef.current.style.opacity = solidOpacity.toFixed(3);
       if (backdropRef.current) backdropRef.current.style.opacity = lensOpacity.toFixed(3);
@@ -202,7 +212,7 @@ export const LiquidGlassSwitch = forwardRef<LiquidGlassSwitchHandle, LiquidGlass
         fillRef.current.style.opacity = clamp(st.on.value, 0, 1).toFixed(3);
       }
       if (causticRef.current) {
-        const causticOpacity = clamp(0.18 + liftUnit * 0.65, 0, 0.85);
+        const causticOpacity = glassOn ? clamp(0.18 + liftUnit * 0.65, 0, 0.85) : 0;
         causticRef.current.style.opacity = causticOpacity.toFixed(3);
         causticRef.current.style.transform = `translate3d(${cx.toFixed(1)}px, 0, 0)`;
       }
@@ -297,7 +307,7 @@ export const LiquidGlassSwitch = forwardRef<LiquidGlassSwitchHandle, LiquidGlass
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [checked]);
 
-    // Initial paint & geometry resize sync
+    // Initial paint & geometry / glass mode sync
     useEffect(() => {
       paint(0.016);
       const st = stateRef.current;
@@ -313,7 +323,7 @@ export const LiquidGlassSwitch = forwardRef<LiquidGlassSwitchHandle, LiquidGlass
         st.cleanupDrag?.();
       };
       // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [geom]);
+    }, [geom, glassEnabled]);
 
     const handlePointerEnter = (e: PointerEvent<HTMLButtonElement>) => {
       if (disabled || e.pointerType !== 'mouse') return;
@@ -370,10 +380,12 @@ export const LiquidGlassSwitch = forwardRef<LiquidGlassSwitchHandle, LiquidGlass
         st.on.to(clamp(raw, 0, 1), SPRINGS.track);
 
         if (!disableHapticsRef.current) {
-          const nextSide = raw > 0.5;
-          if (nextSide !== drag.side) {
-            drag.side = nextSide;
-            glassHaptics.toggle(nextSide);
+          if (!drag.side && raw >= SWITCH_ON_THRESHOLD) {
+            drag.side = true;
+            glassHaptics.selection({ frequent: true });
+          } else if (drag.side && raw <= SWITCH_OFF_THRESHOLD) {
+            drag.side = false;
+            glassHaptics.selection({ frequent: true });
           }
           const overshootPx = raw < 0 ? -raw * travel : raw > 1 ? (raw - 1) * travel : 0;
           if (overshootPx > 10 && !drag.wallHit) {
@@ -381,6 +393,12 @@ export const LiquidGlassSwitch = forwardRef<LiquidGlassSwitchHandle, LiquidGlass
             glassHaptics.selection();
           } else if (raw >= 0 && raw <= 1 && drag.wallHit) {
             drag.wallHit = false;
+          }
+        } else {
+          if (!drag.side && raw >= SWITCH_ON_THRESHOLD) {
+            drag.side = true;
+          } else if (drag.side && raw <= SWITCH_OFF_THRESHOLD) {
+            drag.side = false;
           }
         }
         wake();
@@ -397,6 +415,7 @@ export const LiquidGlassSwitch = forwardRef<LiquidGlassSwitchHandle, LiquidGlass
         const drag = st.drag;
         if (!drag || ev.pointerId !== drag.pointerId) return;
         const moved = drag.moved;
+        const committedSide = drag.side;
         st.drag = null;
         detach();
 
@@ -405,13 +424,24 @@ export const LiquidGlassSwitch = forwardRef<LiquidGlassSwitchHandle, LiquidGlass
           window.setTimeout(() => {
             st.suppressClick = false;
           }, 350);
-          const next = st.pos.target > 0.5;
+          const next = committedSide;
           st.lift.to(st.hovered ? 0.16 : 0, SPRINGS.release);
           st.pos.to(next ? 1 : 0, SPRINGS.toggle);
           st.on.to(next ? 1 : 0, SPRINGS.glow);
           wake();
-          if (next !== checkedRef.current) onChangeRef.current(next);
+          if (next !== checkedRef.current) {
+            if (!disableHapticsRef.current) {
+              glassHaptics.toggle(next);
+            }
+            onChangeRef.current(next);
+          }
         } else if (ev.type === 'pointercancel') {
+          if (moved) {
+            st.suppressClick = true;
+            window.setTimeout(() => {
+              st.suppressClick = false;
+            }, 350);
+          }
           st.pos.to(checkedRef.current ? 1 : 0, SPRINGS.toggle);
           st.on.to(checkedRef.current ? 1 : 0, SPRINGS.glow);
           st.lift.to(st.hovered ? 0.16 : 0, SPRINGS.release);
@@ -477,7 +507,7 @@ export const LiquidGlassSwitch = forwardRef<LiquidGlassSwitchHandle, LiquidGlass
         onClick={handleClick}
         onKeyDown={handleKeyDown}
       >
-        {useSvgRefraction && (
+        {activeSvgRefraction && (
           <svg
             className="lg-sw-filter-svg"
             width="0"
@@ -592,9 +622,9 @@ export const LiquidGlassSwitch = forwardRef<LiquidGlassSwitchHandle, LiquidGlass
           <span ref={shadowRef} className="lg-sw-shadow" />
           <span
             ref={backdropRef}
-            className={`lg-sw-backdrop${useSvgRefraction ? ' is-refractive' : ''}`}
+            className={`lg-sw-backdrop${activeSvgRefraction ? ' is-refractive' : ''}`}
             style={
-              useSvgRefraction
+              activeSvgRefraction
                 ? {
                     backdropFilter: `url(#${filterId}) saturate(1.28) contrast(1.04)`,
                     WebkitBackdropFilter: `url(#${filterId}) saturate(1.28) contrast(1.04)`,

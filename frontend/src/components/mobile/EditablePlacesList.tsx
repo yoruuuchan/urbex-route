@@ -34,7 +34,9 @@ export function EditablePlacesList({
 
   const stopDragging = (cancelled: boolean, event?: React.PointerEvent<HTMLDivElement>) => {
     const held = dragRef.current;
-    if (event && held && listRef.current?.hasPointerCapture?.(held.pointerId)) {
+    if (!held) return;
+    if (event && event.pointerId !== held.pointerId) return;
+    if (event && listRef.current?.hasPointerCapture?.(held.pointerId)) {
       try {
         listRef.current.releasePointerCapture(held.pointerId);
       } catch {
@@ -43,7 +45,7 @@ export function EditablePlacesList({
     }
     dragRef.current = null;
     setDraggingId(null);
-    if (held && !cancelled) {
+    if (!cancelled) {
       glassHaptics.drop();
     }
   };

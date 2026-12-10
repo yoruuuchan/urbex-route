@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import { api, getFriendlyErrorMessage } from '../api/client';
+import { glassHaptics } from '../utils/glassHaptics';
 import {
   PLACE_STATUS_LABELS,
   type CoordinateInput,
@@ -22,6 +23,7 @@ import {
 } from '../api/types';
 import { formatCoordPair, wgs84ToGcj02Display } from '../utils/format';
 import { pinRouteLocation } from '../utils/routes';
+import { GlassConfirmDialog } from './glass/GlassConfirmDialog';
 import { RoutePointPicker } from './routes/RoutePointPicker';
 
 export type LibrarySection = 'collections' | 'departures';
@@ -193,8 +195,10 @@ function CollectionsSection({
       );
       onChange([saved, ...collections.filter((item) => item.id !== saved.id)]);
       setDraft(null);
+      glassHaptics.confirm();
       onNotify?.(`已保存合集「${saved.name}」`, 'ok');
     } catch (failure) {
+      glassHaptics.reject();
       setError(getFriendlyErrorMessage(failure, '无法保存合集'));
     } finally {
       setBusy(false);
@@ -210,8 +214,10 @@ function CollectionsSection({
       await api.deleteCollection(target.id);
       onChange(collections.filter((collection) => collection.id !== target.id));
       setConfirmDelete(null);
+      glassHaptics.confirm();
       onNotify?.(`已删除合集「${target.name}」`, 'info');
     } catch (failure) {
+      glassHaptics.reject();
       setError(getFriendlyErrorMessage(failure, '无法删除合集'));
     } finally {
       setBusy(false);
@@ -411,37 +417,18 @@ function CollectionsSection({
         </div>
       )}
 
-      {confirmDelete && (
-        <div className="modal-scrim center" onClick={() => !busy && setConfirmDelete(null)}>
-          <div className="confirm-dialog ya-surface" onClick={(e) => e.stopPropagation()}>
-            <h3>删除合集「{confirmDelete.name}」？</h3>
-            <p>仅删除合集分组本身，里面的收藏地点和图片都会保留。</p>
-            <div className="confirm-actions">
-              <button
-                type="button"
-                className="ya-btn ya-btn-secondary"
-                disabled={busy}
-                onClick={() => setConfirmDelete(null)}
-              >
-                取消
-              </button>
-              <button
-                type="button"
-                className="ya-btn ya-btn-danger"
-                disabled={busy}
-                onClick={() => void confirmRemove()}
-              >
-                {busy ? (
-                  <span className="ya-breathe" />
-                ) : (
-                  <Trash2 size={14} strokeWidth={1.85} />
-                )}
-                <span>{busy ? '删除中…' : '确认删除'}</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <GlassConfirmDialog
+        open={Boolean(confirmDelete)}
+        title={confirmDelete ? `删除合集「${confirmDelete.name}」？` : '删除合集？'}
+        description="仅删除合集分组本身，里面的收藏地点和图片都会保留。"
+        confirmLabel="确认删除"
+        tone="danger"
+        busy={busy}
+        onConfirm={confirmRemove}
+        onCancel={() => {
+          if (!busy) setConfirmDelete(null);
+        }}
+      />
     </section>
   );
 }
@@ -510,8 +497,10 @@ function DeparturePointsSection({
       );
       setPoints((current) => [point, ...current.filter((item) => item.id !== point.id)]);
       setDraft(null);
+      glassHaptics.confirm();
       onNotify?.(`已保存常用出发点「${point.name}」`, 'ok');
     } catch (failure) {
+      glassHaptics.reject();
       setError(getFriendlyErrorMessage(failure, '无法保存出发点'));
     } finally {
       setBusy(false);
@@ -527,8 +516,10 @@ function DeparturePointsSection({
       await api.deleteDeparturePoint(target.id);
       setPoints((current) => current.filter((item) => item.id !== target.id));
       setConfirmDelete(null);
+      glassHaptics.confirm();
       onNotify?.(`已删除出发点「${target.name}」`, 'info');
     } catch (failure) {
+      glassHaptics.reject();
       setError(getFriendlyErrorMessage(failure, '无法删除出发点'));
     } finally {
       setBusy(false);
@@ -691,37 +682,18 @@ function DeparturePointsSection({
         </div>
       )}
 
-      {confirmDelete && (
-        <div className="modal-scrim center" onClick={() => !busy && setConfirmDelete(null)}>
-          <div className="confirm-dialog ya-surface" onClick={(e) => e.stopPropagation()}>
-            <h3>删除常用出发点「{confirmDelete.name}」？</h3>
-            <p>已保存的路线里使用的出发点快照不受影响。</p>
-            <div className="confirm-actions">
-              <button
-                type="button"
-                className="ya-btn ya-btn-secondary"
-                disabled={busy}
-                onClick={() => setConfirmDelete(null)}
-              >
-                取消
-              </button>
-              <button
-                type="button"
-                className="ya-btn ya-btn-danger"
-                disabled={busy}
-                onClick={() => void confirmRemove()}
-              >
-                {busy ? (
-                  <span className="ya-breathe" />
-                ) : (
-                  <Trash2 size={14} strokeWidth={1.85} />
-                )}
-                <span>{busy ? '删除中…' : '确认删除'}</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <GlassConfirmDialog
+        open={Boolean(confirmDelete)}
+        title={confirmDelete ? `删除常用出发点「${confirmDelete.name}」？` : '删除常用出发点？'}
+        description="已保存的路线里使用的出发点快照不受影响。"
+        confirmLabel="确认删除"
+        tone="danger"
+        busy={busy}
+        onConfirm={confirmRemove}
+        onCancel={() => {
+          if (!busy) setConfirmDelete(null);
+        }}
+      />
     </section>
   );
 }

@@ -542,21 +542,28 @@ export function EarthDiveIntro({
       const tSec = elapsedMs / 1000;
       frameIndex += 1;
 
-      if (!firedCues.orbitLock && p >= 0.14) {
-        firedCues.orbitLock = true;
-        fpvHaptics.play('orbitLock');
+      // Skip expired dive cues on frame stalls or background resume; play at most one fresh cue per frame.
+      const diveCues: Array<{
+        key: keyof typeof firedCues;
+        at: number;
+        maxLag: number;
+      }> = [
+        { key: 'orbitLock', at: 0.14, maxLag: 0.08 },
+        { key: 'diveSurge', at: 0.34, maxLag: 0.08 },
+        { key: 'cloudGlitch', at: 0.74, maxLag: 0.08 },
+        { key: 'handoffLevel', at: 0.87, maxLag: 0.12 },
+      ];
+      let cueToPlay: keyof typeof firedCues | null = null;
+      for (const cue of diveCues) {
+        if (!firedCues[cue.key] && p >= cue.at) {
+          firedCues[cue.key] = true;
+          if (p - cue.at <= cue.maxLag) {
+            cueToPlay = cue.key;
+          }
+        }
       }
-      if (!firedCues.diveSurge && p >= 0.34) {
-        firedCues.diveSurge = true;
-        fpvHaptics.play('diveSurge');
-      }
-      if (!firedCues.cloudGlitch && p >= 0.74) {
-        firedCues.cloudGlitch = true;
-        fpvHaptics.play('cloudGlitch');
-      }
-      if (!firedCues.handoffLevel && p >= 0.87) {
-        firedCues.handoffLevel = true;
-        fpvHaptics.play('handoffLevel');
+      if (cueToPlay) {
+        fpvHaptics.play(cueToPlay);
       }
 
       const desiredVec = latLngToUnitVector(targetRef.current.lat, targetRef.current.lng);

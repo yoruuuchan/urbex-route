@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   Check,
   ChevronLeft,
@@ -52,6 +52,7 @@ export function MobileAddPlaceSheet({
   const [parseError, setParseError] = useState('');
   const [inlineHint, setInlineHint] = useState('');
   const [markingLocation, setMarkingLocation] = useState(false);
+  const reduceMotion = useReducedMotion();
   const inputRef = useRef<HTMLInputElement>(null);
   const lastParsedTextRef = useRef('');
   const parseSeqRef = useRef(0);
@@ -75,7 +76,7 @@ export function MobileAddPlaceSheet({
     }
   }, [open, resetState]);
 
-  const runParse = useCallback(async (rawText: string) => {
+  const runParse = useCallback(async (rawText: string, userTriggered = false) => {
     const text = rawText.trim();
     if (!text) return;
     const seq = ++parseSeqRef.current;
@@ -87,11 +88,11 @@ export function MobileAddPlaceSheet({
       const result = await api.parseLink(text);
       if (parseSeqRef.current !== seq) return;
       setParsed(result);
-      glassHaptics.confirm();
+      if (userTriggered) glassHaptics.confirm();
     } catch (error) {
       if (parseSeqRef.current !== seq) return;
       setParsed(null);
-      glassHaptics.reject();
+      if (userTriggered) glassHaptics.reject();
       setParseError(getFriendlyErrorMessage(error, '链接识别失败，可直接点右上角 ✓ 进入表单填写'));
     } finally {
       if (parseSeqRef.current === seq) {
@@ -100,12 +101,12 @@ export function MobileAddPlaceSheet({
     }
   }, []);
 
-  // Automatically trigger link parsing shortly after a link or share snippet enters the box
+  // Automatically trigger link parsing shortly after a link or share snippet enters the box (silent)
   useEffect(() => {
     if (!open || !trimmed || !looksLikeLinkOrShare) return;
     if (lastParsedTextRef.current === trimmed) return;
     const timer = window.setTimeout(() => {
-      void runParse(trimmed);
+      void runParse(trimmed, false);
     }, 320);
     return () => window.clearTimeout(timer);
   }, [open, trimmed, looksLikeLinkOrShare, runParse]);
@@ -126,7 +127,7 @@ export function MobileAddPlaceSheet({
       setInputText(clipText);
       setParsed(null);
       if (LINK_OR_SHARE_RE.test(clipText)) {
-        void runParse(clipText);
+        void runParse(clipText, true);
       } else {
         setInlineHint('已粘贴内容，点右上角 ✓ 可直接带入表单');
         inputRef.current?.focus();
@@ -171,15 +172,15 @@ export function MobileAddPlaceSheet({
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          transition={{ duration: 0.16 }}
+          transition={{ duration: reduceMotion ? 0.01 : 0.16 }}
           onClick={onClose}
         >
           <motion.section
-            className="am-add-sheet am-sheet-full"
+            className="am-add-sheet am-sheet-full am-motion-sheet"
             aria-label="添加地点"
-            initial={{ y: 64, opacity: 0 }}
+            initial={reduceMotion ? { opacity: 0 } : { y: 64, opacity: 0 }}
             animate={{ y: 0, opacity: 1 }}
-            exit={{ y: 56, opacity: 0 }}
+            exit={reduceMotion ? { opacity: 0 } : { y: 56, opacity: 0 }}
             transition={GLASS_SPRING}
             onClick={(e) => e.stopPropagation()}
           >
@@ -218,6 +219,8 @@ export function MobileAddPlaceSheet({
                   value={inputText}
                   onChange={(e) => {
                     const nextVal = e.target.value;
+                    parseSeqRef.current += 1;
+                    setParsing(false);
                     setInputText(nextVal);
                     if (parsed) setParsed(null);
                     if (parseError) setParseError('');
@@ -229,15 +232,15 @@ export function MobileAddPlaceSheet({
                   onPaste={(e) => {
                     const pasted = e.clipboardData.getData('text').trim();
                     if (pasted && LINK_OR_SHARE_RE.test(pasted)) {
-                      // Parse immediately on paste without waiting for debounce
-                      window.setTimeout(() => void runParse(pasted), 0);
+                      // Parse immediately on paste without waiting for debounce (silent automatic extraction)
+                      window.setTimeout(() => void runParse(pasted, false), 0);
                     }
                   }}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') {
                       e.preventDefault();
                       if (looksLikeLinkOrShare && !parsed && !parsing) {
-                        void runParse(trimmed);
+                        void runParse(trimmed, true);
                       } else {
                         handleConfirm();
                       }

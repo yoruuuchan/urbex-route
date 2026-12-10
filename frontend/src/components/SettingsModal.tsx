@@ -112,6 +112,7 @@ export function SettingsModal({
     try {
       const result = await api.restoreBackup(selectedFile, validation.sha256);
       await onRestored();
+      glassHaptics.confirm();
       setRestoreSuccess(
         `已恢复 ${result.places} 个地点、${result.images} 张图片、${result.basketItems} 个清单项、${result.savedRoutes} 条路线、${result.collections} 个合集和 ${result.departurePoints} 个常用出发点`,
       );
@@ -119,6 +120,7 @@ export function SettingsModal({
       setSelectedFile(null);
       setConfirmOverwrite(false);
     } catch (err) {
+      glassHaptics.reject();
       setBackupError(getFriendlyErrorMessage(err, '恢复备份失败'));
     } finally {
       setRestoring(false);
@@ -131,8 +133,12 @@ export function SettingsModal({
     try {
       const blob = await api.exportGeoJson();
       const msg = await shareOrDownloadBlob(blob, 'urbex-places.geojson', '导出 GeoJSON 地点数据');
-      setGeoJsonFeedback({ message: msg, error: false });
+      if (msg) {
+        glassHaptics.confirm();
+        setGeoJsonFeedback({ message: msg, error: false });
+      }
     } catch (err) {
+      glassHaptics.reject();
       const message = err instanceof ApiClientError && err.status === 413
         ? '地点资料超过 GeoJSON 导出上限，可导出完整 ZIP'
         : getFriendlyErrorMessage(err, 'GeoJSON 导出失败');
@@ -149,8 +155,12 @@ export function SettingsModal({
     try {
       const blob = await api.exportBackupBlob();
       const msg = await shareOrDownloadBlob(blob, 'urbex-backup.zip', '导出完整数据备份 ZIP');
-      setRestoreSuccess(msg);
+      if (msg) {
+        glassHaptics.confirm();
+        setRestoreSuccess(msg);
+      }
     } catch (err) {
+      glassHaptics.reject();
       setBackupError(getFriendlyErrorMessage(err, '导出 ZIP 备份失败'));
     } finally {
       setExportingZip(false);
@@ -162,10 +172,12 @@ export function SettingsModal({
     setResettingDemo(true);
     try {
       await onResetDemo();
+      glassHaptics.confirm();
       setRestoreSuccess(
         runtimeMode === 'web_demo' ? '已重置为初始演示数据' : '已导入示例地点数据',
       );
     } catch (err) {
+      glassHaptics.reject();
       setBackupError(getFriendlyErrorMessage(err, '操作失败'));
     } finally {
       setResettingDemo(false);
@@ -178,6 +190,7 @@ export function SettingsModal({
     if (!file) return;
     setGeoJsonFeedback(null);
     if (file.size > 16 * 1024 * 1024) {
+      glassHaptics.reject();
       setGeoJsonFeedback({ message: 'GeoJSON 文件上限为 16 MiB', error: true });
       return;
     }
@@ -186,9 +199,11 @@ export function SettingsModal({
     try {
       const document: unknown = JSON.parse(await file.text());
       const result = await api.importGeoJson(document);
+      glassHaptics.confirm();
       setGeoJsonFeedback({ message: `已导入 ${result.created} 个地点，跳过 ${result.skipped} 个重复地点`, error: false });
       await onGeoJsonImported();
     } catch (err) {
+      glassHaptics.reject();
       setGeoJsonFeedback({
         message: err instanceof SyntaxError ? '文件内容不是有效的 JSON' : getFriendlyErrorMessage(err, 'GeoJSON 导入失败'),
         error: true,

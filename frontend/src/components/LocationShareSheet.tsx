@@ -11,6 +11,7 @@ import {
   type RouteCardTheme,
 } from '../utils/routeCardCanvas';
 import { canNativeShareFiles, downloadBlob, shareImageFile } from '../utils/sharing';
+import { glassHaptics } from '../utils/glassHaptics';
 import { ShareCardImageOptions, ShareCardSheet } from './ShareCardSheet';
 
 interface LocationShareSheetProps {
@@ -106,8 +107,10 @@ export function LocationShareSheet({
       const blob = await ensureBlob();
       if (!blob) return;
       downloadBlob(blob, buildLocationCardFileName(data, format));
+      glassHaptics.confirm();
       onNotify?.(`已保存 ${format.toUpperCase()} 位置卡片`, 'ok');
     } catch {
+      glassHaptics.reject();
       onNotify?.('保存图片失败，请重试', 'error');
     } finally {
       setBusyAction(false);
@@ -121,8 +124,12 @@ export function LocationShareSheet({
       const blob = await ensureBlob();
       if (!blob) return;
       const msg = await shareImageFile(blob, buildLocationCardFileName(data, format), data.title);
-      if (msg) onNotify?.(msg, 'ok');
+      if (msg) {
+        glassHaptics.confirm();
+        onNotify?.(msg, 'ok');
+      }
     } catch {
+      glassHaptics.reject();
       onNotify?.('系统分享不可用，可点击「保存图片」导出', 'info');
     } finally {
       setBusyAction(false);

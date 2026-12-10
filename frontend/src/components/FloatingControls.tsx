@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import NumberFlow from '@number-flow/react';
-import { motion } from 'motion/react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   ChevronRight,
   Flag,
@@ -56,6 +56,7 @@ export function FloatingControls({
   const [basketPulse, setBasketPulse] = useState(false);
   const prevBasketRef = useRef(basketCount);
   const wrapRef = useRef<HTMLDivElement | null>(null);
+  const reduceMotion = useReducedMotion();
 
   useEffect(() => {
     const onDocPointer = (e: PointerEvent) => {
@@ -110,46 +111,65 @@ export function FloatingControls({
             )}
           </div>
 
-          {showDropdown && (
-            <div className="search-dropdown ya-glass-strong" data-glass-tier="veil">
-              <div className="search-drop-head">
-                <span>
-                  {searchText.trim()
-                    ? `收藏匹配 · ${places.length}`
-                    : `当前视图收藏 · ${places.length}`}
-                </span>
-                <span className="search-drop-hint">仅搜索我的收藏</span>
-              </div>
-              {places.length === 0 ? (
-                <div className="search-empty">
-                  没有匹配的收藏地点。想找新地方请点「新增地点」。
+          <AnimatePresence>
+            {showDropdown && (
+              <motion.div
+                className="search-dropdown ya-glass-strong"
+                data-glass-tier="veil"
+                style={{ transformOrigin: 'top center' }}
+                initial={reduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: -4 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={
+                  reduceMotion
+                    ? { opacity: 0, transition: { duration: 0.08 } }
+                    : {
+                        opacity: 0,
+                        scale: 0.96,
+                        y: -4,
+                        transition: { ...GLASS_SPRING, opacity: { duration: 0.14 } },
+                      }
+                }
+                transition={{ ...GLASS_SPRING, opacity: { duration: 0.16 } }}
+              >
+                <div className="search-drop-head">
+                  <span>
+                    {searchText.trim()
+                      ? `收藏匹配 · ${places.length}`
+                      : `当前视图收藏 · ${places.length}`}
+                  </span>
+                  <span className="search-drop-hint">仅搜索我的收藏</span>
                 </div>
-              ) : (
-                <div className="search-list">
-                  {places.slice(0, 8).map((place) => (
-                      <button
-                        key={place.id}
-                        type="button"
-                        className="search-item"
-                        onClick={() => {
-                          onSelectPlace(place.id);
-                          setSearchFocused(false);
-                        }}
-                      >
-                        <CategoryBadge category={place.category} status={place.status} size={28} />
-                        <span className="search-item-main">
-                          <span className="search-item-name">{place.name}</span>
-                          <span className="search-item-sub">
-                            {place.category || '未分类'} · {PLACE_STATUS_LABELS[place.status]}
-                            {place.address ? ` · ${place.address}` : ''}
+                {places.length === 0 ? (
+                  <div className="search-empty">
+                    没有匹配的收藏地点。想找新地方请点「新增地点」。
+                  </div>
+                ) : (
+                  <div className="search-list">
+                    {places.slice(0, 8).map((place) => (
+                        <button
+                          key={place.id}
+                          type="button"
+                          className="search-item"
+                          onClick={() => {
+                            onSelectPlace(place.id);
+                            setSearchFocused(false);
+                          }}
+                        >
+                          <CategoryBadge category={place.category} status={place.status} size={28} />
+                          <span className="search-item-main">
+                            <span className="search-item-name">{place.name}</span>
+                            <span className="search-item-sub">
+                              {place.category || '未分类'} · {PLACE_STATUS_LABELS[place.status]}
+                              {place.address ? ` · ${place.address}` : ''}
+                            </span>
                           </span>
-                        </span>
-                      </button>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
+                        </button>
+                    ))}
+                  </div>
+                )}
+              </motion.div>
+            )}
+          </AnimatePresence>
         </div>
 
         {/* Filter button with magnetic pull, press squash & rolling filter counter */}
