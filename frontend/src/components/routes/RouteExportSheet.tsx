@@ -1,15 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  Check,
-  Copy,
-  Download,
-  FileText,
-  Image as ImageIcon,
-  Moon,
-  Share2,
-  Sun,
-  X,
-} from 'lucide-react';
+import { Check, Copy, Download, FileText, Image as ImageIcon, Share2 } from 'lucide-react';
 import {
   getActiveCardTheme,
   renderRouteCardBlob,
@@ -29,132 +19,115 @@ import {
   shareImageFile,
   shareTextNative,
 } from '../../utils/sharing';
-import { LiquidSegmented } from '../LiquidSegmented';
+import { LiquidGlassSegmented } from '../glass/LiquidGlassSegmented';
+import { ShareCardImageOptions, ShareCardSheet } from '../ShareCardSheet';
 
 interface RouteExportSheetProps {
   isMobile: boolean;
-  data: RouteExportData;
+  data: RouteExportData | null;
+  loading?: boolean;
   onNotify?: (message: string, tone?: 'ok' | 'info' | 'error') => void;
   onClose: () => void;
 }
 
 type ExportTab = 'image' | 'text';
 
-interface RenderedImageState {
+interface RenderedImage {
+  data: RouteExportData;
   blob: Blob;
   url: string;
-  width: number;
-  height: number;
   format: RouteCardFormat;
   theme: RouteCardTheme;
 }
 
-export function RouteExportSheet({
-  isMobile,
+export function RouteExportSheet({ isMobile, data, loading, onNotify, onClose }: RouteExportSheetProps) {
+  return (
+    <ShareCardSheet
+      open={data !== null || Boolean(loading)}
+      isMobile={isMobile}
+      title="导出路线清单"
+      closeLabel="关闭导出窗口"
+      className="am-route-share-sheet"
+      onClose={onClose}
+    >
+      {data ? (
+        <RouteExportContent data={data} onNotify={onNotify} />
+      ) : (
+        <div className="am-share-card-body">
+          <div className="am-share-card-placeholder" role="status">
+            <span className="ya-breathe" aria-hidden="true" />
+            <span>正在读取路线…</span>
+          </div>
+        </div>
+      )}
+    </ShareCardSheet>
+  );
+}
+
+function RouteExportContent({
   data,
   onNotify,
-  onClose,
-}: RouteExportSheetProps) {
+}: {
+  data: RouteExportData;
+  onNotify: RouteExportSheetProps['onNotify'];
+}) {
   const [tab, setTab] = useState<ExportTab>('image');
   const [format, setFormat] = useState<RouteCardFormat>('png');
-  const [cardTheme, setCardTheme] = useState<RouteCardTheme>(() => getActiveCardTheme());
-  const [rendered, setRendered] = useState<RenderedImageState | null>(null);
-  const [rendering, setRendering] = useState(false);
-  const [renderError, setRenderError] = useState('');
+  const [cardTheme, setCardTheme] = useState<RouteCardTheme>(getActiveCardTheme);
+  const [rendered, setRendered] = useState<RenderedImage | null>(null);
+  const [renderError, setRenderError] = useState(false);
   const [copied, setCopied] = useState(false);
-  const [feedback, setFeedback] = useState('');
   const [busyAction, setBusyAction] = useState(false);
-  const copiedTimerRef = useRef<number | null>(null);
-  const activeUrlRef = useRef<string | null>(null);
+  const copiedTimer = useRef<number | null>(null);
+  const activeUrl = useRef<string | null>(null);
 
   const formattedText = useMemo(() => formatRouteExportText(data), [data]);
   const mimeType = format === 'jpg' ? 'image/jpeg' : 'image/png';
   const fileShareSupported = useMemo(() => canNativeShareFiles(mimeType), [mimeType]);
-  const textShareSupported = useMemo(() => canNativeShareText(), []);
+  const textShareSupported = useMemo(canNativeShareText, []);
+  const currentImage =
+    rendered?.data === data && rendered.format === format && rendered.theme === cardTheme
+      ? rendered
+      : null;
 
   useEffect(() => {
     return () => {
-      if (copiedTimerRef.current !== null) {
-        window.clearTimeout(copiedTimerRef.current);
-      }
-      if (activeUrlRef.current) {
-        URL.revokeObjectURL(activeUrlRef.current);
-        activeUrlRef.current = null;
-      }
+      if (copiedTimer.current !== null) window.clearTimeout(copiedTimer.current);
+      if (activeUrl.current) URL.revokeObjectURL(activeUrl.current);
     };
   }, []);
 
   useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
-      event.preventDefault();
-      event.stopPropagation();
-      onClose();
-    };
-    window.addEventListener('keydown', onKeyDown, true);
-    return () => window.removeEventListener('keydown', onKeyDown, true);
-  }, [onClose]);
-
-  useEffect(() => {
     let cancelled = false;
-    setRendering(true);
-    setRenderError('');
-
+    setRenderError(false);
     renderRouteCardBlob(data, { format, theme: cardTheme })
-      .then(({ blob, width, height }) => {
+      .then(({ blob }) => {
         if (cancelled) return;
-        const nextUrl = URL.createObjectURL(blob);
-        if (activeUrlRef.current) {
-          URL.revokeObjectURL(activeUrlRef.current);
-        }
-        activeUrlRef.current = nextUrl;
-        setRendered({
-          blob,
-          url: nextUrl,
-          width,
-          height,
-          format,
-          theme: cardTheme,
-        });
+        const url = URL.createObjectURL(blob);
+        if (activeUrl.current) URL.revokeObjectURL(activeUrl.current);
+        activeUrl.current = url;
+        setRendered({ data, blob, url, format, theme: cardTheme });
       })
       .catch(() => {
-        if (!cancelled) {
-          setRenderError('行程卡片生成失败，请重试');
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setRendering(false);
+        if (!cancelled) setRenderError(true);
       });
-
     return () => {
       cancelled = true;
     };
   }, [data, format, cardTheme]);
 
-  const ensureCurrentBlob = async (): Promise<Blob> => {
-    if (rendered && rendered.format === format && rendered.theme === cardTheme) {
-      return rendered.blob;
-    }
-    const fresh = await renderRouteCardBlob(data, { format, theme: cardTheme });
-    return fresh.blob;
-  };
-
   const handleCopyText = async () => {
     setBusyAction(true);
     try {
       const ok = await copyTextToClipboard(formattedText);
-      if (ok) {
-        setCopied(true);
-        setFeedback('已复制行程文字到剪贴板');
-        onNotify?.('已复制行程文字', 'ok');
-        if (copiedTimerRef.current !== null) {
-          window.clearTimeout(copiedTimerRef.current);
-        }
-        copiedTimerRef.current = window.setTimeout(() => setCopied(false), 2000);
-      } else {
-        setFeedback('复制失败，请手动选中上方文字复制');
-        onNotify?.('无法写入剪贴板，请手动复制', 'error');
+      if (!ok) {
+        onNotify?.('无法写入剪贴板，可选中文字手动复制', 'error');
+        return;
       }
+      setCopied(true);
+      onNotify?.('已复制行程文字', 'ok');
+      if (copiedTimer.current !== null) window.clearTimeout(copiedTimer.current);
+      copiedTimer.current = window.setTimeout(() => setCopied(false), 2000);
     } finally {
       setBusyAction(false);
     }
@@ -163,274 +136,141 @@ export function RouteExportSheet({
   const handleNativeShareText = async () => {
     setBusyAction(true);
     try {
-      const msg = await shareTextNative(
+      const message = await shareTextNative(
         data.title,
         formattedText,
         buildRouteExportFileName(data, 'txt'),
       );
-      if (msg) {
-        setFeedback(msg);
-        onNotify?.(msg, 'ok');
-      }
+      if (message) onNotify?.(message, 'ok');
     } finally {
       setBusyAction(false);
     }
   };
 
-  const handleSaveImage = async () => {
-    setBusyAction(true);
+  const handleSaveImage = () => {
+    if (!currentImage) return;
     try {
-      const blob = await ensureCurrentBlob();
-      const fileName = buildRouteExportFileName(data, format);
-      downloadBlob(blob, fileName);
-      const msg = `已保存 ${format.toUpperCase()} 行程卡片`;
-      setFeedback(msg);
-      onNotify?.(msg, 'ok');
+      downloadBlob(currentImage.blob, buildRouteExportFileName(data, format));
+      onNotify?.('已保存行程卡片', 'ok');
     } catch {
-      setFeedback('图片保存失败，请重试');
-      onNotify?.('图片保存失败', 'error');
-    } finally {
-      setBusyAction(false);
+      onNotify?.('图片保存失败，请重试', 'error');
     }
   };
 
   const handleShareImage = async () => {
+    if (!currentImage) return;
     setBusyAction(true);
     try {
-      const blob = await ensureCurrentBlob();
       const fileName = buildRouteExportFileName(data, format);
-      const msg = await shareImageFile(blob, fileName, data.title);
-      if (msg) {
-        setFeedback(msg);
-        onNotify?.(msg, 'ok');
-      }
+      const message = await shareImageFile(currentImage.blob, fileName, data.title);
+      if (message) onNotify?.(message, 'ok');
     } catch {
-      setFeedback('图片分享失败，已改用保存下载');
       onNotify?.('图片分享失败，请改用保存图片', 'error');
     } finally {
       setBusyAction(false);
     }
   };
 
-  const subtitleParts = [
-    data.title,
-    data.modeLabel,
-    `共 ${data.stops.length} 站`,
-    data.summary ? data.summary.durationText : '未算路草稿',
-  ];
-
-  const sheetBody = (
-    <div
-      className={`route-export-sheet ya-surface ${isMobile ? 'mobile' : 'desktop'}`}
-      role="dialog"
-      aria-label="导出路线清单"
-      aria-modal="true"
-      onClick={(event) => event.stopPropagation()}
-    >
-      {isMobile && <div className="sheet-handle" />}
-
-      <div className="route-export-head">
-        <div className="route-export-titles">
-          <h3 className="route-export-title">导出路线清单</h3>
-          <p className="route-export-sub">{subtitleParts.join(' · ')}</p>
-        </div>
-        <button
-          type="button"
-          className="ya-icon-btn"
-          onClick={onClose}
-          aria-label="关闭导出窗口"
-        >
-          <X size={18} strokeWidth={1.75} />
-        </button>
-      </div>
-
-      <div className="route-export-tabs">
-        <LiquidSegmented
-          className="ya-sunken"
+  return (
+    <>
+      <div className="am-route-share-tabs">
+        <LiquidGlassSegmented<ExportTab>
           ariaLabel="导出格式"
           value={tab}
           onChange={setTab}
           options={[
             {
               value: 'image',
-              label: (
-                <>
-                  <ImageIcon size={14} strokeWidth={1.85} />
-                  <span>行程图片</span>
-                </>
-              ),
+              label: <><ImageIcon size={15} strokeWidth={2} /><span>行程图片</span></>,
             },
             {
               value: 'text',
-              label: (
-                <>
-                  <FileText size={14} strokeWidth={1.85} />
-                  <span>文字清单</span>
-                </>
-              ),
+              label: <><FileText size={15} strokeWidth={2} /><span>文字清单</span></>,
             },
           ]}
         />
       </div>
 
-      <div className="route-export-body">
+      <div className="am-share-card-body" key={tab}>
         {tab === 'image' ? (
           <>
-            <div className="route-export-options">
-              <div className="route-export-opt-group" role="group" aria-label="图片格式">
-                <button
-                  type="button"
-                  className={`ya-chip ${format === 'png' ? 'active' : ''}`}
-                  aria-pressed={format === 'png'}
-                  onClick={() => setFormat('png')}
-                >
-                  PNG
-                </button>
-                <button
-                  type="button"
-                  className={`ya-chip ${format === 'jpg' ? 'active' : ''}`}
-                  aria-pressed={format === 'jpg'}
-                  onClick={() => setFormat('jpg')}
-                >
-                  JPG
-                </button>
-              </div>
-
-              <div className="route-export-opt-group" role="group" aria-label="卡片主题">
-                <button
-                  type="button"
-                  className={`ya-chip ${cardTheme === 'akari' ? 'active' : ''}`}
-                  aria-pressed={cardTheme === 'akari'}
-                  onClick={() => setCardTheme('akari')}
-                >
-                  <Sun size={12} strokeWidth={1.9} />
-                  <span>浅色</span>
-                </button>
-                <button
-                  type="button"
-                  className={`ya-chip ${cardTheme === 'yoru' ? 'active' : ''}`}
-                  aria-pressed={cardTheme === 'yoru'}
-                  onClick={() => setCardTheme('yoru')}
-                >
-                  <Moon size={12} strokeWidth={1.9} />
-                  <span>深色</span>
-                </button>
-              </div>
-            </div>
-
-            <div className="route-export-preview-well ya-sunken">
+            <ShareCardImageOptions
+              theme={cardTheme}
+              format={format}
+              onThemeChange={setCardTheme}
+              onFormatChange={setFormat}
+            />
+            <div className="am-share-card-preview">
               {renderError ? (
-                <div className="route-export-placeholder">{renderError}</div>
+                <p className="form-error-banner" role="alert">行程卡片生成失败，请重试</p>
               ) : rendered ? (
                 <img
-                  className="route-export-preview-img"
+                  className="am-share-card-image"
                   src={rendered.url}
-                  alt={`${data.title} 竖版行程卡片预览`}
+                  alt={`${data.title} 行程卡片预览`}
                 />
               ) : (
-                <div className="route-export-placeholder" role="status">
-                  <span className="ya-breathe" />
+                <div className="am-share-card-placeholder" role="status">
+                  <span className="ya-breathe" aria-hidden="true" />
                   <span>正在生成行程卡片…</span>
                 </div>
               )}
             </div>
-
-            <div className="route-export-meta-row">
-              <span className="route-export-hint">
-                仅包含站序与交通估算，不含私人备注和定位历史
-              </span>
-              {rendered && (
-                <span className="route-export-dims ya-mono">
-                  {rendered.width} × {rendered.height} · {rendered.format.toUpperCase()}
-                </span>
-              )}
-            </div>
           </>
         ) : (
-          <>
-            <div className="route-export-text-well ya-sunken">
-              <pre className="route-export-text-pre">{formattedText}</pre>
-            </div>
-            <p className="route-export-hint">
-              已附各站高德地图链接，对方点击即可在地图查看位置
-            </p>
-          </>
-        )}
-
-        {feedback && (
-          <p className="route-export-feedback" role="status">
-            {feedback}
-          </p>
+          <pre className="am-route-share-text">{formattedText}</pre>
         )}
       </div>
 
-      <div className="route-export-footer">
+      <div className="am-share-card-actions">
         {tab === 'image' ? (
           <>
             <button
               type="button"
-              className="ya-btn ya-btn-primary route-export-main-btn"
-              disabled={rendering || busyAction || !rendered}
-              onClick={() => void handleSaveImage()}
+              className={`am-share-card-button ${fileShareSupported ? 'secondary' : 'primary'}`}
+              disabled={!currentImage || busyAction}
+              onClick={handleSaveImage}
             >
-              <Download size={15} strokeWidth={1.85} />
-              <span>保存 {format.toUpperCase()}</span>
+              <Download size={16} strokeWidth={2.1} />
+              <span>{fileShareSupported ? '保存图片' : `保存行程卡片 (${format.toUpperCase()})`}</span>
             </button>
             {fileShareSupported && (
               <button
                 type="button"
-                className="ya-btn ya-btn-secondary"
-                disabled={rendering || busyAction || !rendered}
+                className="am-share-card-button primary"
+                disabled={!currentImage || busyAction}
                 onClick={() => void handleShareImage()}
               >
-                <Share2 size={15} strokeWidth={1.85} />
-                <span>转发</span>
+                <Share2 size={16} strokeWidth={2.1} />
+                <span>分享图片</span>
               </button>
             )}
-            <button
-              type="button"
-              className="ya-btn ya-btn-secondary"
-              disabled={busyAction}
-              onClick={() => void handleCopyText()}
-            >
-              {copied ? <Check size={15} strokeWidth={2.2} /> : <Copy size={15} strokeWidth={1.85} />}
-              <span>{copied ? '已复制' : '复制文字'}</span>
-            </button>
           </>
         ) : (
           <>
             <button
               type="button"
-              className="ya-btn ya-btn-primary route-export-main-btn"
+              className="am-share-card-button primary"
               disabled={busyAction}
               onClick={() => void handleCopyText()}
             >
-              {copied ? <Check size={15} strokeWidth={2.2} /> : <Copy size={15} strokeWidth={1.85} />}
-              <span>{copied ? '复制成功' : '复制文字'}</span>
+              {copied ? <Check size={16} strokeWidth={2.2} /> : <Copy size={16} strokeWidth={2.1} />}
+              <span>{copied ? '已复制' : '复制文字'}</span>
             </button>
             {textShareSupported && (
               <button
                 type="button"
-                className="ya-btn ya-btn-secondary"
+                className="am-share-card-button secondary"
                 disabled={busyAction}
                 onClick={() => void handleNativeShareText()}
               >
-                <Share2 size={15} strokeWidth={1.85} />
+                <Share2 size={16} strokeWidth={2.1} />
                 <span>系统分享</span>
               </button>
             )}
           </>
         )}
       </div>
-    </div>
-  );
-
-  return (
-    <div
-      className={`modal-scrim export-modal-scrim ${isMobile ? 'bottom' : 'center'}`}
-      onClick={onClose}
-    >
-      {sheetBody}
-    </div>
+    </>
   );
 }

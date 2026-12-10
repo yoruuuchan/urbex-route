@@ -12,8 +12,6 @@ import {
 import NumberFlow from '@number-flow/react';
 import {
   AlertTriangle,
-  ArrowDownUp,
-  ArrowUpDown,
   Car,
   Check,
   ChevronDown,
@@ -33,7 +31,6 @@ import {
   Save,
   Share,
   Sparkles,
-  SquarePlus,
   TrainFront,
   Trash2,
   Undo2,
@@ -43,6 +40,7 @@ import { api, getFriendlyErrorMessage } from '../../api/client';
 import type {
   Basket,
   CoordinateInput,
+  PlaceCollection,
   PlaceSummary,
   RouteDetail,
   RouteDraft,
@@ -71,7 +69,6 @@ import {
   type RouteExportData,
 } from '../../utils/routeExport';
 import type { MapRouteOverlay, MapRoutePoint } from '../MapCanvas/FallbackCanvasMap';
-import { LiquidSegmented } from '../LiquidSegmented';
 import { GlassConfirmDialog } from '../glass/GlassConfirmDialog';
 import { GlassMenu } from '../glass/GlassMenu';
 import { LiquidGlassLayer } from '../glass/LiquidGlassLayer';
@@ -128,6 +125,7 @@ interface Props {
   onMobileSnapChange?: (snap: MobileRouteSnap) => void;
   onMobileVisualStateChange?: (state: MobileRouteVisualState) => void;
   places?: PlaceSummary[];
+  collections: PlaceCollection[];
   basket: Basket;
   allowPoiSearch?: boolean;
   initialView: 'edit' | 'saved';
@@ -138,6 +136,10 @@ interface Props {
   onFocusCoordinate: (lng: number, lat: number) => void;
   onFitCoordinates: (coords: Array<{ lng: number; lat: number }>) => void;
   onNotify?: (message: string, tone?: 'ok' | 'info' | 'error') => void;
+  exportOpen: boolean;
+  onOpenExport: () => void;
+  onCloseExport: () => void;
+  onExportSavedRoute: (id: string, name: string) => Promise<void>;
   onClose: () => void;
 }
 
@@ -152,12 +154,13 @@ interface Editor {
 }
 
 type PickTarget =
-  | { kind: 'origin' | 'destination' | 'add' | 'navigation' }
+  | { kind: 'origin' | 'finish' | 'destination' | 'add' | 'navigation' }
   | { kind: 'replace'; index: number };
 
 const PICK_LABELS: Record<PickTarget['kind'], string> = {
   origin: '选择出发起点',
-  destination: '选择自定义终点',
+  finish: '更改终点',
+  destination: '选择终点',
   add: '添加途经地点',
   replace: '替换途经地点',
   navigation: '选择实际出发点',
@@ -170,9 +173,9 @@ const MODE_META: Array<{ mode: RouteMode; label: string; shortLabel: string }> =
 ];
 
 const FINISH_TYPES = [
-  { value: 'last_stop' as const, label: '最后一站' },
-  { value: 'return_to_origin' as const, label: '返回起点' },
-  { value: 'custom' as const, label: '自定义' },
+  { value: 'last_stop' as const, label: '在最后一站结束', icon: Flag },
+  { value: 'return_to_origin' as const, label: '返回起点', icon: Undo2 },
+  { value: 'custom' as const, label: '另选地点', icon: MapPin },
 ];
 
 function ModeIcon({ mode, size = 14 }: { mode: RouteMode; size?: number }) {
@@ -181,10 +184,31 @@ function ModeIcon({ mode, size = 14 }: { mode: RouteMode; size?: number }) {
   return <TrainFront size={size} strokeWidth={1.9} />;
 }
 
-function FinishIcon({ kind, size = 13 }: { kind: RouteDraft['endKind']; size?: number }) {
-  if (kind === 'return_to_origin') return <Undo2 size={size} strokeWidth={1.9} />;
-  if (kind === 'custom') return <MapPin size={size} strokeWidth={1.9} />;
-  return <Flag size={size} strokeWidth={1.9} />;
+function RouteEndpointTitle({
+  location,
+  kind,
+  placeholder,
+  returnsToOrigin = false,
+}: {
+  location: RouteLocation | null;
+  kind: 'origin' | 'destination';
+  placeholder?: string;
+  returnsToOrigin?: boolean;
+}) {
+  const isOrigin = kind === 'origin';
+  return (
+    <span className="am-route-endpoint-copy am-route-stop-title">
+      <span className={`am-route-row-title${location ? '' : ' placeholder'}`}>
+        {location?.name ?? placeholder}
+        {location && !location.amapCoordinate && '（已删除）'}
+      </span>
+      {(location || !isOrigin) && (
+        <span className={isOrigin ? 'am-route-start-tag' : 'am-route-end-tag'}>
+          {isOrigin ? '起点' : returnsToOrigin ? '终点（返回起点）' : '终点'}
+        </span>
+      )}
+    </span>
+  );
 }
 
 function draftFromEditor(editor: Editor): RouteDraft | null {
@@ -273,6 +297,7 @@ export function RoutePanel({
   onMobileSnapChange,
   onMobileVisualStateChange,
   places = [],
+  collections,
   basket,
   allowPoiSearch = true,
   initialView,
@@ -283,9 +308,17 @@ export function RoutePanel({
   onFocusCoordinate,
   onFitCoordinates,
   onNotify,
+  exportOpen,
+  onOpenExport,
+  onCloseExport,
+  onExportSavedRoute,
   onClose,
 }: Props) {
   const { prefs } = useAppPreferences();
+  const collectionPlaceIds = useMemo(
+    () => new Set(collections.flatMap((collection) => collection.placeIds)),
+    [collections],
+  );
   const [view, setView] = useState<'edit' | 'saved' | 'trip'>(() =>
     initialRouteId ? 'trip' : initialView,
   );
@@ -301,7 +334,6 @@ export function RoutePanel({
   const [trip, setTrip] = useState<RouteDetail | null>(null);
   const [loadingTrip, setLoadingTrip] = useState(Boolean(initialRouteId));
   const [pick, setPick] = useState<PickTarget | null>(null);
-  const [reordering, setReordering] = useState(false);
   const [plan, setPlan] = useState<RoutePlan | null>(null);
   const [planning, setPlanning] = useState(false);
   const [retrying, setRetrying] = useState<number | null>(null);
@@ -316,11 +348,6 @@ export function RoutePanel({
   const [navigationFallback, setNavigationFallback] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [suggestedStops, setSuggestedStops] = useState<RouteLocation[] | null>(null);
-  const [exportTarget, setExportTarget] = useState<
-    { kind: 'live' } | { kind: 'saved'; data: RouteExportData } | null
-  >(null);
-  const [exportingSavedId, setExportingSavedId] = useState<string | null>(null);
-
   // Mobile 3-stop continuous liquid-glass sheet state
   const [viewportH, setViewportH] = useState(() =>
     typeof window !== 'undefined' ? window.innerHeight : 844,
@@ -377,7 +404,6 @@ export function RoutePanel({
 
   useEffect(() => {
     if (view !== 'edit') {
-      setReordering(false);
       setSuggestedStops(null);
       setModeMenuOpen(false);
     }
@@ -532,7 +558,7 @@ export function RoutePanel({
       setBusy(true);
       setLoadingTrip(true);
       setError('');
-      setExportTarget(null);
+      onCloseExport();
       try {
         const result = await api.getSavedRoute(id);
         if (!mounted.current) return;
@@ -552,7 +578,7 @@ export function RoutePanel({
         }
       }
     },
-    [calculate],
+    [calculate, onCloseExport],
   );
 
   // Load direct target saved route when opened from Home/Routes card
@@ -563,6 +589,8 @@ export function RoutePanel({
   }, [initialRouteId, openTrip]);
 
   const draft = draftFromEditor(editor);
+  const endAtLastStop = editor.endKind === 'last_stop';
+  const editorEndPoint = editor.endKind === 'return_to_origin' ? editor.origin : editor.destination;
   const currentMode = view === 'trip' && trip ? trip.draft.mode : editor.mode;
   const completed = useMemo(() => new Set(trip?.completedStopIds), [trip?.completedStopIds]);
   const nextIndex =
@@ -585,6 +613,7 @@ export function RoutePanel({
   const nextPlace = next?.amapCoordinate ? next : null;
 
   const validTripStops = trip?.stops.filter((stop) => Boolean(stop.amapCoordinate)) ?? [];
+  const tripLastStop = trip?.draft.endKind === 'last_stop' ? validTripStops.at(-1) : null;
   const completedCount = validTripStops.filter(
     (stop) => stop.endpoint.kind === 'place' && completed.has(stop.endpoint.placeId),
   ).length;
@@ -633,14 +662,15 @@ export function RoutePanel({
     return null;
   }, [view, trip, editor, plan]);
 
-  const activeExportData =
-    exportTarget?.kind === 'saved'
-      ? exportTarget.data
-      : exportTarget?.kind === 'live'
-        ? liveExportData
-        : null;
-
   const canExportLive = liveExportData !== null && canExportRoute(liveExportData);
+  const routeExportSheet = (
+    <RouteExportSheet
+      isMobile={isMobile}
+      data={exportOpen ? liveExportData : null}
+      onNotify={onNotify}
+      onClose={onCloseExport}
+    />
+  );
 
   // Build active map overlay from current edit/trip state
   const activeOverlay = useMemo<MapRouteOverlay | null>(() => {
@@ -726,9 +756,8 @@ export function RoutePanel({
 
   function showSaved() {
     clearPlan();
-    setExportTarget(null);
+    onCloseExport();
     setPick(null);
-    setReordering(false);
     setNavigationFallback(null);
     setView('saved');
   }
@@ -736,8 +765,7 @@ export function RoutePanel({
   function startNewDraft() {
     clearPlan();
     setPick(null);
-    setReordering(false);
-    setExportTarget(null);
+    onCloseExport();
     setNavigationFallback(null);
     autoFittedKeyRef.current = null;
     setEditor({
@@ -751,27 +779,6 @@ export function RoutePanel({
     setView('edit');
   }
 
-  async function quickExportSavedRoute(id: string) {
-    setExportingSavedId(id);
-    setError('');
-    try {
-      const detail = await api.getSavedRoute(id);
-      if (!mounted.current) return;
-      const data = buildRouteExportData(routeExportSourceFromDetail(detail, null));
-      if (!canExportRoute(data)) {
-        onNotify?.('这条路线里已没有可导出的有效地点', 'info');
-        return;
-      }
-      setExportTarget({ kind: 'saved', data });
-    } catch (failure) {
-      if (mounted.current) {
-        setError(getFriendlyErrorMessage(failure, '无法读取路线详情以导出'));
-      }
-    } finally {
-      if (mounted.current) setExportingSavedId(null);
-    }
-  }
-
   async function save() {
     if (!draft || !editor.name.trim()) return;
     setBusy(true);
@@ -780,7 +787,6 @@ export function RoutePanel({
       const result = await api.saveRoute({ name: editor.name.trim(), draft }, editor.id);
       if (!mounted.current) return;
       setTrip(result);
-      setReordering(false);
       setView('trip');
       onNotify?.(`已保存路线「${result.name}」`, 'ok');
       if (!plan) void calculate(result.draft);
@@ -810,8 +816,7 @@ export function RoutePanel({
   function editTrip() {
     if (!trip) return;
     clearPlan();
-    setExportTarget(null);
-    setReordering(false);
+    onCloseExport();
     setEditor({
       id: trip.id,
       name: trip.name,
@@ -857,6 +862,17 @@ export function RoutePanel({
     } finally {
       setBusy(false);
     }
+  }
+
+  function chooseFinish(endKind: RouteDraft['endKind']) {
+    if (endKind === 'custom') {
+      setPick({ kind: 'destination' });
+      return;
+    }
+    if (editor.endKind !== endKind) {
+      changeEditor((current) => ({ ...current, endKind, destination: null }));
+    }
+    setPick(null);
   }
 
   function choose(point: RouteLocation) {
@@ -1011,9 +1027,7 @@ export function RoutePanel({
         ? `共 ${savedRoutes.length} 条已保存路线`
         : planMetrics
           ? `预计 ${planMetrics.durationText} · 总程 ${planMetrics.distanceText}`
-          : editor.origin
-            ? `${ROUTE_MODE_LABELS[editor.mode]} · ${editor.stops.length} 个途经地点`
-            : `${editor.stops.length} 个途经地点 · 选好起点即可算路`;
+          : null;
 
   const compactPillSub =
     view === 'trip' && trip
@@ -1037,7 +1051,7 @@ export function RoutePanel({
 
   const handleBack = () => {
     if (pick) {
-      setPick(null);
+      setPick(pick.kind === 'destination' ? { kind: 'finish' } : null);
       return;
     }
     if (view === 'edit' && editor.id && trip) {
@@ -1073,17 +1087,7 @@ export function RoutePanel({
           )}
         </div>
         <h2 className="am-route-hero-title">{title}</h2>
-        <p className={`am-route-hero-sub ${planMetrics ? 'has-metric' : ''}`}>{subtitle}</p>
-        {view === 'trip' && trip && validTripStops.length > 0 && (
-          <div className="am-route-hero-progress" aria-label={`打卡进度 ${progressPct}%`}>
-            <div className="am-route-progress-track">
-              <div className="am-route-progress-fill" style={{ width: `${progressPct}%` }} />
-            </div>
-            <span className="am-route-progress-num ya-mono">
-              <NumberFlow value={completedCount} />/{validTripStops.length}
-            </span>
-          </div>
-        )}
+        {subtitle && <p className="am-route-hero-sub">{subtitle}</p>}
       </div>
     );
   };
@@ -1098,11 +1102,34 @@ export function RoutePanel({
         </p>
       )}
 
-      {pick ? (
+      {pick?.kind === 'finish' ? (
+        <section className="am-route-card am-dir-list" aria-label="终点选项">
+          {FINISH_TYPES.map(({ value, label, icon: Icon }) => {
+            const selected = editor.endKind === value;
+            return (
+              <button
+                key={value}
+                type="button"
+                className="am-dir-row"
+                aria-pressed={selected}
+                onClick={() => chooseFinish(value)}
+              >
+                <Icon size={20} strokeWidth={1.9} className="am-dir-icon" />
+                <span className="am-dir-label">{label}</span>
+                {selected && <Check size={16} strokeWidth={2.4} className="am-dir-icon" />}
+                {value === 'custom' && (
+                  <ChevronRight size={16} strokeWidth={2} className="am-muted-chevron" />
+                )}
+              </button>
+            );
+          })}
+        </section>
+      ) : pick ? (
         <RoutePointPicker
           key={pick.kind}
           label={PICK_LABELS[pick.kind]}
           stopOnly={pick.kind === 'add' || pick.kind === 'replace'}
+          collectionPlaceIds={pick.kind === 'origin' ? collectionPlaceIds : undefined}
           excludedIds={
             pick.kind === 'add' || pick.kind === 'replace'
               ? editor.stops.flatMap((stop) =>
@@ -1114,7 +1141,7 @@ export function RoutePanel({
           allowPoiSearch={allowPoiSearch}
           hideHeader
           onChoose={choose}
-          onCancel={() => setPick(null)}
+          onCancel={handleBack}
           onMap={() => onPickOnMap((coordinate) => choose(pinRouteLocation('地图选点', coordinate)))}
         />
       ) : view === 'saved' ? (
@@ -1188,17 +1215,13 @@ export function RoutePanel({
                         className="am-row-more-btn"
                         aria-label={`更多操作：${route.name}`}
                         aria-expanded={menuOpen}
-                        disabled={busy || exportingSavedId !== null}
+                        disabled={busy}
                         onClick={(e) => {
                           e.stopPropagation();
                           setSavedMenuId(menuOpen ? null : route.id);
                         }}
                       >
-                        {exportingSavedId === route.id ? (
-                          <span className="ya-breathe" />
-                        ) : (
-                          <MoreHorizontal size={19} strokeWidth={2.2} />
-                        )}
+                        <MoreHorizontal size={19} strokeWidth={2.2} />
                       </button>
                       <GlassMenu open={menuOpen} className="am-popover-menu">
                         <button
@@ -1206,7 +1229,8 @@ export function RoutePanel({
                           className="am-popover-item"
                           onClick={() => {
                             setSavedMenuId(null);
-                            void quickExportSavedRoute(route.id);
+                            setError('');
+                            void onExportSavedRoute(route.id, route.name);
                           }}
                         >
                           <Share size={15} strokeWidth={2} />
@@ -1236,76 +1260,25 @@ export function RoutePanel({
           {/* 1. Unified Journey Card: Origin -> Ordered Stops -> Destination */}
           <section className="am-route-group">
             <div className="am-route-group-head">
-              <h3>行程路线</h3>
-              <div className="am-route-group-tools">
-                <span className="am-route-count-pill ya-mono">
-                  {editor.stops.length} / {ROUTE_STOP_LIMIT} 站
-                </span>
-                {reordering ? (
-                  <button
-                    type="button"
-                    className="am-link-blue-btn"
-                    onClick={() => {
-                      setReordering(false);
-                      setSuggestedStops(null);
-                    }}
-                  >
-                    完成
-                  </button>
-                ) : (
-                  !isMobile && (
-                    <>
-                      {editor.stops.length >= 2 && (
-                        <button
-                          type="button"
-                          className="am-link-blue-btn"
-                          onClick={() => setReordering(true)}
-                        >
-                          排序
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        className="am-link-blue-btn"
-                        disabled={editor.stops.length >= ROUTE_STOP_LIMIT}
-                        onClick={() => setPick({ kind: 'add' })}
-                      >
-                        + 添加
-                      </button>
-                    </>
-                  )
+              <div className="am-route-group-heading">
+                <h3>行程路线</h3>
+                {editor.stops.length > 1 && (
+                  <span className="am-route-sort-hint">长按地点可拖动排序</span>
                 )}
               </div>
+              {canSuggestOrder && !suggestedStops && (
+                <button
+                  type="button"
+                  className="am-route-chip-btn"
+                  onClick={() => editor.origin && setSuggestedStops(suggestStopOrder(editor.origin, editor.stops))}
+                >
+                  <Sparkles size={13} strokeWidth={2} />
+                  <span>智能排序</span>
+                </button>
+              )}
             </div>
 
             <AnimatePresence initial={false}>
-              {reordering && canSuggestOrder && !suggestedStops && (
-                <motion.div
-                  key="smart-order-bar"
-                  className="am-route-card am-route-smart-bar"
-                  initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -6 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -6 }}
-                  transition={GLASS_SPRING}
-                >
-                  <div className="am-route-smart-text">
-                    <Sparkles size={15} strokeWidth={2} />
-                    <span>拖动右侧手柄调序，或按起点自动排最顺路顺序</span>
-                  </div>
-                  <button
-                    type="button"
-                    className="am-route-chip-btn"
-                    onClick={() =>
-                      editor.origin &&
-                      setSuggestedStops(suggestStopOrder(editor.origin, editor.stops))
-                    }
-                  >
-                    <ArrowDownUp size={13} strokeWidth={2} />
-                    <span>智能排序</span>
-                  </button>
-                </motion.div>
-              )}
-
               {suggestedStops && (
                 <motion.section
                   key="suggest-preview"
@@ -1371,26 +1344,24 @@ export function RoutePanel({
               {/* Origin row */}
               <button
                 type="button"
-                className={`am-route-endpoint-row ${editor.origin ? 'filled' : ''}`}
+                className="am-route-endpoint-row is-labeled"
                 onClick={() => setPick({ kind: 'origin' })}
               >
-                <span className="am-route-node-dot origin">起</span>
-                <span className="am-route-endpoint-copy">
-                  <span className="am-route-endpoint-kicker">出发起点</span>
-                  <span className={`am-route-row-title ${editor.origin ? '' : 'placeholder'}`}>
-                    {editor.origin?.name ?? '选择起点（定位 / 地图 / 出发点）'}
-                    {editor.origin && !editor.origin.amapCoordinate ? ' · 已删除' : ''}
-                  </span>
-                </span>
+                <RouteEndpointTitle
+                  location={editor.origin}
+                  kind="origin"
+                  placeholder="选择起点（定位 / 地图 / 出发点）"
+                />
                 <ChevronRight size={17} strokeWidth={2} className="am-muted-chevron" />
               </button>
 
               {/* Ordered Stops */}
-              {editor.stops.length > 0 ? (
+              {editor.stops.length > 0 && (
                 <OrderedRouteStops
                   places={editor.stops}
                   placeMetaById={placeMetaById}
-                  reordering={reordering}
+                  endAtLastStop={endAtLastStop}
+                  disabled={busy}
                   onMove={(from, to) =>
                     changeEditor((current) => {
                       const stops = [...current.stops];
@@ -1408,66 +1379,44 @@ export function RoutePanel({
                   }
                   onFocusCoordinate={onFocusCoordinate}
                 />
-              ) : (
-                <button
-                  type="button"
-                  className="am-route-add-empty-row"
-                  onClick={() => setPick({ kind: 'add' })}
-                >
-                  <span className="am-route-node-dot add">
-                    <Plus size={15} strokeWidth={2.4} />
-                  </span>
-                  <span className="am-route-add-empty-label">添加第一个途经地点</span>
-                  <ChevronRight size={17} strokeWidth={2} className="am-muted-chevron" />
-                </button>
               )}
+              <button
+                type="button"
+                className="am-route-add-stop-row"
+                disabled={editor.stops.length >= ROUTE_STOP_LIMIT}
+                onClick={() => setPick({ kind: 'add' })}
+              >
+                <span className="am-route-node-dot add">
+                  <Plus size={15} strokeWidth={2.4} />
+                </span>
+                <span className="am-route-add-stop-label">添加途经地点</span>
+                <ChevronRight size={17} strokeWidth={2} className="am-muted-chevron" />
+              </button>
 
-              {/* Destination block */}
-              <div className="am-route-dest-block">
-                <div className="am-route-dest-head">
-                  <span className="am-route-node-dot dest">终</span>
-                  <div className="am-route-dest-col">
-                    <span className="am-route-endpoint-kicker">终点安排</span>
-                    <div className="am-route-dest-seg-wrap">
-                      <LiquidSegmented
-                        className="am-route-segmented compact"
-                        ariaLabel="终点类型"
-                        value={editor.endKind}
-                        disabled={busy}
-                        onChange={(value) => {
-                          changeEditor((current) => ({ ...current, endKind: value }));
-                          if (value === 'custom' && !editor.destination) {
-                            setPick({ kind: 'destination' });
-                          }
-                        }}
-                        options={FINISH_TYPES.map(({ value, label }) => ({
-                          value,
-                          label: (
-                            <>
-                              <FinishIcon kind={value} size={12} />
-                              <span>{label}</span>
-                            </>
-                          ),
-                        }))}
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                {editor.endKind === 'custom' && (
-                  <button
-                    type="button"
-                    className={`am-route-custom-dest-btn ${editor.destination ? 'filled' : ''}`}
-                    onClick={() => setPick({ kind: 'destination' })}
-                  >
-                    <span className={`am-route-row-title ${editor.destination ? '' : 'placeholder'}`}>
-                      {editor.destination?.name ?? '点此选择自定义终点'}
-                      {editor.destination && !editor.destination.amapCoordinate ? ' · 已删除' : ''}
+              <button
+                type="button"
+                className={`am-route-endpoint-row am-route-finish-row ${endAtLastStop ? 'is-change-link' : 'is-labeled'}`}
+                onClick={() => setPick({ kind: 'finish' })}
+              >
+                {endAtLastStop ? (
+                  <>
+                    <span className="am-route-node-dot" aria-hidden="true">
+                      <Flag size={16} strokeWidth={1.9} />
                     </span>
-                    <ChevronRight size={17} strokeWidth={2} className="am-muted-chevron" />
-                  </button>
+                    <span className="am-route-endpoint-copy">
+                      <span className="am-route-row-title">更改终点</span>
+                    </span>
+                  </>
+                ) : (
+                  <RouteEndpointTitle
+                    location={editorEndPoint}
+                    kind="destination"
+                    returnsToOrigin={editor.endKind === 'return_to_origin'}
+                    placeholder={editor.endKind === 'return_to_origin' ? '请先选择起点' : '选择终点'}
+                  />
                 )}
-              </div>
+                <ChevronRight size={17} strokeWidth={2} className="am-muted-chevron" />
+              </button>
             </div>
           </section>
 
@@ -1535,7 +1484,7 @@ export function RoutePanel({
                   : editor.stops.length === 0
                     ? '请至少添加 1 个途经地点'
                     : editor.endKind === 'custom' && !editor.destination
-                      ? '请选择自定义终点'
+                      ? '请选择终点'
                       : `请将途经地点控制在 ${ROUTE_STOP_LIMIT} 站以内`}
               </p>
             )}
@@ -1634,7 +1583,114 @@ export function RoutePanel({
             </div>
           )}
 
-          {/* Primary Navigation Hero CTA */}
+          {/* 1. Unified Journey Card FIRST (matches edit view layout 1:1) */}
+          <section className="am-route-group">
+            <div className="am-route-group-head">
+              <h3>行程路线</h3>
+              <span className="am-route-count-pill ya-mono">
+                {completedCount} / {validTripStops.length} 已打卡
+              </span>
+            </div>
+
+            <div className="am-route-card am-route-journey-card">
+              <button
+                type="button"
+                className="am-route-trip-row endpoint"
+                disabled={!trip.origin.amapCoordinate}
+                onClick={() =>
+                  trip.origin.amapCoordinate &&
+                  onFocusCoordinate(trip.origin.amapCoordinate.lng, trip.origin.amapCoordinate.lat)
+                }
+              >
+                <RouteEndpointTitle location={trip.origin} kind="origin" />
+              </button>
+
+              {trip.stops.map((stop, index) => {
+                if (stop.endpoint.kind !== 'place') return null;
+                const id = stop.endpoint.placeId;
+                const done = completed.has(id);
+                const isNext = index === nextIndex;
+                const deleted = !stop.amapCoordinate;
+                const meta = placeMetaById.get(id);
+                const stopSub = deleted
+                  ? '已删除'
+                  : [
+                      done ? '已完成' : isNext ? '下一站' : null,
+                      meta?.category,
+                      meta?.address,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ') || '待到访';
+
+                return (
+                  <div
+                    key={id}
+                    className={`am-route-trip-row stop ${done ? 'done' : ''} ${isNext ? 'next' : ''} ${deleted ? 'deleted' : ''}`}
+                    aria-current={isNext ? 'step' : undefined}
+                  >
+                    <span
+                      className={`am-route-node-dot step ya-mono ${done ? 'done' : isNext ? 'next' : ''}`}
+                    >
+                      {done ? <Check size={13} strokeWidth={2.6} /> : index + 1}
+                    </span>
+
+                    <button
+                      type="button"
+                      className="am-route-stop-main"
+                      disabled={deleted}
+                      onClick={() =>
+                        stop.amapCoordinate &&
+                        onFocusCoordinate(stop.amapCoordinate.lng, stop.amapCoordinate.lat)
+                      }
+                    >
+                      <span className="am-route-stop-title">
+                        <span className="am-route-row-title">{stop.name}</span>
+                        {stop === tripLastStop && <span className="am-route-end-tag">终点</span>}
+                      </span>
+                      <span className={`am-route-row-sub ${isNext ? 'accent' : ''}`}>{stopSub}</span>
+                    </button>
+
+                    {!deleted && (
+                      <button
+                        type="button"
+                        className={`am-route-check-pill ${done ? 'checked' : ''}`}
+                        aria-pressed={done}
+                        aria-label={`${done ? '取消完成' : '标记完成'}「${stop.name}」`}
+                        onClick={() => void markProgress(id, !done)}
+                        disabled={busy}
+                      >
+                        <Check size={14} strokeWidth={2.4} />
+                        <TextMorph>{done ? '已去' : '打卡'}</TextMorph>
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+
+              {trip.draft.endKind !== 'last_stop' && trip.destination && (
+                <button
+                  type="button"
+                  className="am-route-trip-row endpoint"
+                  disabled={!trip.destination.amapCoordinate}
+                  onClick={() =>
+                    trip.destination?.amapCoordinate &&
+                    onFocusCoordinate(
+                      trip.destination.amapCoordinate.lng,
+                      trip.destination.amapCoordinate.lat,
+                    )
+                  }
+                >
+                  <RouteEndpointTitle
+                    location={trip.destination}
+                    kind="destination"
+                    returnsToOrigin={trip.draft.endKind === 'return_to_origin'}
+                  />
+                </button>
+              )}
+            </div>
+          </section>
+
+          {/* 2. Primary 48px Action CTA directly below Journey Card (matches edit view) */}
           {nextPlace ? (
             <button
               type="button"
@@ -1692,122 +1748,6 @@ export function RoutePanel({
               </div>
             </div>
           )}
-
-          {/* Unified Trip Stops Checklist Card */}
-          <section className="am-route-group">
-            <div className="am-route-group-head">
-              <h3>行程站点</h3>
-              <span className="am-route-count-pill ya-mono">
-                {completedCount} / {validTripStops.length} 已打卡
-              </span>
-            </div>
-
-            <div className="am-route-card am-route-journey-card">
-              <button
-                type="button"
-                className="am-route-trip-row endpoint"
-                disabled={!trip.origin.amapCoordinate}
-                onClick={() =>
-                  trip.origin.amapCoordinate &&
-                  onFocusCoordinate(trip.origin.amapCoordinate.lng, trip.origin.amapCoordinate.lat)
-                }
-              >
-                <span className="am-route-node-dot origin">起</span>
-                <span className="am-route-stop-main static">
-                  <span className="am-route-endpoint-kicker">计划起点</span>
-                  <span className="am-route-row-title">
-                    {trip.origin.name}
-                    {!trip.origin.amapCoordinate ? '（已删除）' : ''}
-                  </span>
-                </span>
-              </button>
-
-              {trip.stops.map((stop, index) => {
-                if (stop.endpoint.kind !== 'place') return null;
-                const id = stop.endpoint.placeId;
-                const done = completed.has(id);
-                const isNext = index === nextIndex;
-                const deleted = !stop.amapCoordinate;
-                const meta = placeMetaById.get(id);
-                const stopSub = deleted
-                  ? '已删除'
-                  : [
-                      done ? '已完成' : isNext ? '下一站' : null,
-                      meta?.category,
-                      meta?.address,
-                    ]
-                      .filter(Boolean)
-                      .join(' · ') || '待到访';
-
-                return (
-                  <div
-                    key={id}
-                    className={`am-route-trip-row stop ${done ? 'done' : ''} ${isNext ? 'next' : ''} ${deleted ? 'deleted' : ''}`}
-                    aria-current={isNext ? 'step' : undefined}
-                  >
-                    <span
-                      className={`am-route-node-dot step ya-mono ${done ? 'done' : isNext ? 'next' : ''}`}
-                    >
-                      {done ? <Check size={13} strokeWidth={2.6} /> : index + 1}
-                    </span>
-
-                    <button
-                      type="button"
-                      className="am-route-stop-main"
-                      disabled={deleted}
-                      onClick={() =>
-                        stop.amapCoordinate &&
-                        onFocusCoordinate(stop.amapCoordinate.lng, stop.amapCoordinate.lat)
-                      }
-                    >
-                      <span className="am-route-row-title">{stop.name}</span>
-                      <span className={`am-route-row-sub ${isNext ? 'accent' : ''}`}>{stopSub}</span>
-                    </button>
-
-                    {!deleted && (
-                      <button
-                        type="button"
-                        className={`am-route-check-pill ${done ? 'checked' : ''}`}
-                        aria-pressed={done}
-                        aria-label={`${done ? '取消完成' : '标记完成'}「${stop.name}」`}
-                        onClick={() => void markProgress(id, !done)}
-                        disabled={busy}
-                      >
-                        <Check size={14} strokeWidth={2.4} />
-                        <TextMorph>{done ? '已去' : '打卡'}</TextMorph>
-                      </button>
-                    )}
-                  </div>
-                );
-              })}
-
-              {trip.draft.endKind !== 'last_stop' && trip.destination && (
-                <button
-                  type="button"
-                  className="am-route-trip-row endpoint"
-                  disabled={!trip.destination.amapCoordinate}
-                  onClick={() =>
-                    trip.destination?.amapCoordinate &&
-                    onFocusCoordinate(
-                      trip.destination.amapCoordinate.lng,
-                      trip.destination.amapCoordinate.lat,
-                    )
-                  }
-                >
-                  <span className="am-route-node-dot dest">终</span>
-                  <span className="am-route-stop-main static">
-                    <span className="am-route-endpoint-kicker">
-                      {trip.draft.endKind === 'return_to_origin' ? '终点（返回起点）' : '计划终点'}
-                    </span>
-                    <span className="am-route-row-title">
-                      {trip.destination.name}
-                      {!trip.destination.amapCoordinate ? '（已删除）' : ''}
-                    </span>
-                  </span>
-                </button>
-              )}
-            </div>
-          </section>
 
           {/* Route Time Estimate */}
           <section className="am-route-group">
@@ -1898,22 +1838,22 @@ export function RoutePanel({
                 <button
                   type="button"
                   className="am-detail-nav-btn"
-                  data-glass-tier="dew"
                   onClick={handleBack}
                   aria-label="返回"
                 >
+                  <span className="am-detail-nav-surface" data-glass-tier="dew" aria-hidden="true" />
                   <ChevronLeft size={20} strokeWidth={2.2} />
                 </button>
               ) : (
                 <button
                   type="button"
                   className="am-detail-nav-btn"
-                  data-glass-tier={isPillGlass ? undefined : 'dew'}
                   disabled={!canExportLive || busy}
-                  onClick={() => setExportTarget({ kind: 'live' })}
+                  onClick={onOpenExport}
                   aria-label="分享与导出路线"
                   title="分享与导出路线"
                 >
+                  <span className="am-detail-nav-surface" data-glass-tier="dew" aria-hidden="true" />
                   <Share size={18} strokeWidth={2.1} />
                 </button>
               )}
@@ -1922,16 +1862,18 @@ export function RoutePanel({
                 className={`am-route-title-center ${isPillGlass || mobileScrolled || view === 'saved' || Boolean(pick) ? 'is-visible' : ''}`}
               >
                 <h2>{pick ? PICK_LABELS[pick.kind] : title}</h2>
-                {!pick && <p>{isPillGlass ? compactPillSub : subtitle}</p>}
+                {!pick && (isPillGlass || subtitle) && (
+                  <p>{isPillGlass ? compactPillSub : subtitle}</p>
+                )}
               </div>
 
               <button
                 type="button"
                 className="am-detail-nav-btn"
-                data-glass-tier={isPillGlass ? undefined : 'dew'}
                 onClick={onClose}
                 aria-label="关闭路线面板"
               >
+                <span className="am-detail-nav-surface" data-glass-tier="dew" aria-hidden="true" />
                 <X size={18} strokeWidth={2.2} />
               </button>
             </div>
@@ -1939,7 +1881,7 @@ export function RoutePanel({
 
           {!isCollapsed && (
             <div
-              className={`am-route-scroll ${pick || view === 'saved' ? 'has-header-title' : ''}`}
+              className={`am-route-scroll ${pick || view === 'saved' ? 'has-header-title' : ''} ${view === 'edit' ? 'is-editor' : ''}`}
               ref={scrollRef}
               onScroll={(e) => {
                 const scrolled = e.currentTarget.scrollTop > 108;
@@ -1951,51 +1893,10 @@ export function RoutePanel({
             </div>
           )}
 
-          {/* Bottom floating Liquid Glass pill dock (mirrors 图2 / 图3 [ + | ⇅ | ⊞ ]) */}
-          {!isCollapsed && !pick && (
+          {!isCollapsed && !pick && view !== 'edit' && (
             <div className="am-floating-pill-dock">
-              {view === 'edit' ? (
-                <div className="am-glass-action-pill tri" data-glass-host="">
-                  <LiquidGlassLayer tier="prism" live satelliteVeil={false} />
-                  <button
-                    type="button"
-                    className="am-dock-icon-btn"
-                    disabled={editor.stops.length >= ROUTE_STOP_LIMIT || busy}
-                    onClick={() => setPick({ kind: 'add' })}
-                    title="添加途经地点"
-                    aria-label="添加途经地点"
-                  >
-                    <SquarePlus size={20} strokeWidth={2} />
-                  </button>
-                  <button
-                    type="button"
-                    className={`am-dock-icon-btn ${reordering ? 'active' : ''}`}
-                    disabled={editor.stops.length === 0 || busy}
-                    onClick={() => {
-                      setReordering((prev) => {
-                        if (prev) setSuggestedStops(null);
-                        return !prev;
-                      });
-                    }}
-                    title={reordering ? '完成排序' : '调整站点顺序'}
-                    aria-label={reordering ? '完成排序' : '调整站点顺序'}
-                    aria-pressed={reordering}
-                  >
-                    <ArrowUpDown size={19} strokeWidth={2.1} />
-                  </button>
-                  <button
-                    type="button"
-                    className="am-dock-icon-btn"
-                    disabled={!activeOverlay || activeOverlay.points.length === 0}
-                    onClick={fitActiveOverlay}
-                    title="在地图查看全线"
-                    aria-label="在地图查看全线"
-                  >
-                    <Maximize2 size={18} strokeWidth={2} />
-                  </button>
-                </div>
-              ) : view === 'trip' && trip ? (
-                <div className="am-glass-action-pill tri" data-glass-host="">
+              {view === 'trip' && trip ? (
+                <div className="am-glass-action-pill" data-glass-host="">
                   <LiquidGlassLayer tier="prism" live satelliteVeil={false} />
                   <button
                     type="button"
@@ -2016,16 +1917,6 @@ export function RoutePanel({
                     aria-label="在地图查看全线"
                   >
                     <Maximize2 size={18} strokeWidth={2} />
-                  </button>
-                  <button
-                    type="button"
-                    className="am-dock-icon-btn"
-                    disabled={busy}
-                    onClick={showSaved}
-                    title="全部路线"
-                    aria-label="全部路线"
-                  >
-                    <List size={19} strokeWidth={2} />
                   </button>
                 </div>
               ) : (
@@ -2048,14 +1939,7 @@ export function RoutePanel({
 
         {deleteConfirmModal}
 
-        {activeExportData && (
-          <RouteExportSheet
-            isMobile
-            data={activeExportData}
-            onNotify={onNotify}
-            onClose={() => setExportTarget(null)}
-          />
-        )}
+        {routeExportSheet}
       </>
     );
   }
@@ -2079,7 +1963,7 @@ export function RoutePanel({
             )}
             <div className="am-route-desktop-titles">
               <h2>{pick ? PICK_LABELS[pick.kind] : title}</h2>
-              {!pick && <p>{subtitle}</p>}
+              {!pick && subtitle && <p>{subtitle}</p>}
             </div>
           </div>
 
@@ -2089,14 +1973,14 @@ export function RoutePanel({
                 type="button"
                 className="ya-icon-btn"
                 disabled={busy}
-                onClick={() => setExportTarget({ kind: 'live' })}
+                onClick={onOpenExport}
                 title="分享与导出路线"
                 aria-label="分享与导出路线"
               >
                 <Share size={16} strokeWidth={1.9} />
               </button>
             )}
-            {activeOverlay && activeOverlay.points.length > 0 && !pick && (
+            {view === 'trip' && activeOverlay && activeOverlay.points.length > 0 && !pick && (
               <button
                 type="button"
                 className="ya-icon-btn"
@@ -2130,14 +2014,7 @@ export function RoutePanel({
 
       {deleteConfirmModal}
 
-      {activeExportData && (
-        <RouteExportSheet
-          isMobile={false}
-          data={activeExportData}
-          onNotify={onNotify}
-          onClose={() => setExportTarget(null)}
-        />
-      )}
+      {routeExportSheet}
     </>
   );
 }

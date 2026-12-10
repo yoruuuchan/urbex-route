@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import {
   AlertTriangle,
   Check,
@@ -33,6 +33,8 @@ import {
   type Poi,
 } from '../api/types';
 import { formatCoordPair, formatDistance } from '../utils/format';
+import { GlassConfirmDialog } from './glass/GlassConfirmDialog';
+import { supportsChromiumBackdropSvg } from './glass/liquidGlassOptics';
 import type { MobileAddDraftPrefill } from './mobile/MobileAddPlaceSheet';
 
 export interface PlaceFormInitialCoord {
@@ -62,11 +64,68 @@ interface PlaceFormSheetProps {
   onStopPickMode: () => void;
   onPreviewPoiCoord: (amapLng: number, amapLat: number) => void;
   onInspectExistingPlace: (placeId: string) => void;
+  onDeletePlace: (place: PlaceDetail) => Promise<void>;
   onSaved: (
     place: PlaceDetail,
     options: { imageSummary?: string; isNew: boolean },
   ) => void;
   onClose: () => void;
+}
+
+const EDIT_HEADER_BLUR_HEIGHT = 140;
+const EDIT_HEADER_BLUR_MASK = `data:image/svg+xml,${encodeURIComponent(`
+  <svg xmlns="http://www.w3.org/2000/svg" width="2" height="${EDIT_HEADER_BLUR_HEIGHT}">
+    <linearGradient id="fade" x1="0" y1="0" x2="0" y2="100%">
+      <stop offset="0%" stop-color="white"/>
+      <stop offset="30%" stop-color="white"/>
+      <stop offset="70%" stop-color="white" stop-opacity="0"/>
+    </linearGradient>
+    <rect width="2" height="${EDIT_HEADER_BLUR_HEIGHT}" fill="url(#fade)"/>
+  </svg>
+`)}`;
+
+function EditHeaderBlur() {
+  const filterId = `edit-header-blur-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
+
+  // Mix into the original backdrop before the filter bounds can clip the blur.
+  return (
+    <>
+      <svg width="0" height="0" aria-hidden="true" focusable="false" style={{ position: 'absolute' }}>
+        <filter
+          id={filterId}
+          x="0"
+          y="0"
+          width="100vw"
+          height={EDIT_HEADER_BLUR_HEIGHT}
+          filterUnits="userSpaceOnUse"
+          primitiveUnits="userSpaceOnUse"
+          colorInterpolationFilters="sRGB"
+        >
+          <feGaussianBlur in="SourceGraphic" stdDeviation="12" edgeMode="duplicate" result="blurred" />
+          <feColorMatrix in="blurred" type="saturate" values="1.45" result="frost" />
+          <feImage
+            href={EDIT_HEADER_BLUR_MASK}
+            x="0"
+            y="0"
+            width="100vw"
+            height={EDIT_HEADER_BLUR_HEIGHT}
+            preserveAspectRatio="none"
+            result="fadeMask"
+          />
+          <feComposite in="frost" in2="fadeMask" operator="in" result="faded" />
+          <feMerge>
+            <feMergeNode in="SourceGraphic" />
+            <feMergeNode in="faded" />
+          </feMerge>
+        </filter>
+      </svg>
+      <span
+        className="am-form-mobile-frost"
+        style={{ height: EDIT_HEADER_BLUR_HEIGHT, backdropFilter: `url(#${filterId})` }}
+        aria-hidden="true"
+      />
+    </>
+  );
 }
 
 export function PlaceFormSheet({
@@ -82,6 +141,7 @@ export function PlaceFormSheet({
   onStopPickMode,
   onPreviewPoiCoord,
   onInspectExistingPlace,
+  onDeletePlace,
   onSaved,
   onClose,
 }: PlaceFormSheetProps) {
@@ -161,6 +221,8 @@ export function PlaceFormSheet({
 
   // Submit state
   const [saving, setSaving] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
 
@@ -386,7 +448,7 @@ export function PlaceFormSheet({
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (saving) return;
+    if (saving || confirmDelete) return;
 
     const trimmedName = name.trim();
     if (!trimmedName) {
@@ -506,6 +568,17 @@ export function PlaceFormSheet({
     }
   };
 
+  async function handleConfirmDelete() {
+    if (!editingPlace || deleting || saving) return;
+    setDeleting(true);
+    try {
+      await onDeletePlace(editingPlace);
+    } finally {
+      setDeleting(false);
+      setConfirmDelete(false);
+    }
+  }
+
   const mergedCategories = Array.from(
     new Set([...DEFAULT_CATEGORIES, ...availableCategories]),
   );
@@ -515,41 +588,50 @@ export function PlaceFormSheet({
     return null;
   }
 
+  const hasFadingHeader = isMobile && mode === 'edit';
+  const hasSvgHeaderBlur = hasFadingHeader && supportsChromiumBackdropSvg();
+  const saveDisabled = saving || confirmDelete || Boolean(savedPlaceId);
+  const mobileHeader = isMobile && (
+    <>
+      <div className="am-grabber-bar am-form-grabber" aria-hidden="true" />
+      <div className="am-form-mobile-head">
+        <button
+          type="button"
+          className="am-circle-close"
+          data-glass-tier="dew"
+          onClick={onClose}
+          disabled={deleting}
+          aria-label="返回"
+        >
+          <ChevronLeft size={19} strokeWidth={2.2} />
+        </button>
+        <h2 className="am-form-mobile-title">{mode === 'create' ? '新增地点' : '编辑地点'}</h2>
+        <button
+          type="submit"
+          className="am-circle-confirm"
+          disabled={saveDisabled}
+          aria-label={mode === 'create' ? '保存地点' : '保存修改'}
+          title={mode === 'create' ? '保存地点' : '保存修改'}
+        >
+          {saving ? <span className="ya-breathe" /> : <Check size={19} strokeWidth={2.5} />}
+        </button>
+      </div>
+    </>
+  );
+
   return (
     <aside
       className={`form-panel ${isMobile ? 'mobile' : 'desktop'}`}
       aria-label={mode === 'create' ? '新增地点' : '编辑地点'}
     >
-      <form className="form-body" onSubmit={handleSubmit}>
+      <form className={`form-body${hasFadingHeader ? ' has-fading-header' : ''}`} onSubmit={handleSubmit}>
         {isMobile ? (
-          <>
-            <div className="am-grabber-bar am-form-grabber" aria-hidden="true" />
-            <div className="am-form-mobile-head">
-              <button
-                type="button"
-                className="am-circle-close"
-                data-glass-tier="dew"
-                onClick={onClose}
-                aria-label="返回"
-              >
-                <ChevronLeft size={19} strokeWidth={2.2} />
-              </button>
-              <h2 className="am-form-mobile-title">{mode === 'create' ? '新增地点' : '编辑地点'}</h2>
-              <button
-                type="submit"
-                className="am-circle-confirm"
-                disabled={saving || Boolean(savedPlaceId)}
-                aria-label={mode === 'create' ? '保存地点' : '保存修改'}
-                title={mode === 'create' ? '保存地点' : '保存修改'}
-              >
-                {saving ? (
-                  <span className="ya-breathe" />
-                ) : (
-                  <Check size={19} strokeWidth={2.5} />
-                )}
-              </button>
+          hasFadingHeader ? (
+            <div className={`am-form-mobile-top${hasSvgHeaderBlur ? ' has-svg-blur' : ''}`}>
+              {hasSvgHeaderBlur && <EditHeaderBlur />}
+              {mobileHeader}
             </div>
-          </>
+          ) : mobileHeader
         ) : (
           <div className="form-head">
             <div>
@@ -1096,7 +1178,7 @@ export function PlaceFormSheet({
               <button
                 type="submit"
                 className="am-detail-primary-cta"
-                disabled={saving || Boolean(savedPlaceId)}
+                disabled={saveDisabled}
               >
                 {saving ? (
                   <>
@@ -1110,6 +1192,17 @@ export function PlaceFormSheet({
                 )}
               </button>
             </div>
+          )}
+          {hasFadingHeader && editingPlace && (
+            <button
+              type="button"
+              className="am-form-delete-place"
+              onClick={() => setConfirmDelete(true)}
+              disabled={saving || deleting}
+            >
+              <Trash2 size={16} strokeWidth={1.9} aria-hidden="true" />
+              删除地点
+            </button>
           )}
         </div>
 
@@ -1148,6 +1241,17 @@ export function PlaceFormSheet({
           </div>
         )}
       </form>
+      {editingPlace && (
+        <GlassConfirmDialog
+          open={confirmDelete}
+          title={`删除「${editingPlace.name}」？`}
+          description="地点会从地图和路线清单移除，删除后可在提示栏撤销。"
+          confirmLabel="确认删除"
+          busy={deleting}
+          onConfirm={handleConfirmDelete}
+          onCancel={() => setConfirmDelete(false)}
+        />
+      )}
     </aside>
   );
 }

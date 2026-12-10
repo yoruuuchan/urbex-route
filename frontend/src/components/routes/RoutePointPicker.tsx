@@ -7,6 +7,7 @@ import { getCurrentRouteLocation, pinRouteLocation, placeRouteLocation } from '.
 interface Props {
   label: string;
   stopOnly: boolean;
+  collectionPlaceIds?: ReadonlySet<string>;
   excludedIds?: string[];
   allowLocation?: boolean;
   allowSavedDepartures?: boolean;
@@ -17,9 +18,18 @@ interface Props {
   onCancel: () => void;
 }
 
+async function searchSavedDepartures(term: string, signal: AbortSignal): Promise<RouteLocation[]> {
+  const points = await api.listDeparturePoints(signal);
+  const query = term.toLocaleLowerCase();
+  return points
+    .filter((point) => point.name.toLocaleLowerCase().includes(query))
+    .map((point) => pinRouteLocation(point.name, point.coordinate));
+}
+
 export function RoutePointPicker({
   label,
   stopOnly,
+  collectionPlaceIds,
   excludedIds,
   allowLocation = true,
   allowSavedDepartures = true,
@@ -55,12 +65,16 @@ export function RoutePointPicker({
       try {
         let items: RouteLocation[];
         if (source === 'saved') {
-          items = (await api.listPlaces({ q: term }, controller.signal)).items.map(placeRouteLocation);
+          const [places, departures] = await Promise.all([
+            api.listPlaces({ q: term }, controller.signal),
+            collectionPlaceIds && term ? searchSavedDepartures(term, controller.signal).catch(() => []) : [],
+          ]);
+          const results = !term && collectionPlaceIds
+            ? places.items.filter((place) => collectionPlaceIds.has(place.id))
+            : places.items;
+          items = [...departures, ...results.map(placeRouteLocation)];
         } else if (source === 'departures') {
-          const points = await api.listDeparturePoints(controller.signal);
-          items = points
-            .filter((point) => point.name.toLocaleLowerCase().includes(term.toLocaleLowerCase()))
-            .map((point) => pinRouteLocation(point.name, point.coordinate));
+          items = await searchSavedDepartures(term, controller.signal);
         } else {
           items = (await api.searchPoi({ q: term }, controller.signal)).items.map((poi) =>
             pinRouteLocation(poi.name, poi.coordinate),
@@ -77,7 +91,7 @@ export function RoutePointPicker({
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [source, term, allowPoiSearch]);
+  }, [source, term, allowPoiSearch, collectionPlaceIds]);
 
   async function locate() {
     const attempt = ++locationAttempt.current;
@@ -120,7 +134,7 @@ export function RoutePointPicker({
         </div>
       )}
 
-      {!stopOnly && (
+      {!stopOnly && !collectionPlaceIds && (
         <>
           <div className="am-split-pill-row">
             {allowLocation && (
@@ -190,14 +204,18 @@ export function RoutePointPicker({
           className="am-search-input"
           value={query}
           aria-label={
-            source === 'saved'
+            collectionPlaceIds
+              ? '搜索起点'
+              : source === 'saved'
               ? '搜索路线中的收藏地点'
               : source === 'poi'
                 ? '搜索路线的高德地点'
                 : '搜索常用出发点'
           }
           placeholder={
-            source === 'saved'
+            collectionPlaceIds
+              ? '搜索收藏地点或常用出发点…'
+              : source === 'saved'
               ? '搜索我的收藏地点…'
               : source === 'poi'
                 ? '搜索地点名称，如 茶园地铁站'
@@ -261,10 +279,12 @@ export function RoutePointPicker({
 
       {!loading && !error && !visible.length && (
         <p className="route-muted route-picker-empty">
-          {source === 'poi' && !term
+          {collectionPlaceIds && !term
+            ? '地点合集里还没有地点，可以直接搜索收藏地点'
+            : source === 'poi' && !term
             ? '输入关键词查找高德地图地点'
             : source === 'departures'
-              ? '还没有常用出发点，可在「地点 → 合集与出发点」添加'
+              ? '还没有常用出发点，可在「地点 → 地点合集」添加'
               : '暂无可选地点'}
         </p>
       )}

@@ -4,6 +4,7 @@ import { wgs84ToGcj02Display } from './format';
 import { getPreciseLocation } from './location';
 
 export const ROUTE_STOP_LIMIT = 16;
+export const OFFLINE_ROUTE_LABEL = '离线直线估算';
 
 export const ROUTE_MODE_LABELS: Record<RouteMode, string> = {
   transit: '公交 / 地铁',

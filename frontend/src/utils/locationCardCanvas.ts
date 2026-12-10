@@ -1,3 +1,4 @@
+import { APP_NAME } from '../api/types';
 import type { RouteCardFormat, RouteCardTheme } from './routeCardCanvas';
 import { getActiveCardTheme } from './routeCardCanvas';
 
@@ -164,7 +165,7 @@ function wrapText(
 
 async function ensureFonts(data: LocationCardData): Promise<void> {
   if (typeof document === 'undefined' || !('fonts' in document)) return;
-  const sample = `${data.title}${data.address ?? ''}${data.region ?? ''}当前位置高德坐标国际标准定位精度记录时间私人地点地图0123456789.,°±mNEyoru·akari`;
+  const sample = `${data.title}${data.address ?? ''}${data.region ?? ''}${APP_NAME}当前位置高德坐标国际标准定位精度记录时间0123456789.,°±mNE`;
   await Promise.allSettled([
     document.fonts.load('700 24px "Noto Sans SC"', sample),
     document.fonts.load('600 15px "Noto Sans SC"', sample),
@@ -465,7 +466,7 @@ export async function renderLocationCardBlob(
   ctx.font = `500 12.5px ${FONT_UI}`;
   ctx.fillStyle = p.ink3;
   ctx.textBaseline = 'middle';
-  ctx.fillText('私人地点地图 · yoru·akari', CONTENT_X, footerMidY);
+  ctx.fillText(APP_NAME, CONTENT_X, footerMidY);
 
   ctx.textAlign = 'right';
   ctx.fillStyle = p.pillText;

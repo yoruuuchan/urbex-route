@@ -2,12 +2,13 @@ import type {
   Gcj02,
   RouteDetail,
   RouteDraft,
+  RouteEstimate,
   RouteLocation,
   RouteMode,
   RoutePlan,
 } from '../api/types';
 import { formatDistance } from './format';
-import { formatRouteDuration, ROUTE_MODE_LABELS } from './routes';
+import { formatRouteDuration, OFFLINE_ROUTE_LABEL, ROUTE_MODE_LABELS } from './routes';
 
 export interface RouteExportSource {
   name: string;
@@ -25,6 +26,7 @@ export interface RouteExportLegEstimate {
   durationText: string;
   distanceText: string;
   transitLines: string[];
+  source?: RouteEstimate['source'];
 }
 
 export interface RouteExportPoint {
@@ -47,6 +49,8 @@ export interface RouteExportSummary {
   estimatedLegs: number;
   totalLegs: number;
   isPartial: boolean;
+  offlineLegs: number;
+  sourceLabel: string | null;
 }
 
 export interface RouteExportData {
@@ -106,6 +110,22 @@ function planMatchesNodes(plan: RoutePlan, nodes: RouteExportPoint[]): boolean {
   }
   if (sequence.length !== nodes.length) return false;
   return nodes.every((node, index) => sameLocation(node, sequence[index]));
+}
+
+function estimateSourceLabel(estimates: RouteEstimate[], offlineLegs: number): string | null {
+  if (offlineLegs === estimates.length) return OFFLINE_ROUTE_LABEL;
+  if (offlineLegs > 0) return '含离线估算';
+  if (estimates.every((estimate) => estimate.source === 'amap')) return '高德算路估算';
+  return null;
+}
+
+export function formatRouteExportLeg(leg: RouteExportLegEstimate): string {
+  const parts = [leg.durationText, leg.distanceText];
+  const note = leg.source === 'offline'
+    ? OFFLINE_ROUTE_LABEL
+    : leg.transitLines.slice(0, 2).join(' / ');
+  if (note) parts.push(note);
+  return parts.join(' · ');
 }
 
 /**
@@ -197,6 +217,7 @@ export function buildRouteExportData(source: RouteExportSource): RouteExportData
         (sum, estimate) => sum + estimate.distanceMeters,
         0,
       );
+      const offlineLegs = validEstimates.filter((estimate) => estimate.source === 'offline').length;
       summary = {
         totalDurationSeconds,
         totalDistanceMeters,
@@ -205,6 +226,8 @@ export function buildRouteExportData(source: RouteExportSource): RouteExportData
         estimatedLegs: validEstimates.length,
         totalLegs: plan.legs.length,
         isPartial: validEstimates.length < plan.legs.length,
+        offlineLegs,
+        sourceLabel: estimateSourceLabel(validEstimates, offlineLegs),
       };
 
       const isStepByStep =
@@ -219,6 +242,7 @@ export function buildRouteExportData(source: RouteExportSource): RouteExportData
             durationText: formatRouteDuration(leg.estimate.durationSeconds),
             distanceText: formatDistance(leg.estimate.distanceMeters),
             transitLines: leg.estimate.transitLines,
+            source: leg.estimate.source,
           };
         });
       }
@@ -252,21 +276,16 @@ export function formatRouteExportText(data: RouteExportData): string {
     const partial = data.summary.isPartial
       ? `（已算 ${data.summary.estimatedLegs} / ${data.summary.totalLegs} 段）`
       : '';
+    const source = data.summary.sourceLabel ? ` · ${data.summary.sourceLabel}` : '';
     lines.push(
-      `${label}：${data.summary.durationText} · 距离 ${data.summary.distanceText}${partial}`,
+      `${label}：${data.summary.durationText} · 距离 ${data.summary.distanceText}${partial}${source}`,
     );
   }
 
   for (const node of data.nodes) {
     lines.push('');
     if (node.incomingLeg) {
-      const transitNote =
-        node.incomingLeg.transitLines.length > 0
-          ? ` · ${node.incomingLeg.transitLines.slice(0, 2).join(' / ')}`
-          : '';
-      lines.push(
-        `↓ ${node.incomingLeg.durationText} · ${node.incomingLeg.distanceText}${transitNote}`,
-      );
+      lines.push(`↓ ${formatRouteExportLeg(node.incomingLeg)}`);
     }
 
     if (node.kind === 'origin') {

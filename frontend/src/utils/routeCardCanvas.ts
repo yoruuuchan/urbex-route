@@ -1,5 +1,5 @@
-import type { RouteMode } from '../api/types';
-import type { RouteExportData, RouteExportPoint } from './routeExport';
+import { APP_NAME, type RouteMode } from '../api/types';
+import { formatRouteExportLeg, type RouteExportData, type RouteExportPoint } from './routeExport';
 
 export type RouteCardTheme = 'akari' | 'yoru';
 export type RouteCardFormat = 'png' | 'jpg';
@@ -17,9 +17,6 @@ interface CardPalette {
   primary100: string;
   primary500: string;
   primary700: string;
-  ember100: string;
-  ember500: string;
-  ember700: string;
   frost100: string;
   frost500: string;
   frost700: string;
@@ -47,14 +44,11 @@ const PALETTES: Record<RouteCardTheme, CardPalette> = {
     primary100: '#dce3fe',
     primary500: '#4f6ce8',
     primary700: '#2e44b0',
-    ember100: '#ffe4d6',
-    ember500: '#f06a20',
-    ember700: '#c05015',
     frost100: '#dbf2f0',
     frost500: '#1ea8a0',
     frost700: '#188078',
-    warning100: '#fbeac9',
-    warning700: '#a57427',
+    warning100: '#ffe7dc',
+    warning700: '#9e3e20',
     neoHi: 'rgba(255, 255, 255, 0.94)',
     neoLo: 'rgba(143, 158, 191, 0.42)',
     neoLoSoft: 'rgba(143, 158, 191, 0.28)',
@@ -75,14 +69,11 @@ const PALETTES: Record<RouteCardTheme, CardPalette> = {
     primary100: '#1f2a55',
     primary500: '#7a95fa',
     primary700: '#b4c3fc',
-    ember100: '#2a1408',
-    ember500: '#f07830',
-    ember700: '#ff9456',
     frost100: '#0a2624',
     frost500: '#38c8c0',
     frost700: '#78e0d8',
-    warning100: '#3a2e14',
-    warning700: '#f4d193',
+    warning100: '#3b241f',
+    warning700: '#ffbba4',
     neoHi: 'rgba(255, 255, 255, 0.055)',
     neoLo: 'rgba(0, 0, 0, 0.58)',
     neoLoSoft: 'rgba(0, 0, 0, 0.38)',
@@ -123,20 +114,17 @@ function collectCardText(data: RouteExportData): string {
   const parts: string[] = [
     data.title,
     data.modeLabel,
-    '路线行程起点终点返回最后一站共预计总用时距离已知路段合计已算段高德算路按当前站序导出私人地点地图',
-    '0123456789km分钟小时yoru·akari/·',
+    APP_NAME,
+    '起点终点返回最后一站共预计总交通时间距离已知路段合计已算段路线估算按当前站序导出',
+    '0123456789km分钟小时/·',
   ];
   if (data.summary) {
-    parts.push(data.summary.durationText, data.summary.distanceText);
+    parts.push(data.summary.durationText, data.summary.distanceText, data.summary.sourceLabel ?? '');
   }
   for (const node of data.nodes) {
     parts.push(node.name);
     if (node.incomingLeg) {
-      parts.push(
-        node.incomingLeg.durationText,
-        node.incomingLeg.distanceText,
-        ...node.incomingLeg.transitLines.slice(0, 2),
-      );
+      parts.push(formatRouteExportLeg(node.incomingLeg));
     }
   }
   return Array.from(new Set(parts.join(''))).join('');
@@ -351,26 +339,6 @@ function wrapText(
   return lines.length > 0 ? lines : [''];
 }
 
-function drawBrandMark(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  palette: CardPalette,
-): void {
-  // Large calm blue circle (night) + small warm ember circle (lamp) tangent to it
-  ctx.save();
-  ctx.fillStyle = palette.primary500;
-  ctx.beginPath();
-  ctx.arc(x + 6, y + 6, 5.5, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.fillStyle = palette.ember500;
-  ctx.beginPath();
-  ctx.arc(x + 13.5, y + 3.2, 2.7, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
-}
-
 function drawModeIcon(
   ctx: CanvasRenderingContext2D,
   mode: RouteMode,
@@ -477,9 +445,6 @@ function measureCardLayout(
 ): CardLayout {
   let cursorY = OUTER_PAD + CARD_PAD_TOP;
 
-  // Brand row height (18px) + gap (14px)
-  cursorY += 32;
-
   // Title
   const titleY = cursorY;
   setFont(ctx, 700, 22, 'ui');
@@ -568,13 +533,8 @@ function measureCardLayout(
     let legLines: string[] = [];
     let legHeight = 0;
     if (node.incomingLeg && idx > 0) {
-      const transitNote =
-        node.incomingLeg.transitLines.length > 0
-          ? ` · ${node.incomingLeg.transitLines.slice(0, 2).join(' / ')}`
-          : '';
-      const legText = `${node.incomingLeg.durationText} · ${node.incomingLeg.distanceText}${transitNote}`;
       setFont(ctx, 500, 11.5, 'ui');
-      legLines = wrapText(ctx, legText, NODE_TEXT_MAX_W - 12);
+      legLines = wrapText(ctx, formatRouteExportLeg(node.incomingLeg), NODE_TEXT_MAX_W - 12);
       legHeight = legLines.length * legLineH + 10;
     }
 
@@ -677,7 +637,7 @@ export async function renderRouteCardCanvas(
   ctx.scale(safeScale, safeScale);
   ctx.textBaseline = 'top';
 
-  // 1. Base plane + subtle yoru-and-akari radial washes (solid opaque for JPG compatibility)
+  // 1. Base plane and radial washes (opaque for JPG compatibility)
   ctx.fillStyle = palette.bgBase;
   ctx.fillRect(0, 0, LOGICAL_WIDTH, layout.totalHeight);
 
@@ -719,18 +679,7 @@ export async function renderRouteCardCanvas(
     palette,
   );
 
-  // 3. Brand header row
-  const headerTopY = OUTER_PAD + CARD_PAD_TOP;
-  drawBrandMark(ctx, CONTENT_X, headerTopY + 1, palette);
-  setFont(ctx, 500, 12, 'ui');
-  ctx.fillStyle = palette.ink3;
-  ctx.fillText('yoru·akari', CONTENT_X + 22, headerTopY + 1);
-
-  const captionRight = '路线行程';
-  const captionW = ctx.measureText(captionRight).width;
-  ctx.fillText(captionRight, CONTENT_X + CONTENT_W - captionW, headerTopY + 1);
-
-  // 4. Route title
+  // Route title
   setFont(ctx, 700, 22, 'ui');
   ctx.fillStyle = palette.ink1;
   layout.titleLines.forEach((line, idx) => {
@@ -782,17 +731,18 @@ export async function renderRouteCardCanvas(
       y + 14,
     );
 
-    const statusBadgeText = data.summary.isPartial
+    const statusBadgeText = data.summary.isPartial && data.summary.offlineLegs === 0
       ? `已算 ${data.summary.estimatedLegs} / ${data.summary.totalLegs} 段`
-      : '高德算路估算';
+      : data.summary.sourceLabel ?? '路线估算';
+    const hasWarning = data.summary.isPartial || data.summary.offlineLegs > 0;
     setFont(ctx, 500, 11, 'ui');
     const badgeW = Math.ceil(ctx.measureText(statusBadgeText).width + 16);
     const badgeX = innerRight - badgeW;
     ctx.save();
-    ctx.fillStyle = data.summary.isPartial ? palette.warning100 : palette.primary100;
+    ctx.fillStyle = hasWarning ? palette.warning100 : palette.primary100;
     roundedRectPath(ctx, badgeX, y + 10.5, badgeW, 20, 10);
     ctx.fill();
-    ctx.fillStyle = data.summary.isPartial ? palette.warning700 : palette.primary700;
+    ctx.fillStyle = hasWarning ? palette.warning700 : palette.primary700;
     ctx.fillText(statusBadgeText, badgeX + 8, y + 14.5);
     ctx.restore();
 
@@ -883,12 +833,12 @@ export async function renderRouteCardCanvas(
       const gw = ctx.measureText(glyph).width;
       ctx.fillText(glyph, railCenterX - gw / 2, circleY - 6.5);
     } else if (node.kind === 'destination') {
-      ctx.fillStyle = palette.ember100;
+      ctx.fillStyle = palette.primary100;
       ctx.beginPath();
       ctx.arc(railCenterX, circleY, RAIL_NODE_R, 0, Math.PI * 2);
       ctx.fill();
       setFont(ctx, 700, 12, 'ui');
-      ctx.fillStyle = palette.ember700;
+      ctx.fillStyle = palette.primary700;
       const glyph = '终';
       const gw = ctx.measureText(glyph).width;
       ctx.fillText(glyph, railCenterX - gw / 2, circleY - 6.5);
@@ -902,17 +852,17 @@ export async function renderRouteCardCanvas(
       ctx.arc(railCenterX, circleY, RAIL_NODE_R, 0, Math.PI * 2);
       ctx.fill();
 
-      // Subtle ember accent ring when this stop is also the finish
+      // Outline the last stop when it is also the finish.
       if (node.isLastStopFinish) {
         ctx.shadowColor = 'transparent';
-        ctx.strokeStyle = palette.ember500;
+        ctx.strokeStyle = palette.primary500;
         ctx.lineWidth = 1.6;
         ctx.stroke();
       }
 
       ctx.shadowColor = 'transparent';
       setFont(ctx, 600, 12, 'mono');
-      ctx.fillStyle = node.isLastStopFinish ? palette.ember700 : palette.primary700;
+      ctx.fillStyle = palette.primary700;
       const numText = String(node.index ?? '');
       const nw = ctx.measureText(numText).width;
       ctx.fillText(numText, railCenterX - nw / 2, circleY - 6.2);
@@ -925,18 +875,18 @@ export async function renderRouteCardCanvas(
 
     if (roleLabel) {
       setFont(ctx, 500, 11, 'ui');
-      ctx.fillStyle = node.kind === 'origin' ? palette.frost700 : palette.ember700;
+      ctx.fillStyle = node.kind === 'origin' ? palette.frost700 : palette.primary700;
       ctx.fillText(roleLabel, textX, textCursorY);
       textCursorY += 18;
     } else if (finishBadge) {
-      // Compact ember pill marking final stop when endKind === 'last_stop'
+      // Label the last stop when it is also the finish.
       setFont(ctx, 500, 10.5, 'ui');
       const bw = Math.ceil(ctx.measureText(finishBadge).width + 12);
       ctx.save();
-      ctx.fillStyle = palette.ember100;
+      ctx.fillStyle = palette.primary100;
       roundedRectPath(ctx, textX, textCursorY - 1, bw, 16.5, 8.25);
       ctx.fill();
-      ctx.fillStyle = palette.ember700;
+      ctx.fillStyle = palette.primary700;
       ctx.fillText(finishBadge, textX + 6, textCursorY + 1.8);
       ctx.restore();
       textCursorY += 20;
@@ -957,7 +907,7 @@ export async function renderRouteCardCanvas(
     : `${data.modeLabel} · 按当前站序导出`;
   ctx.fillText(footerLeft, CONTENT_X, layout.footerY);
 
-  const footerRight = '私人地点地图';
+  const footerRight = APP_NAME;
   const frW = ctx.measureText(footerRight).width;
   ctx.fillText(footerRight, CONTENT_X + CONTENT_W - frW, layout.footerY);
 

@@ -33,8 +33,13 @@ export type RouteMode = components['schemas']['RouteMode'];
 export type RouteDraft = components['schemas']['RouteDraft'];
 export type RouteLocation = components['schemas']['RouteLocation'];
 export type RouteLegRequest = components['schemas']['RouteLegRequest'];
-export type RouteLeg = components['schemas']['RouteLeg'];
-export type RoutePlan = components['schemas']['RoutePlan'];
+export type RouteEstimate = components['schemas']['RouteEstimate'] & {
+  source?: 'amap' | 'offline';
+};
+export type RouteLeg = Omit<components['schemas']['RouteLeg'], 'estimate'> & {
+  estimate: RouteEstimate | null;
+};
+export type RoutePlan = Omit<components['schemas']['RoutePlan'], 'legs'> & { legs: RouteLeg[] };
 export type RouteWrite = components['schemas']['RouteWrite'];
 export type RouteDetail = components['schemas']['RouteDetail'];
 export type SavedRoute = components['schemas']['SavedRoute'];
@@ -126,6 +131,7 @@ export interface LinkParseResult {
   aiEnhanced?: boolean;
 }
 
+export const APP_NAME = 'CocoDot';
 export const APP_VERSION = '1.0.0';
 export const GITHUB_REPO_URL = 'https://github.com/yoruuuchan/urbex-route';
 export const GITHUB_RELEASES_API =

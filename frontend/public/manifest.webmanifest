@@ -1,7 +1,7 @@
 {
   "id": "/",
-  "name": "私人地点地图",
-  "short_name": "地点地图",
+  "name": "CocoDot",
+  "short_name": "CocoDot",
   "lang": "zh-CN",
   "start_url": "/",
   "scope": "/",

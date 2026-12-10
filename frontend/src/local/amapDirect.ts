@@ -1,16 +1,17 @@
 import { CapacitorHttp } from '@capacitor/core';
 import type {
+  AmapSdk,
   CoordinateInput,
+  Gcj02,
   Poi,
   PoiPage,
   ReverseGeocode,
-  RouteLeg,
+  RouteEstimate,
   RouteMode,
 } from '../api/types';
-
-type RouteEstimate = NonNullable<RouteLeg['estimate']>;
 import { ApiClientError } from '../api/client';
-import { isNativeApp, loadLocalAmapConfig } from './amapKeys';
+import { hasLocalAmapJsKey, isNativeApp, loadLocalAmapConfig } from './amapKeys';
+import { loadAmapSdk } from './amapSdk';
 import { gcj02ToWgs84, haversineMeters, toAmapGcj02 } from './coords';
 
 async function getJson(url: string, signal?: AbortSignal): Promise<Record<string, unknown>> {
@@ -155,90 +156,152 @@ export async function reverseGeocodeDirect(
   };
 }
 
-/**
- * Estimate a single route leg via Amap Web Service REST API when key is configured,
- * or fall back to an honest geometric distance + typical speed estimate offline/without key.
- */
-export async function estimateRouteLegDirect(
-  mode: RouteMode,
-  originGcj: { lng: number; lat: number },
-  destGcj: { lng: number; lat: number },
-  cityHint: string | null,
-  signal?: AbortSignal,
-): Promise<RouteEstimate> {
-  const { webServiceKey } = loadLocalAmapConfig();
-  const originStr = `${originGcj.lng.toFixed(6)},${originGcj.lat.toFixed(6)}`;
-  const destStr = `${destGcj.lng.toFixed(6)},${destGcj.lat.toFixed(6)}`;
+function amapEstimate(distance: unknown, duration: unknown, lines: string[]): RouteEstimate | null {
+  const meters = typeof distance === 'number' ? distance : Number(asNonEmptyString(distance) ?? NaN);
+  const seconds = typeof duration === 'number' ? duration : Number(asNonEmptyString(duration) ?? NaN);
+  if (!Number.isFinite(meters) || meters < 0 || !Number.isFinite(seconds) || seconds < 0) {
+    return null;
+  }
+  const transitLines = lines.map((line) => line.replace(/\(.*?\)/g, '').trim()).filter(Boolean);
+  return {
+    distanceMeters: Math.max(1, meters),
+    durationSeconds: Math.max(60, seconds),
+    transitLines: Array.from(new Set(transitLines)).slice(0, 4),
+    source: 'amap',
+  };
+}
 
-  if (webServiceKey) {
-    try {
-      if (mode === 'walking') {
-        const qs = new URLSearchParams({ key: webServiceKey, origin: originStr, destination: destStr });
-        const data = await getJson(`https://restapi.amap.com/v3/direction/walking?${qs.toString()}`, signal);
-        const paths = ((data.route as Record<string, unknown> | undefined)?.paths as Array<Record<string, unknown>> | undefined) ?? [];
-        if (data.status === '1' && paths.length > 0) {
-          return {
-            distanceMeters: Math.max(1, Number(paths[0].distance || 0)),
-            durationSeconds: Math.max(60, Number(paths[0].duration || 0)),
-            transitLines: [],
-          };
-        }
-      } else if (mode === 'driving') {
-        const qs = new URLSearchParams({ key: webServiceKey, origin: originStr, destination: destStr, strategy: '0' });
-        const data = await getJson(`https://restapi.amap.com/v3/direction/driving?${qs.toString()}`, signal);
-        const paths = ((data.route as Record<string, unknown> | undefined)?.paths as Array<Record<string, unknown>> | undefined) ?? [];
-        if (data.status === '1' && paths.length > 0) {
-          return {
-            distanceMeters: Math.max(1, Number(paths[0].distance || 0)),
-            durationSeconds: Math.max(60, Number(paths[0].duration || 0)),
-            transitLines: [],
-          };
-        }
-      } else {
-        const qs = new URLSearchParams({
-          key: webServiceKey,
-          origin: originStr,
-          destination: destStr,
-          city: cityHint || '重庆',
-          strategy: '0',
-        });
-        const data = await getJson(
-          `https://restapi.amap.com/v3/direction/transit/integrated?${qs.toString()}`,
-          signal,
-        );
-        const transits = ((data.route as Record<string, unknown> | undefined)?.transits as Array<Record<string, unknown>> | undefined) ?? [];
-        if (data.status === '1' && transits.length > 0) {
-          const first = transits[0];
-          const lines: string[] = [];
-          const segments = (first.segments as Array<Record<string, unknown>> | undefined) ?? [];
-          for (const seg of segments) {
-            const buslines = ((seg.bus as Record<string, unknown> | undefined)?.buslines as Array<Record<string, unknown>> | undefined) ?? [];
-            for (const line of buslines) {
-              const name = asNonEmptyString(line.name);
-              if (name) lines.push(name.replace(/\(.*?\)/g, '').trim());
-            }
-          }
-          return {
-            distanceMeters: Math.max(1, Number(first.distance || 0)),
-            durationSeconds: Math.max(60, Number(first.duration || 0)),
-            transitLines: Array.from(new Set(lines)).slice(0, 4),
-          };
-        }
-      }
-    } catch (err) {
-      if (err instanceof DOMException && err.name === 'AbortError') throw err;
-      // Fall through to offline geometric estimate if Amap request fails
-    }
+async function estimateViaWebService(
+  key: string,
+  mode: RouteMode,
+  origin: Gcj02,
+  destination: Gcj02,
+  city: string,
+  signal?: AbortSignal,
+): Promise<RouteEstimate | null> {
+  const query = new URLSearchParams({
+    key,
+    origin: `${origin.lng.toFixed(6)},${origin.lat.toFixed(6)}`,
+    destination: `${destination.lng.toFixed(6)},${destination.lat.toFixed(6)}`,
+  });
+  if (mode === 'transit') query.set('city', city);
+  if (mode !== 'walking') query.set('strategy', '0');
+
+  const path = mode === 'transit' ? 'transit/integrated' : mode;
+  const data = await getJson(`https://restapi.amap.com/v3/direction/${path}?${query}`, signal);
+  if (data.status !== '1') return null;
+
+  const route = data.route as Record<string, unknown> | undefined;
+  if (mode !== 'transit') {
+    const first = (route?.paths as Array<Record<string, unknown>> | undefined)?.[0];
+    return first ? amapEstimate(first.distance, first.duration, []) : null;
   }
 
-  // Offline / no-key geometric estimate (clearly usable without server or key)
-  const straightMeters = Math.max(50, haversineMeters(originGcj, destGcj));
+  const first = (route?.transits as Array<Record<string, unknown>> | undefined)?.[0];
+  if (!first) return null;
+  const lines: string[] = [];
+  const segments = (first.segments as Array<Record<string, unknown>> | undefined) ?? [];
+  for (const segment of segments) {
+    const bus = segment.bus as Record<string, unknown> | undefined;
+    for (const line of (bus?.buslines as Array<Record<string, unknown>> | undefined) ?? []) {
+      const name = asNonEmptyString(line.name);
+      if (name) lines.push(name);
+    }
+  }
+  return amapEstimate(first.distance, first.duration, lines);
+}
+
+type AmapTransferPlan = {
+  time: number;
+  distance: number;
+  segments?: Array<{ transit?: { lines?: Array<{ name?: string }> } }>;
+};
+
+function waitForAmap<T>(start: (complete: (result: T) => void) => void, signal?: AbortSignal) {
+  signal?.throwIfAborted();
+  return new Promise<T>((resolve, reject) => {
+    const cancel = () => finish(() => reject(signal?.reason));
+    const timeout = window.setTimeout(() => finish(() => reject(new Error('高德公交算路超时'))), 10000);
+    function finish(settle: () => void) {
+      window.clearTimeout(timeout);
+      signal?.removeEventListener('abort', cancel);
+      settle();
+    }
+    signal?.addEventListener('abort', cancel, { once: true });
+    try {
+      start((result) => finish(() => resolve(result)));
+    } catch (error) {
+      finish(() => reject(error));
+    }
+  });
+}
+
+async function loadTransitEstimator(sdk: AmapSdk, city: string, signal?: AbortSignal) {
+  const amap = await loadAmapSdk(sdk);
+  await waitForAmap<void>((complete) => amap.plugin('AMap.Transfer', complete), signal);
+  const transfer = new amap.Transfer({ city, policy: amap.TransferPolicy.LEAST_TIME });
+  return (origin: Gcj02, destination: Gcj02) => waitForAmap<RouteEstimate | null>((complete) => {
+    transfer.search(
+      new amap.LngLat(origin.lng, origin.lat),
+      new amap.LngLat(destination.lng, destination.lat),
+      (status: string, result?: { plans?: AmapTransferPlan[] }) => {
+        const first = status === 'complete' ? result?.plans?.[0] : undefined;
+        if (!first) {
+          complete(null);
+          return;
+        }
+        const lines = first.segments?.flatMap((segment) => (
+          segment.transit?.lines?.flatMap((line) => line.name ? [line.name] : []) ?? []
+        )) ?? [];
+        complete(amapEstimate(first.distance, first.time, lines));
+      },
+    );
+  }, signal);
+}
+
+function estimateOffline(mode: RouteMode, origin: Gcj02, destination: Gcj02): RouteEstimate {
+  const straightMeters = Math.max(50, haversineMeters(origin, destination));
   const roadMeters = Math.round(straightMeters * 1.28);
   const speedMps = mode === 'walking' ? 1.25 : mode === 'driving' ? 8.8 : 5.2;
   const overhead = mode === 'transit' ? 480 : 90;
   return {
     distanceMeters: roadMeters,
     durationSeconds: Math.max(120, Math.round(roadMeters / speedMps) + overhead),
-    transitLines: mode === 'transit' ? ['离线直线估算（填高德 Key 解锁真实公交）'] : [],
+    transitLines: [],
+    source: 'offline',
+  };
+}
+
+export function createRouteLegEstimator(
+  mode: RouteMode,
+  city: string,
+  serverSdk: AmapSdk | null,
+  signal?: AbortSignal,
+) {
+  const config = loadLocalAmapConfig();
+  const sdk: AmapSdk | null = hasLocalAmapJsKey(config)
+    ? { version: '2.0', key: config.webJsKey, securityProxyPath: '/_AMapService' }
+    : serverSdk;
+  let transitEstimator: Promise<Awaited<ReturnType<typeof loadTransitEstimator>> | null> | undefined;
+
+  return async (origin: Gcj02, destination: Gcj02): Promise<RouteEstimate> => {
+    signal?.throwIfAborted();
+    if (config.webServiceKey) {
+      const estimate = await estimateViaWebService(
+        config.webServiceKey, mode, origin, destination, city, signal,
+      ).catch(() => null);
+      signal?.throwIfAborted();
+      if (estimate) return estimate;
+    }
+
+    if (mode === 'transit' && sdk) {
+      transitEstimator ??= loadTransitEstimator(sdk, city, signal).catch(() => null);
+      const estimateTransit = await transitEstimator;
+      const estimate = await estimateTransit?.(origin, destination).catch(() => null);
+      signal?.throwIfAborted();
+      if (estimate) return estimate;
+    }
+
+    return estimateOffline(mode, origin, destination);
   };
 }

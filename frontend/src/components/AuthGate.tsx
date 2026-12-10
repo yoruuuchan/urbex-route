@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Lock, ArrowRight } from 'lucide-react';
 import { api, getFriendlyErrorMessage } from '../api/client';
+import { APP_NAME } from '../api/types';
 
 interface AuthGateProps {
   onAuthenticated: () => void;
@@ -29,15 +30,9 @@ export function AuthGate({ onAuthenticated }: AuthGateProps) {
   return (
     <div className="auth-gate">
       <div className="auth-card ya-surface">
-        <div className="auth-brand">
-          <span className="brand-mark" aria-hidden="true" />
-          <div className="auth-brand-text">
-            <span className="auth-wordmark">yoru·akari</span>
-            <span className="auth-sub">私人地点地图</span>
-          </div>
-        </div>
+        <h1 className="auth-wordmark">{APP_NAME}</h1>
 
-        <p className="auth-lead">输入站点密码，打开你的私人地图与收藏。</p>
+        <p className="auth-lead">输入站点密码，访问你的地点与路线清单。</p>
 
         <form className="auth-form" onSubmit={handleSubmit}>
           <label className="auth-field-wrap" htmlFor="site-password">

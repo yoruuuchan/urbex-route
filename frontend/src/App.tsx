@@ -51,6 +51,7 @@ import {
   type MobileSheetSnap,
 } from './components/PlaceDetailPanel';
 import { PlaceFormSheet, type PlaceFormInitialCoord } from './components/PlaceFormSheet';
+import { RouteExportSheet } from './components/routes/RouteExportSheet';
 import {
   initialMobileRouteVisualState,
   RoutePanel,
@@ -77,13 +78,11 @@ import {
 import {
   amapMarkerUrl,
   buildRouteExportData,
-  buildRouteExportFileName,
   canExportRoute,
-  formatRouteExportText,
   routeExportSourceFromDetail,
+  type RouteExportData,
 } from './utils/routeExport';
-import { placeRouteLocation } from './utils/routes';
-import { copyTextToClipboard, sharePlace, shareTextNative, shareTrip } from './utils/sharing';
+import { copyTextToClipboard, sharePlace } from './utils/sharing';
 import {
   loadPinnedPlaceIds,
   removePinnedPlaceIds,
@@ -207,6 +206,10 @@ export function App() {
   const [feedbackContext, setFeedbackContext] = useState<string | undefined>(undefined);
   const [keyGuideOpen, setKeyGuideOpen] = useState(false);
   const [locationShareCard, setLocationShareCard] = useState<LocationCardData | null>(null);
+  const [routeExport, setRouteExport] = useState<
+    { kind: 'live' } | { kind: 'saved'; data: RouteExportData | null } | null
+  >(null);
+  const routeExportRequest = useRef<AbortController | null>(null);
 
   // Selected place detail & nearby
   const [placeDetail, setPlaceDetail] = useState<PlaceDetail | null>(null);
@@ -304,6 +307,20 @@ export function App() {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
+  const closeRouteExport = useCallback(() => {
+    routeExportRequest.current?.abort();
+    routeExportRequest.current = null;
+    setRouteExport(null);
+  }, []);
+
+  const openLiveRouteExport = useCallback(() => {
+    routeExportRequest.current?.abort();
+    routeExportRequest.current = null;
+    setRouteExport({ kind: 'live' });
+  }, []);
+
+  useEffect(() => () => routeExportRequest.current?.abort(), []);
+
   // Unauthorized listener
   useEffect(() => {
     setUnauthorizedListener(() => {
@@ -317,11 +334,12 @@ export function App() {
       setFeedbackOpen(false);
       setKeyGuideOpen(false);
       setLocationShareCard(null);
+      closeRouteExport();
       mapPicker.current = null;
       setMapPickLabel(null);
     });
     return () => setUnauthorizedListener(null);
-  }, []);
+  }, [closeRouteExport]);
 
   // Boot session check (in local-first web demo, silently probes server map-config for Amap proxy)
   useEffect(() => {
@@ -645,81 +663,38 @@ export function App() {
     [pushToast],
   );
 
-  const handleClearBasket = useCallback(async () => {
-    const items = basket.items;
-    if (items.length === 0) return;
-    let latestBasket: Basket | null = null;
-    let firstError: unknown = null;
-
-    // Remove sequentially to avoid IndexedDB singleton state races in local-first mode
-    for (const item of items) {
-      try {
-        latestBasket = await api.removeFromBasket(item.id);
-      } catch (err) {
-        if (!firstError) firstError = err;
-      }
-    }
-
-    if (latestBasket) {
-      setBasket(latestBasket);
-    } else {
-      try {
-        setBasket(await api.getBasket());
-      } catch {
-        // ignore refresh failure
-      }
-    }
-
-    if (firstError) {
-      pushToast(getFriendlyErrorMessage(firstError, '清空待规划路线清单失败'), { tone: 'error' });
-    } else {
-      pushToast('已清空待规划路线清单', { tone: 'info' });
-    }
-  }, [basket.items, pushToast]);
-
   const handleShareSavedRoute = useCallback(
     async (routeId: string, title: string) => {
+      routeExportRequest.current?.abort();
+      const request = new AbortController();
+      routeExportRequest.current = request;
+      setRouteExport({ kind: 'saved', data: null });
       try {
-        const detail = await api.getSavedRoute(routeId);
-        const data = buildRouteExportData(routeExportSourceFromDetail(detail, null));
+        const detail = await api.getSavedRoute(routeId, request.signal);
+        if (request.signal.aborted) return;
+        const data = buildRouteExportData(routeExportSourceFromDetail(detail));
         if (!canExportRoute(data)) {
+          setRouteExport(null);
           pushToast('这条路线里还没有可分享的有效地点', { tone: 'info' });
           return;
         }
-        const res = await shareTrip(detail);
-        if (res) pushToast(res, { tone: 'ok' });
+        setRouteExport({ kind: 'saved', data });
+
+        const plan = await api.planRoute(detail.draft, request.signal).catch(() => null);
+        if (plan && !request.signal.aborted) {
+          const estimated = buildRouteExportData(routeExportSourceFromDetail(detail, plan));
+          if (estimated.summary) setRouteExport({ kind: 'saved', data: estimated });
+        }
       } catch (err) {
+        if (request.signal.aborted) return;
+        setRouteExport(null);
         pushToast(getFriendlyErrorMessage(err, `分享路线「${title}」失败`), { tone: 'error' });
+      } finally {
+        if (routeExportRequest.current === request) routeExportRequest.current = null;
       }
     },
     [pushToast],
   );
-
-  const handleShareBasket = useCallback(async () => {
-    if (basket.items.length === 0) {
-      pushToast('待规划路线清单还是空的', { tone: 'info' });
-      return;
-    }
-    try {
-      const data = buildRouteExportData({
-        name: '待规划路线清单',
-        mode: 'transit',
-        origin: null,
-        stops: basket.items.map(placeRouteLocation),
-        endKind: 'last_stop',
-        destination: null,
-        plan: null,
-      });
-      const res = await shareTextNative(
-        data.title,
-        formatRouteExportText(data),
-        buildRouteExportFileName(data, 'txt'),
-      );
-      if (res) pushToast(res, { tone: 'ok' });
-    } catch (err) {
-      pushToast(getFriendlyErrorMessage(err, '分享待规划路线清单失败'), { tone: 'error' });
-    }
-  }, [basket.items, pushToast]);
 
   const selectedPlaceId =
     surface.kind === 'detail'
@@ -852,6 +827,9 @@ export function App() {
       await api.deletePlace(place.id);
       setSurface({ kind: 'none' });
       setPlaceDetail(null);
+      setPickMode(false);
+      setDraftPin(null);
+      setPickedFormCoord(null);
       await Promise.all([
         fetchPlaces(),
         api.getPlaceFilters().then(setFilterOptions),
@@ -1051,6 +1029,7 @@ export function App() {
     lightboxIndex,
     keyGuideOpen,
     locationShareOpen: locationShareCard !== null,
+    routeExportOpen: routeExport !== null,
     feedbackOpen,
     settingsOpen,
     mobileAddOpen,
@@ -1062,6 +1041,7 @@ export function App() {
     lightboxIndex,
     keyGuideOpen,
     locationShareOpen: locationShareCard !== null,
+    routeExportOpen: routeExport !== null,
     feedbackOpen,
     settingsOpen,
     mobileAddOpen,
@@ -1078,6 +1058,8 @@ export function App() {
         setLightboxIndex(null);
       } else if (s.keyGuideOpen) {
         setKeyGuideOpen(false);
+      } else if (s.routeExportOpen) {
+        closeRouteExport();
       } else if (s.locationShareOpen) {
         setLocationShareCard(null);
       } else if (s.feedbackOpen) {
@@ -1100,7 +1082,7 @@ export function App() {
     return () => {
       void handlePromise.then((listener) => listener.remove());
     };
-  }, []);
+  }, [closeRouteExport]);
 
   // Full refresh after backup restore
   const handleRestored = async () => {
@@ -1203,6 +1185,7 @@ export function App() {
     settingsOpen ||
     feedbackOpen ||
     keyGuideOpen ||
+    routeExport !== null ||
     locationShareCard !== null;
 
   // Render auth gate or loading state
@@ -1386,9 +1369,7 @@ export function App() {
           onSharePlaceSummary={(id, name) => void handleSharePlaceSummary(id, name)}
           onDeletePlaces={handleDeletePlaces}
           onDeleteSavedRoute={handleDeleteSavedRoute}
-          onClearBasket={handleClearBasket}
           onShareSavedRoute={handleShareSavedRoute}
-          onShareBasket={handleShareBasket}
           onShareMyLocationImage={handleShareMyLocationImage}
           onCopyMyLocationName={handleCopyMyLocationName}
           onOpenFeedback={() => {
@@ -1486,6 +1467,7 @@ export function App() {
             mapRef.current?.flyTo(amapLng, amapLat, 15.5);
           }}
           onInspectExistingPlace={(placeId) => openPlaceDetail(placeId)}
+          onDeletePlace={handleDeletePlace}
           onSaved={(saved, opts) => void handleFormSaved(saved, opts)}
           onClose={() => {
             setPickMode(false);
@@ -1519,6 +1501,7 @@ export function App() {
           onMobileSnapChange={setMobileRouteSnap}
           onMobileVisualStateChange={updateMobileRouteVisual}
           places={places}
+          collections={collections}
           basket={basket}
           allowPoiSearch={Boolean(mapConfig?.placeSearchAvailable)}
           initialView={surface.initialView}
@@ -1535,8 +1518,13 @@ export function App() {
             fitCoordinates(coords);
           }}
           onNotify={(msg, tone) => pushToast(msg, { tone: tone ?? 'ok' })}
+          exportOpen={routeExport?.kind === 'live'}
+          onOpenExport={openLiveRouteExport}
+          onCloseExport={closeRouteExport}
+          onExportSavedRoute={handleShareSavedRoute}
           onClose={() => {
             stopMapPick();
+            closeRouteExport();
             setRouteOverlay(null);
             void api.listSavedRoutes().then(setSavedRoutes).catch(() => {});
             setSurface(isMobile ? { kind: 'none' } : { kind: 'basket' });
@@ -1651,6 +1639,14 @@ export function App() {
         data={locationShareCard}
         onNotify={(msg, tone) => pushToast(msg, { tone: tone ?? 'ok' })}
         onClose={() => setLocationShareCard(null)}
+      />
+
+      <RouteExportSheet
+        isMobile={isMobile}
+        data={routeExport?.kind === 'saved' ? routeExport.data : null}
+        loading={routeExport?.kind === 'saved' && routeExport.data === null}
+        onNotify={(msg, tone) => pushToast(msg, { tone: tone ?? 'ok' })}
+        onClose={closeRouteExport}
       />
 
       {/* Anti-abuse Email Feedback Sheet */}

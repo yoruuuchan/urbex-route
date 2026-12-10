@@ -2,7 +2,7 @@ import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
   appId: 'dev.yoruandakari.urbexroute',
-  appName: '私人地点地图',
+  appName: 'CocoDot',
   webDir: 'dist',
   server: {
     androidScheme: 'https',

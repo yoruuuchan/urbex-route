@@ -74,7 +74,7 @@ interface MobileHomeSheetProps {
   onOpenAddSheet: () => void;
   onOpenLibrary: (section: 'collections' | 'departures') => void;
   onOpenRoutePlanner: () => void;
-  onOpenSavedRoutes: (routeId?: string) => void;
+  onOpenSavedRoutes: (routeId: string) => void;
   onSelectPlace: (placeId: string) => void;
   basket: Basket;
   basketIds: Set<string>;
@@ -87,9 +87,7 @@ interface MobileHomeSheetProps {
   onSharePlaceSummary: (placeId: string, fallbackName: string) => void;
   onDeletePlaces: (targets: Array<{ id: string; name: string }>) => Promise<void>;
   onDeleteSavedRoute: (routeId: string, title: string) => Promise<void>;
-  onClearBasket: () => Promise<void>;
   onShareSavedRoute: (routeId: string, title: string) => Promise<void>;
-  onShareBasket: () => Promise<void>;
   onShareMyLocationImage: () => Promise<void>;
   onCopyMyLocationName: () => Promise<boolean>;
   onOpenFeedback: () => void;
@@ -153,9 +151,7 @@ export function MobileHomeSheet({
   onSharePlaceSummary,
   onDeletePlaces,
   onDeleteSavedRoute,
-  onClearBasket,
   onShareSavedRoute,
-  onShareBasket,
   onShareMyLocationImage,
   onCopyMyLocationName,
   onOpenFeedback,
@@ -186,7 +182,6 @@ export function MobileHomeSheet({
   const [pendingDelete, setPendingDelete] = useState<
     | { scope: 'places-pinned' | 'places-saved'; items: PlaceSummary[] }
     | { scope: 'route-saved'; routeId: string; title: string }
-    | { scope: 'route-basket'; count: number }
     | null
   >(null);
   const [deletingPending, setDeletingPending] = useState(false);
@@ -434,17 +429,6 @@ export function MobileHomeSheet({
       return;
     }
 
-    if (pendingDelete.scope === 'route-basket') {
-      setDeletingPending(true);
-      try {
-        await onClearBasket();
-        setPendingDelete(null);
-      } finally {
-        setDeletingPending(false);
-      }
-      return;
-    }
-
     const { scope, items } = pendingDelete;
     const ids = items.map((item) => item.id);
     if (ids.length === 0) {
@@ -493,7 +477,6 @@ export function MobileHomeSheet({
     pendingDelete,
     deletingPending,
     onDeleteSavedRoute,
-    onClearBasket,
     removePinnedMany,
     multiSelectMode,
     onToast,
@@ -559,13 +542,6 @@ export function MobileHomeSheet({
         title: `删除路线「${pendingDelete.title}」？`,
         description: '删除后无法恢复，路线内的地点仍会保留在你的收藏中。',
         confirmLabel: '删除',
-      };
-    }
-    if (pendingDelete.scope === 'route-basket') {
-      return {
-        title: '清空待规划路线清单？',
-        description: `将移除清单中的 ${pendingDelete.count} 个待规划地点，不会删除地点本身。`,
-        confirmLabel: '清空',
       };
     }
     const { scope, items } = pendingDelete;
@@ -634,40 +610,22 @@ export function MobileHomeSheet({
     [validRecentPlaces],
   );
 
-  // Build route list cards (candidate basket + saved routes) with distinct covers per card
+  // Use the same saved routes and covers in the preview carousel and full list.
   const routeCards = useMemo(() => {
     const usedCovers = new Set<string>();
     const basketCover = basket.items.find((i) => i.coverImageUrl)?.coverImageUrl ?? null;
-    if (basketCover) usedCovers.add(basketCover);
-
-    const cards: Array<{
-      id: string;
-      kind: 'basket' | 'saved';
-      title: string;
-      count: number;
-      subtitle: string;
-      coverUrl: string | null;
-      palette: string;
-    }> = [
-      {
-        id: 'candidate-basket',
-        kind: 'basket',
-        title: '待规划路线清单',
-        count: basket.count,
-        subtitle: basket.count > 0 ? `${basket.count} 个地点` : '从地图挑选地点加入',
-        coverUrl: basketCover,
-        palette: 'linear-gradient(145deg, #4f6ce8 0%, #38bdf8 100%)',
-      },
-    ];
+    const placeCovers = places
+      .map((place) => place.coverImageUrl)
+      .filter((url): url is string => Boolean(url));
 
     const palettes = [
-      'linear-gradient(145deg, #e06824 0%, #f59e0b 100%)',
+      'linear-gradient(145deg, #e06824 0%, #ff9456 100%)',
       'linear-gradient(145deg, #1ea8a0 0%, #34d399 100%)',
       'linear-gradient(145deg, #6366f1 0%, #ec4899 100%)',
       'linear-gradient(145deg, #334155 0%, #64748b 100%)',
     ];
 
-    savedRoutes.forEach((route, idx) => {
+    return savedRoutes.map((route, idx) => {
       const stopIds = route.draft.stopIds ?? [];
       const stopCount = stopIds.length;
       const doneCount = route.completedStopIds?.length ?? 0;
@@ -675,10 +633,7 @@ export function MobileHomeSheet({
         .map((id) => placeCoverById.get(id))
         .filter((url): url is string => Boolean(url));
       const uniqueStopCover = stopCovers.find((url) => !usedCovers.has(url));
-      const fallbackPlaceCover = places
-        .map((p) => p.coverImageUrl)
-        .filter((url): url is string => Boolean(url))
-        .find((url) => !usedCovers.has(url));
+      const fallbackPlaceCover = placeCovers.find((url) => !usedCovers.has(url));
       const coverUrl =
         uniqueStopCover ??
         fallbackPlaceCover ??
@@ -686,25 +641,21 @@ export function MobileHomeSheet({
         basketCover ??
         null;
       if (coverUrl) usedCovers.add(coverUrl);
-      cards.push({
+      return {
         id: route.id,
-        kind: 'saved',
         title: route.name,
-        count: stopCount,
         subtitle:
           doneCount > 0 ? `${stopCount} 个地点 · 已打卡 ${doneCount}` : `${stopCount} 个地点`,
         coverUrl,
         palette: palettes[idx % palettes.length],
-      });
+      };
     });
-
-    return cards;
-  }, [basket, savedRoutes, places, placeCoverById]);
+  }, [basket.items, savedRoutes, places, placeCoverById]);
 
   const openRouteCardMenu = useCallback(
     (
       event: React.MouseEvent<HTMLButtonElement>,
-      card: { id: string; kind: 'basket' | 'saved'; title: string; count: number },
+      card: { id: string; title: string },
     ) => {
       event.stopPropagation();
       setOpenMenuId(null);
@@ -715,9 +666,7 @@ export function MobileHomeSheet({
       const rect = event.currentTarget.getBoundingClientRect();
       setRouteMenu({
         cardId: card.id,
-        kind: card.kind,
         title: card.title,
-        count: card.count,
         anchorRect: {
           left: rect.left,
           top: rect.top,
@@ -1203,21 +1152,11 @@ export function MobileHomeSheet({
                   onClick={() => onOpenLibrary('collections')}
                 >
                   <FolderOpen size={20} strokeWidth={1.9} className="am-dir-icon" />
-                  <span className="am-dir-label">合集与出发点</span>
+                  <span className="am-dir-label">地点合集</span>
                   <span className="am-dir-count ya-mono">{collections.length} 个合集</span>
                   <ChevronRight size={16} strokeWidth={2} className="am-muted-chevron" />
                 </button>
 
-                <button
-                  type="button"
-                  className="am-dir-row"
-                  onClick={() => setSubview('routes')}
-                >
-                  <Route size={20} strokeWidth={1.9} className="am-dir-icon" />
-                  <span className="am-dir-label">路线</span>
-                  <span className="am-dir-count ya-mono">{savedRoutes.length} 条</span>
-                  <ChevronRight size={16} strokeWidth={2} className="am-muted-chevron" />
-                </button>
               </div>
 
               <section className="am-section">
@@ -1433,14 +1372,15 @@ export function MobileHomeSheet({
             /* ==================== 图8：你的路线清单完整页 ==================== */
             <div className="am-subview-body am-routes-subview-body">
               <div className="am-routes-vertical-list">
+                {routeCards.length === 0 && (
+                  <div className="am-card am-empty-card"><p>还没有保存的路线</p></div>
+                )}
                 {routeCards.map((card) => (
                   <div key={card.id} className="am-card am-route-row-card">
                     <button
                       type="button"
                       className="am-route-row-main"
-                      onClick={() =>
-                        card.kind === 'basket' ? onOpenRoutePlanner() : onOpenSavedRoutes(card.id)
-                      }
+                      onClick={() => onOpenSavedRoutes(card.id)}
                     >
                       <span
                         className="am-route-row-thumb"
@@ -1574,7 +1514,7 @@ export function MobileHomeSheet({
                 )}
               </section>
 
-              {/* 3. 你的路线清单 > （替代图4「你的指南」-> 图8） */}
+              {/* Route list shortcut */}
               <section className="am-section">
                 <button
                   type="button"
@@ -1584,7 +1524,7 @@ export function MobileHomeSheet({
                     setSubview('routes');
                   }}
                 >
-                  <span>你的路线清单</span>
+                  <span>路线清单</span>
                   <ChevronRight size={17} strokeWidth={2.2} className="am-muted-chevron" />
                 </button>
 
@@ -1593,17 +1533,14 @@ export function MobileHomeSheet({
                     <div
                       key={card.id}
                       className="am-guide-card"
-                      onClick={() =>
-                        card.kind === 'basket' ? onOpenRoutePlanner() : onOpenSavedRoutes(card.id)
-                      }
+                      onClick={() => onOpenSavedRoutes(card.id)}
                       role="button"
                       tabIndex={0}
                       onKeyDown={(e) => {
                         if (e.target !== e.currentTarget) return;
                         if (e.key === 'Enter' || e.key === ' ') {
                           e.preventDefault();
-                          if (card.kind === 'basket') onOpenRoutePlanner();
-                          else onOpenSavedRoutes(card.id);
+                          onOpenSavedRoutes(card.id);
                         }
                       }}
                     >
@@ -1924,25 +1861,10 @@ export function MobileHomeSheet({
         target={routeMenu}
         onClose={() => setRouteMenu(null)}
         onDelete={(target) => {
-          if (target.kind === 'saved') {
-            setPendingDelete({
-              scope: 'route-saved',
-              routeId: target.cardId,
-              title: target.title,
-            });
-          } else if (target.count > 0) {
-            setPendingDelete({
-              scope: 'route-basket',
-              count: target.count,
-            });
-          }
+          setPendingDelete({ scope: 'route-saved', routeId: target.cardId, title: target.title });
         }}
         onShare={(target) => {
-          if (target.kind === 'saved') {
-            void onShareSavedRoute(target.cardId, target.title);
-          } else {
-            void onShareBasket();
-          }
+          void onShareSavedRoute(target.cardId, target.title);
         }}
       />
 

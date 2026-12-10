@@ -84,7 +84,7 @@ export function LibraryPanel({
           <section
             className="am-sheet-full am-library-sheet"
             role="dialog"
-            aria-label="地点管理"
+            aria-label="地点合集"
             aria-modal="true"
             onClick={(event) => event.stopPropagation()}
           >
@@ -92,7 +92,7 @@ export function LibraryPanel({
               <div className="am-grabber-bar" onClick={onClose} aria-hidden="true" />
               <div className="am-subview-header">
                 <div>
-                  <h2>合集与出发点</h2>
+                  <h2>地点合集</h2>
                   <p className="am-sheet-subtitle">统一管理地点合集与常用路线起点</p>
                 </div>
                 <button
@@ -100,7 +100,7 @@ export function LibraryPanel({
                   className="am-circle-close"
                   data-glass-tier="dew"
                   onClick={onClose}
-                  aria-label="关闭合集与出发点"
+                  aria-label="关闭地点合集"
                 >
                   <X size={18} strokeWidth={2.2} />
                 </button>
@@ -119,7 +119,7 @@ export function LibraryPanel({
       <div className="basket-panel route-panel desktop-side-panel">
         <div className="basket-head">
           <div>
-            <h2 className="basket-title">合集与出发点</h2>
+            <h2 className="basket-title">地点合集</h2>
             <p className="basket-sub">地点合集与常用路线起点同页管理</p>
           </div>
           <button type="button" className="ya-icon-btn" onClick={onClose} aria-label="关闭资料库">

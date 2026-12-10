@@ -41,7 +41,6 @@ const REFRACT_SELECTOR = [
   '.am-glass-action-pill',
   '.am-circle-close',
   '.am-popover-menu',
-  '.am-dock-popover',
 ].join(',');
 
 const SVG_NS = 'http://www.w3.org/2000/svg';

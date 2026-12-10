@@ -1,8 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
-import { Download, Moon, Share2, Sun, X } from 'lucide-react';
-import { LiquidGlassSegmented } from './glass/LiquidGlassSegmented';
-import { GLASS_SPRING } from '../utils/glassOptics';
+import { Download, Share2 } from 'lucide-react';
 import {
   buildLocationCardFileName,
   renderLocationCardBlob,
@@ -14,6 +11,7 @@ import {
   type RouteCardTheme,
 } from '../utils/routeCardCanvas';
 import { canNativeShareFiles, downloadBlob, shareImageFile } from '../utils/sharing';
+import { ShareCardImageOptions, ShareCardSheet } from './ShareCardSheet';
 
 interface LocationShareSheetProps {
   isMobile: boolean;
@@ -60,18 +58,6 @@ export function LocationShareSheet({
       }
     };
   }, []);
-
-  useEffect(() => {
-    if (!data) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown, true);
-    return () => window.removeEventListener('keydown', onKeyDown, true);
-  }, [data, onClose]);
 
   useEffect(() => {
     if (!data) {
@@ -144,138 +130,64 @@ export function LocationShareSheet({
   };
 
   return (
-    <AnimatePresence>
+    <ShareCardSheet
+      open={data !== null}
+      isMobile={isMobile}
+      title="分享位置图片"
+      closeLabel="关闭位置卡片预览"
+      onClose={onClose}
+    >
       {data && (
-        <motion.div
-          className={`modal-scrim ${isMobile ? 'bottom' : 'center'}`}
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.16 }}
-          onClick={onClose}
-        >
-          <motion.section
-            className={`am-loc-share-sheet ${isMobile ? 'mobile' : 'desktop'}`}
-            role="dialog"
-            aria-modal="true"
-            aria-label="分享位置图片"
-            initial={isMobile ? { y: 48, opacity: 0 } : { scale: 0.96, opacity: 0 }}
-            animate={isMobile ? { y: 0, opacity: 1 } : { scale: 1, opacity: 1 }}
-            exit={isMobile ? { y: 40, opacity: 0 } : { scale: 0.96, opacity: 0 }}
-            transition={GLASS_SPRING}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="am-sheet-modal-head">
-              <div className="am-sheet-modal-title">
-                <h3>分享位置图片</h3>
-              </div>
-              <button
-                type="button"
-                className="am-circle-close"
-                data-glass-tier="dew"
-                onClick={onClose}
-                aria-label="关闭位置卡片预览"
-              >
-                <X size={17} strokeWidth={2.2} />
-              </button>
-            </div>
-
-            <div className="am-loc-share-scroll">
-              <div className="am-loc-share-controls">
-                <LiquidGlassSegmented<RouteCardTheme>
-                  ariaLabel="卡片主题"
-                  value={cardTheme}
-                  onChange={setCardTheme}
-                  options={[
-                    {
-                      value: 'akari',
-                      label: (
-                        <>
-                          <Sun size={13} strokeWidth={2.1} />
-                          <span>浅色</span>
-                        </>
-                      ),
-                    },
-                    {
-                      value: 'yoru',
-                      label: (
-                        <>
-                          <Moon size={13} strokeWidth={2.1} />
-                          <span>深色</span>
-                        </>
-                      ),
-                    },
-                  ]}
+        <>
+          <div className="am-share-card-body">
+            <ShareCardImageOptions
+              theme={cardTheme}
+              format={format}
+              onThemeChange={setCardTheme}
+              onFormatChange={setFormat}
+            />
+            <div className="am-share-card-preview">
+              {renderError ? (
+                <p className="form-error-banner" role="alert">{renderError}</p>
+              ) : rendered ? (
+                <img
+                  src={rendered.url}
+                  alt={`${data.title} 位置卡片预览`}
+                  className="am-share-card-image"
                 />
-
-                <LiquidGlassSegmented<RouteCardFormat>
-                  ariaLabel="图片格式"
-                  value={format}
-                  onChange={setFormat}
-                  options={[
-                    { value: 'png', label: 'PNG' },
-                    { value: 'jpg', label: 'JPG' },
-                  ]}
-                />
-              </div>
-
-              <div className="am-loc-share-preview">
-                {renderError ? (
-                  <p className="form-error-banner" role="alert">
-                    {renderError}
-                  </p>
-                ) : rendered ? (
-                  <img
-                    src={rendered.url}
-                    alt={`${data.title} 位置卡片预览`}
-                    className="am-loc-share-img"
-                  />
-                ) : (
-                  <div className="am-loc-share-loading" role="status">
-                    <span className="ya-breathe" />
-                    <span>正在生成高清位置卡片…</span>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            <div className="am-loc-share-actions">
-              {fileShareSupported ? (
-                <>
-                  <button
-                    type="button"
-                    className="am-loc-share-btn secondary"
-                    disabled={rendering || busyAction || !rendered}
-                    onClick={() => void handleSave()}
-                  >
-                    <Download size={16} strokeWidth={2.1} />
-                    <span>保存图片</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="am-loc-share-btn primary"
-                    disabled={rendering || busyAction || !rendered}
-                    onClick={() => void handleShare()}
-                  >
-                    <Share2 size={16} strokeWidth={2.1} />
-                    <span>分享图片</span>
-                  </button>
-                </>
               ) : (
-                <button
-                  type="button"
-                  className="am-loc-share-btn primary"
-                  disabled={rendering || busyAction || !rendered}
-                  onClick={() => void handleSave()}
-                >
-                  <Download size={16} strokeWidth={2.1} />
-                  <span>保存位置卡片 ({format.toUpperCase()})</span>
-                </button>
+                <div className="am-share-card-placeholder" role="status">
+                  <span className="ya-breathe" />
+                  <span>正在生成高清位置卡片…</span>
+                </div>
               )}
             </div>
-          </motion.section>
-        </motion.div>
+          </div>
+
+          <div className="am-share-card-actions">
+            <button
+              type="button"
+              className={`am-share-card-button ${fileShareSupported ? 'secondary' : 'primary'}`}
+              disabled={rendering || busyAction || !rendered}
+              onClick={() => void handleSave()}
+            >
+              <Download size={16} strokeWidth={2.1} />
+              <span>{fileShareSupported ? '保存图片' : `保存位置卡片 (${format.toUpperCase()})`}</span>
+            </button>
+            {fileShareSupported && (
+              <button
+                type="button"
+                className="am-share-card-button primary"
+                disabled={rendering || busyAction || !rendered}
+                onClick={() => void handleShare()}
+              >
+                <Share2 size={16} strokeWidth={2.1} />
+                <span>分享图片</span>
+              </button>
+            )}
+          </div>
+        </>
       )}
-    </AnimatePresence>
+    </ShareCardSheet>
   );
 }

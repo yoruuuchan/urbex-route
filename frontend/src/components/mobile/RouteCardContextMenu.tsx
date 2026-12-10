@@ -7,9 +7,7 @@ import { LiquidGlassLayer } from '../glass/LiquidGlassLayer';
 
 export interface RouteCardMenuTarget {
   cardId: string;
-  kind: 'basket' | 'saved';
   title: string;
-  count: number;
   anchorRect: {
     left: number;
     top: number;
@@ -94,8 +92,6 @@ export function RouteCardContextMenu({
 
   if (typeof document === 'undefined') return null;
 
-  const isEmptyBasket = target !== null && target.kind === 'basket' && target.count === 0;
-  const deleteLabel = target?.kind === 'basket' ? '清空清单' : '删除';
   const closed = { opacity: 0, scale: reduceMotion ? 1 : 0.82 };
 
   return createPortal(
@@ -141,7 +137,6 @@ export function RouteCardContextMenu({
               type="button"
               role="menuitem"
               className="am-popover-item"
-              disabled={isEmptyBasket}
               onClick={() => {
                 onClose();
                 onShare(target);
@@ -154,14 +149,13 @@ export function RouteCardContextMenu({
               type="button"
               role="menuitem"
               className="am-popover-item danger"
-              disabled={isEmptyBasket}
               onClick={() => {
                 onClose();
                 onDelete(target);
               }}
             >
               <Trash2 size={15} strokeWidth={2} />
-              <span>{deleteLabel}</span>
+              <span>删除</span>
             </button>
           </motion.div>
         )}

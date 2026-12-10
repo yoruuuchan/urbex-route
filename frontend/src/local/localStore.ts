@@ -40,7 +40,7 @@ import type {
 } from '../api/types';
 import { ApiClientError } from '../api/client';
 import {
-  estimateRouteLegDirect,
+  createRouteLegEstimator,
   reverseGeocodeDirect,
   searchPoiDirect,
 } from './amapDirect';
@@ -1170,6 +1170,9 @@ export const localStore = {
       validStops
         .map((s) => (s.endpoint.kind === 'place' ? placeMap.get(s.endpoint.placeId)?.city : null))
         .find(Boolean) ?? '重庆';
+    const estimateLeg = createRouteLegEstimator(
+      body.mode, cityHint, serverMapConfigCache?.sdk ?? null, signal,
+    );
 
     const legs: RouteLeg[] = [];
     for (let i = 0; i < sequence.length - 1; i += 1) {
@@ -1185,13 +1188,7 @@ export const localStore = {
         });
         continue;
       }
-      const estimate = await estimateRouteLegDirect(
-        body.mode,
-        from.amapCoordinate,
-        to.amapCoordinate,
-        cityHint,
-        signal,
-      );
+      const estimate = await estimateLeg(from.amapCoordinate, to.amapCoordinate);
       legs.push({
         origin: from,
         destination: to,
@@ -1227,13 +1224,10 @@ export const localStore = {
         ? placeMap.get(destination.endpoint.placeId)?.city
         : null) ?? '重庆';
 
-    const estimate = await estimateRouteLegDirect(
-      body.mode,
-      origin.amapCoordinate,
-      destination.amapCoordinate,
-      cityHint,
-      signal,
+    const estimateLeg = createRouteLegEstimator(
+      body.mode, cityHint, serverMapConfigCache?.sdk ?? null, signal,
     );
+    const estimate = await estimateLeg(origin.amapCoordinate, destination.amapCoordinate);
     return {
       origin,
       destination,

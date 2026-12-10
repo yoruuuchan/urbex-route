@@ -2,7 +2,7 @@ import { AlertTriangle, Clock, RotateCcw } from 'lucide-react';
 import { getRouteIssueMessage } from '../../api/client';
 import type { RoutePlan } from '../../api/types';
 import { formatDistance } from '../../utils/format';
-import { formatRouteDuration } from '../../utils/routes';
+import { formatRouteDuration, OFFLINE_ROUTE_LABEL } from '../../utils/routes';
 
 interface Props {
   plan: RoutePlan;
@@ -113,6 +113,7 @@ export function RouteResults({ plan, retrying, onRetry, onFocusCoordinate }: Pro
                     {leg.estimate ? (
                       <div className="am-route-leg-meta">
                         <span className="ya-mono">{formatDistance(leg.estimate.distanceMeters)}</span>
+                        {leg.estimate.source === 'offline' && <span>{OFFLINE_ROUTE_LABEL}</span>}
                         {leg.estimate.transitLines.length > 0 && (
                           <div className="am-route-transit-chips">
                             {leg.estimate.transitLines.map((line, i) => (

@@ -1,14 +1,8 @@
 import { Directory, Filesystem } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
-import type { PlaceSummary, RouteDetail, RoutePlan } from '../api/types';
+import type { PlaceSummary } from '../api/types';
 import { isNativeApp } from '../local/amapKeys';
-import {
-  amapMarkerUrl,
-  buildRouteExportData,
-  buildRouteExportFileName,
-  formatRouteExportText,
-  routeExportSourceFromDetail,
-} from './routeExport';
+import { amapMarkerUrl } from './routeExport';
 
 async function blobToBase64(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -186,10 +180,4 @@ export function sharePlace(place: PlaceSummary): Promise<string | null> {
       .join('\n'),
     '地点分享.txt',
   );
-}
-
-export function shareTrip(trip: RouteDetail, plan?: RoutePlan | null): Promise<string | null> {
-  const data = buildRouteExportData(routeExportSourceFromDetail(trip, plan));
-  const content = formatRouteExportText(data);
-  return shareTextNative(data.title, content, buildRouteExportFileName(data, 'txt'));
 }
