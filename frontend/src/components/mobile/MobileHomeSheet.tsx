@@ -1633,7 +1633,6 @@ export function MobileHomeSheet({
                       <div className="am-guide-cover is-draft-cover">
                         <Route size={34} strokeWidth={1.7} className="am-guide-cover-ico" />
                         <div className="am-guide-cover-fade" aria-hidden="true" />
-                        <span className="am-guide-draft-badge">去规划</span>
                       </div>
                       <div className="am-guide-meta">
                         <div className="am-guide-title">待规划</div>

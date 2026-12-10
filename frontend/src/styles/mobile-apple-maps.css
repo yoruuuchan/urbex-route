@@ -1433,26 +1433,6 @@
   background: linear-gradient(145deg, #2563eb 0%, #4f86f7 56%, #38bdf8 100%);
 }
 
-.am-guide-draft-badge {
-  position: absolute;
-  top: 12px;
-  left: 12px;
-  z-index: 3;
-  height: 26px;
-  padding: 0 10px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.24);
-  border: 1px solid rgba(255, 255, 255, 0.3);
-  -webkit-backdrop-filter: blur(10px);
-  backdrop-filter: blur(10px);
-  color: #ffffff;
-  font-size: 12px;
-  font-weight: var(--weight-semibold);
-  line-height: 1;
-  display: inline-flex;
-  align-items: center;
-}
-
 .am-guide-sub.is-draft-count {
   color: var(--am-blue);
   font-weight: var(--weight-medium);
