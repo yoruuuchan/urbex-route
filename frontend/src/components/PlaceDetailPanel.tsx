@@ -54,6 +54,7 @@ import {
   getStatusBadgeTone,
 } from '../utils/format';
 import { useAppPreferences } from '../utils/appPreferences';
+import { glassHaptics } from '../utils/glassHaptics';
 import { applyRubberBand, GLASS_SPRING } from '../utils/glassOptics';
 import { buildExternalNavUrl, NAV_APP_LABELS } from '../utils/routes';
 import { sharePlace } from '../utils/sharing';
@@ -439,8 +440,15 @@ export function PlaceDetailPanel({
     setSheetDragging(false);
 
     if (cancelled) return;
+    const commitUserSnap = (nextSnap: MobileSheetSnap) => {
+      if (nextSnap !== mobileSnap) {
+        glassHaptics.snap();
+      }
+      onMobileSnapChange(nextSnap);
+    };
+
     if (!moved) {
-      onMobileSnapChange(
+      commitUserSnap(
         mobileSnap === 'collapsed' ? 'half' : mobileSnap === 'half' ? 'expanded' : 'half',
       );
       return;
@@ -448,21 +456,21 @@ export function PlaceDetailPanel({
 
     // Velocity-aware 3-stop snap (collapsed floating pill / half / expanded)
     if (vy < -0.4) {
-      onMobileSnapChange(finalHeight > heights.half * 0.85 ? 'expanded' : 'half');
+      commitUserSnap(finalHeight > heights.half * 0.85 ? 'expanded' : 'half');
       return;
     }
     if (vy > 0.36) {
-      onMobileSnapChange(finalHeight < heights.half * 1.15 ? 'collapsed' : 'half');
+      commitUserSnap(finalHeight < heights.half * 1.15 ? 'collapsed' : 'half');
       return;
     }
 
     const startHeight = getDetailPanelHeight(drag.startLift, collapsedLift);
     if (mobileSnap === 'half' && startHeight - finalHeight > 55) {
-      onMobileSnapChange('collapsed');
+      commitUserSnap('collapsed');
       return;
     }
     if (mobileSnap === 'collapsed' && finalHeight - startHeight > 40) {
-      onMobileSnapChange('half');
+      commitUserSnap('half');
       return;
     }
 
@@ -470,11 +478,11 @@ export function PlaceDetailPanel({
     const dHalf = Math.abs(finalHeight - heights.half);
     const dExpanded = Math.abs(finalHeight - heights.expanded);
     if (dCollapsed <= dHalf && dCollapsed <= dExpanded) {
-      onMobileSnapChange('collapsed');
+      commitUserSnap('collapsed');
     } else if (dExpanded <= dHalf) {
-      onMobileSnapChange('expanded');
+      commitUserSnap('expanded');
     } else {
-      onMobileSnapChange('half');
+      commitUserSnap('half');
     }
   };
 
@@ -1351,6 +1359,8 @@ export function PlaceDetailPanel({
                   className="am-detail-pin-btn"
                   onClick={() => {
                     const pinned = togglePin(place.id);
+                    if (pinned) glassHaptics.snap();
+                    else glassHaptics.selection();
                     onCopySuccess(
                       pinned ? `已置顶「${place.name}」到主页` : `已取消置顶「${place.name}」`,
                     );

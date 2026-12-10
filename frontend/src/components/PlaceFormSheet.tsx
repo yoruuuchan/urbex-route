@@ -33,6 +33,7 @@ import {
   type Poi,
 } from '../api/types';
 import { formatCoordPair, formatDistance } from '../utils/format';
+import { glassHaptics } from '../utils/glassHaptics';
 import { GlassConfirmDialog } from './glass/GlassConfirmDialog';
 import { supportsChromiumBackdropSvg } from './glass/liquidGlassOptics';
 import type { MobileAddDraftPrefill } from './mobile/MobileAddPlaceSheet';
@@ -372,15 +373,18 @@ export function PlaceFormSheet({
           return [...prev, res.link!];
         });
         setShareText('');
+        glassHaptics.confirm();
         setExtractMessage(
           res.link.title ? `已提取链接：${res.link.title}` : '已提取链接并加入列表',
         );
       } else {
         setExtractFallback(res.fallbackNote ?? trimmed);
+        glassHaptics.reject();
         setExtractMessage('没有识别到链接');
       }
     } catch (err) {
       setExtractFallback(trimmed);
+      glassHaptics.reject();
       setExtractMessage(`链接提取失败（${getFriendlyErrorMessage(err)}），可将原文放入备注`);
     } finally {
       setExtracting(false);
@@ -452,11 +456,13 @@ export function PlaceFormSheet({
 
     const trimmedName = name.trim();
     if (!trimmedName) {
+      glassHaptics.reject();
       setFormError('请先填写地点名称');
       scrollContainerRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
     if (!coordinate) {
+      glassHaptics.reject();
       setFormError(
         canSearchPoi ? '请先搜索地点或通过地图落针确定位置' : '请先在地图上点选落针确定位置',
       );
@@ -466,6 +472,7 @@ export function PlaceFormSheet({
 
     const cleanDate = accessInfoDate.trim();
     if (accessStatus !== 'unknown' && cleanDate && !/^\d{4}-\d{2}(-\d{2})?$/.test(cleanDate)) {
+      glassHaptics.reject();
       setFormError('情报时间格式请用 YYYY-MM 或 YYYY-MM-DD（如 2026-11）');
       scrollContainerRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
       return;
@@ -511,6 +518,7 @@ export function PlaceFormSheet({
           }
           const refreshed = await api.getPlace(created.id);
           if (failCount > 0) {
+            glassHaptics.confirm();
             // Keep sheet open briefly so user sees failed image feedback & retry button,
             // while immediately reflecting the saved place on map.
             onSaved(refreshed, {
@@ -520,12 +528,14 @@ export function PlaceFormSheet({
             setSaving(false);
             return;
           }
+          glassHaptics.confirm();
           onSaved(refreshed, {
             isNew: true,
             imageSummary: `地点已保存，并上传 ${okCount} 张参考图`,
           });
           onClose();
         } else {
+          glassHaptics.confirm();
           onSaved(created, { isNew: true });
           onClose();
         }
@@ -558,10 +568,12 @@ export function PlaceFormSheet({
         patch.links = links;
 
         const updated = await api.updatePlace(editingPlace.id, patch);
+        glassHaptics.confirm();
         onSaved(updated, { isNew: false });
         onClose();
       }
     } catch (err) {
+      glassHaptics.reject();
       setFormError(getFriendlyErrorMessage(err, '保存地点失败，请稍后重试'));
     } finally {
       setSaving(false);

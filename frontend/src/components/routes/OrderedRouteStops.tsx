@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { motion, useMotionValue } from 'motion/react';
 import { AlertTriangle, MoreHorizontal, Pencil, Trash2 } from 'lucide-react';
 import type { PlaceSummary, RouteLocation } from '../../api/types';
+import { glassHaptics } from '../../utils/glassHaptics';
 import { GLASS_SPRING } from '../../utils/glassOptics';
 import { GlassMenu } from '../glass/GlassMenu';
 
@@ -155,6 +156,7 @@ export function OrderedRouteStops({
       if (next !== held.to) {
         held.to = next;
         setPreview({ from: held.from, to: next });
+        glassHaptics.selection({ frequent: true });
       }
       held.frame = requestAnimationFrame(tick);
     };
@@ -184,6 +186,7 @@ export function OrderedRouteStops({
         suppressClick.current = true;
         setOpenMenuKey(null);
         setPreview({ from: index, to: index });
+        glassHaptics.pickup();
         held.frame = requestAnimationFrame(tick);
       }, HOLD_TIME),
     };
@@ -193,7 +196,10 @@ export function OrderedRouteStops({
   const drop = () => {
     const held = clearPress();
     setPreview(null);
-    if (held && held.to !== held.from) onMove(held.from, held.to);
+    if (held && held.timer === null) {
+      glassHaptics.drop();
+      if (held.to !== held.from) onMove(held.from, held.to);
+    }
   };
 
   const rows = places.map((place, index) => ({ place, originalIndex: index }));
@@ -217,7 +223,12 @@ export function OrderedRouteStops({
         const touch = event.touches[0];
         startPress(event.target, 'touch', touch.identifier, touch.clientX, touch.clientY);
       }}
-      onTouchEnd={() => { if (press.current?.source === 'touch') drop(); }}
+      onTouchEnd={(event) => {
+        const held = press.current;
+        if (held?.source !== 'touch') return;
+        const ended = Array.from(event.changedTouches).some((t) => t.identifier === held.id);
+        if (ended) drop();
+      }}
       onTouchCancel={cancelDrag}
       onPointerDown={(event) => {
         if (!event.isPrimary || event.pointerType === 'touch' || event.button !== 0) return;

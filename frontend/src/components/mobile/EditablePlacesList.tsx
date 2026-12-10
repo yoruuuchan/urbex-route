@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import { Check } from 'lucide-react';
 import type { PlaceSummary } from '../../api/types';
+import { glassHaptics } from '../../utils/glassHaptics';
 import { GLASS_SPRING } from '../../utils/glassOptics';
 import { CategoryBadge } from '../CategoryBadge';
 
@@ -31,7 +32,7 @@ export function EditablePlacesList({
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const reduceMotion = useReducedMotion();
 
-  const stopDragging = (event?: React.PointerEvent<HTMLDivElement>) => {
+  const stopDragging = (cancelled: boolean, event?: React.PointerEvent<HTMLDivElement>) => {
     const held = dragRef.current;
     if (event && held && listRef.current?.hasPointerCapture?.(held.pointerId)) {
       try {
@@ -42,6 +43,9 @@ export function EditablePlacesList({
     }
     dragRef.current = null;
     setDraggingId(null);
+    if (held && !cancelled) {
+      glassHaptics.drop();
+    }
   };
 
   const handlePointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
@@ -94,6 +98,7 @@ export function EditablePlacesList({
     if (nextIndex !== held.index) {
       onReorder(held.index, nextIndex);
       held.index = nextIndex;
+      glassHaptics.selection({ frequent: true });
     }
   };
 
@@ -102,9 +107,9 @@ export function EditablePlacesList({
       ref={listRef}
       className={`am-card am-grouped-list am-edit-list ${draggingId ? 'is-reordering' : ''}`}
       onPointerMove={handlePointerMove}
-      onPointerUp={(event) => stopDragging(event)}
-      onPointerCancel={(event) => stopDragging(event)}
-      onLostPointerCapture={() => stopDragging()}
+      onPointerUp={(event) => stopDragging(false, event)}
+      onPointerCancel={(event) => stopDragging(true, event)}
+      onLostPointerCapture={() => stopDragging(true)}
     >
       {places.map((place, index) => {
         const isDragging = draggingId === place.id;
@@ -134,7 +139,10 @@ export function EditablePlacesList({
                 className="am-edit-select-row-btn"
                 aria-pressed={isSelected}
                 aria-label={`${isSelected ? '取消选择' : '选择'}「${place.name}」`}
-                onClick={() => onToggleSelect(place.id)}
+                onClick={() => {
+                  glassHaptics.selection();
+                  onToggleSelect(place.id);
+                }}
               >
                 <span className={`am-edit-check-circle ${isSelected ? 'checked' : ''}`} aria-hidden="true">
                   {isSelected && <Check size={13} strokeWidth={3} />}
@@ -193,6 +201,7 @@ export function EditablePlacesList({
                       placeId: place.id,
                     };
                     setDraggingId(place.id);
+                    glassHaptics.pickup();
                     try {
                       listRef.current?.setPointerCapture(event.pointerId);
                     } catch {

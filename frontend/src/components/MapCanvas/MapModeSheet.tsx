@@ -2,6 +2,7 @@ import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import { ChevronRight, X } from 'lucide-react';
 import type { MapLayerMode } from '../../api/types';
+import { glassHaptics } from '../../utils/glassHaptics';
 import { GLASS_SPRING } from '../../utils/glassOptics';
 import { AirspaceOverlayCheckbox } from './AirspaceOverlayCheckbox';
 
@@ -138,6 +139,7 @@ export function MapModeSheet({
                     className={`am-map-mode-card ${selected ? 'selected' : ''}`}
                     aria-pressed={selected}
                     onClick={() => {
+                      if (!selected) glassHaptics.selection();
                       onSelect(item.id);
                       onClose();
                     }}

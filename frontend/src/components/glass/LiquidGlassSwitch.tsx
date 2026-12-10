@@ -9,6 +9,8 @@ import {
   type PointerEvent,
 } from 'react';
 
+import { glassHaptics } from '../../utils/glassHaptics';
+
 /**
  * iOS 26 style Liquid Glass toggle switch with real optical bezel refraction,
  * RGB chromatic dispersion, Fresnel specular rim, analytic SwiftUI-style
@@ -33,6 +35,7 @@ export interface LiquidGlassSwitchProps {
   onChange: (next: boolean) => void;
   size?: 'desktop' | 'mobile';
   disabled?: boolean;
+  disableHaptics?: boolean;
   ariaLabelledBy?: string;
   ariaDescribedBy?: string;
 }
@@ -88,7 +91,15 @@ import {
 
 export const LiquidGlassSwitch = forwardRef<LiquidGlassSwitchHandle, LiquidGlassSwitchProps>(
   function LiquidGlassSwitch(
-    { checked, onChange, size = 'desktop', disabled = false, ariaLabelledBy, ariaDescribedBy },
+    {
+      checked,
+      onChange,
+      size = 'desktop',
+      disabled = false,
+      disableHaptics = false,
+      ariaLabelledBy,
+      ariaDescribedBy,
+    },
     ref,
   ) {
     const rawId = useId();
@@ -112,8 +123,10 @@ export const LiquidGlassSwitch = forwardRef<LiquidGlassSwitchHandle, LiquidGlass
 
     const checkedRef = useRef(checked);
     const onChangeRef = useRef(onChange);
+    const disableHapticsRef = useRef(disableHaptics);
     checkedRef.current = checked;
     onChangeRef.current = onChange;
+    disableHapticsRef.current = disableHaptics;
 
     const stateRef = useRef({
       pos: new AnalyticSpring(checked ? 1 : 0, SPRINGS.toggle),
@@ -127,6 +140,8 @@ export const LiquidGlassSwitch = forwardRef<LiquidGlassSwitchHandle, LiquidGlass
         startPos: number;
         moved: boolean;
         slop: number;
+        side: boolean;
+        wallHit: boolean;
       },
       suppressClick: false,
       releaseTimer: 0,
@@ -238,7 +253,12 @@ export const LiquidGlassSwitch = forwardRef<LiquidGlassSwitchHandle, LiquidGlass
       st.pos.to(next ? 1 : 0, SPRINGS.toggle);
       st.on.to(next ? 1 : 0, SPRINGS.glow);
       wake();
-      if (changed) onChangeRef.current(next);
+      if (changed) {
+        if (!disableHapticsRef.current) {
+          glassHaptics.toggle(next);
+        }
+        onChangeRef.current(next);
+      }
     };
 
     useImperativeHandle(ref, () => ({
@@ -331,6 +351,8 @@ export const LiquidGlassSwitch = forwardRef<LiquidGlassSwitchHandle, LiquidGlass
         startPos: st.pos.value,
         moved: false,
         slop,
+        side: checkedRef.current,
+        wallHit: false,
       };
       st.lift.to(1, SPRINGS.press);
       wake();
@@ -346,6 +368,21 @@ export const LiquidGlassSwitch = forwardRef<LiquidGlassSwitchHandle, LiquidGlass
         const p = raw < 0 ? raw * 0.25 : raw > 1 ? 1 + (raw - 1) * 0.25 : raw;
         st.pos.to(p, SPRINGS.track);
         st.on.to(clamp(raw, 0, 1), SPRINGS.track);
+
+        if (!disableHapticsRef.current) {
+          const nextSide = raw > 0.5;
+          if (nextSide !== drag.side) {
+            drag.side = nextSide;
+            glassHaptics.toggle(nextSide);
+          }
+          const overshootPx = raw < 0 ? -raw * travel : raw > 1 ? (raw - 1) * travel : 0;
+          if (overshootPx > 10 && !drag.wallHit) {
+            drag.wallHit = true;
+            glassHaptics.selection();
+          } else if (raw >= 0 && raw <= 1 && drag.wallHit) {
+            drag.wallHit = false;
+          }
+        }
         wake();
       };
 

@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { glassHaptics } from '../utils/glassHaptics';
 import { applyRubberBand } from '../utils/glassOptics';
 
 export interface SegmentedOption<T extends string> {
@@ -70,6 +71,7 @@ export function LiquidSegmented<T extends string>({
     grabOffset: number;
     moved: boolean;
     hoverIndex: number;
+    wallHit: boolean;
   } | null>(null);
 
   const activeIndex = Math.max(
@@ -188,6 +190,7 @@ export function LiquidSegmented<T extends string>({
       grabOffset,
       moved: false,
       hoverIndex: activeIndex,
+      wallHit: false,
     };
     setPressing(true);
     try {
@@ -231,7 +234,16 @@ export function LiquidSegmented<T extends string>({
 
     const activeWidth = slots[activeIndex]?.width ?? thumb.width;
     const nearestIdx = findNearestEnabledSlot(clampedLeft + activeWidth / 2);
-    drag.hoverIndex = nearestIdx;
+    if (nearestIdx !== drag.hoverIndex) {
+      drag.hoverIndex = nearestIdx;
+      glassHaptics.selection({ frequent: true });
+    }
+    if (Math.abs(overshoot) > 10 && !drag.wallHit) {
+      drag.wallHit = true;
+      glassHaptics.selection();
+    } else if (overshoot === 0 && drag.wallHit) {
+      drag.wallHit = false;
+    }
     const targetWidth = slots[nearestIdx]?.width ?? activeWidth;
 
     const velocityStretch = Math.min(0.11, Math.abs(vx) * 0.0045);
@@ -287,6 +299,7 @@ export function LiquidSegmented<T extends string>({
       const clickedIdx = findNearestEnabledSlot(localX);
       const chosen = options[clickedIdx];
       if (chosen && !chosen.disabled && chosen.value !== value) {
+        glassHaptics.selection();
         onChange(chosen.value);
       }
     }
@@ -338,7 +351,10 @@ export function LiquidSegmented<T extends string>({
             disabled={isDisabled}
             onClick={() => {
               // Keyboard / assistive activation support
-              if (!isDisabled && opt.value !== value) onChange(opt.value);
+              if (!isDisabled && opt.value !== value) {
+                glassHaptics.selection();
+                onChange(opt.value);
+              }
             }}
           >
             {opt.label}

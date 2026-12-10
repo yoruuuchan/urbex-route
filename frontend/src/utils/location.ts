@@ -10,6 +10,74 @@ export interface DeviceLocation {
   accuracy: number;
 }
 
+/**
+ * Fast, silent, non-blocking location lookup used by the orbital Earth-to-FPV dive.
+ * Returns null cleanly if permission is missing, insecure context, or lookup exceeds timeoutMs.
+ */
+export async function getQuickLocationSilent(timeoutMs = 1100): Promise<Wgs84 | null> {
+  if (isNativeApp()) {
+    try {
+      const perms = await Geolocation.checkPermissions();
+      if (perms.location !== 'granted' && perms.coarseLocation !== 'granted') return null;
+      const pos = await Geolocation.getCurrentPosition({
+        enableHighAccuracy: false,
+        timeout: timeoutMs,
+        maximumAge: 60_000,
+      });
+      const { longitude, latitude } = pos.coords;
+      if (!Number.isFinite(longitude) || !Number.isFinite(latitude)) return null;
+      return { lng: longitude, lat: latitude, coordinateSystem: 'WGS84' };
+    } catch {
+      return null;
+    }
+  }
+
+  if (typeof window === 'undefined' || !window.isSecureContext || !navigator.geolocation) {
+    return null;
+  }
+
+  // Only auto-probe silently if permission is already granted (avoid blocking the dive with a browser prompt).
+  try {
+    if (navigator.permissions?.query) {
+      const state = await navigator.permissions.query({ name: 'geolocation' as PermissionName });
+      if (state.state !== 'granted') return null;
+    }
+  } catch {
+    // Permissions API unsupported; proceed with short timeout
+  }
+
+  return new Promise((resolve) => {
+    let settled = false;
+    const done = (val: Wgs84 | null) => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timer);
+      resolve(val);
+    };
+    const timer = window.setTimeout(() => done(null), timeoutMs);
+    try {
+      navigator.geolocation.getCurrentPosition(
+        ({ coords }) => {
+          if (
+            Number.isFinite(coords.longitude) &&
+            Number.isFinite(coords.latitude) &&
+            Math.abs(coords.latitude) <= 90 &&
+            Math.abs(coords.longitude) <= 180
+          ) {
+            done({ lng: coords.longitude, lat: coords.latitude, coordinateSystem: 'WGS84' });
+          } else {
+            done(null);
+          }
+        },
+        () => done(null),
+        { enableHighAccuracy: false, maximumAge: 60_000, timeout: timeoutMs },
+      );
+    } catch {
+      done(null);
+    }
+  });
+}
+
 export async function getPreciseLocation(): Promise<DeviceLocation> {
   if (isNativeApp()) {
     try {

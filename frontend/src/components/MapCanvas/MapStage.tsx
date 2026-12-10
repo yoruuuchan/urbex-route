@@ -1,5 +1,14 @@
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
-import { motion, type MotionValue } from 'motion/react';
+import {
+  Suspense,
+  forwardRef,
+  lazy,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+} from 'react';
+import { AnimatePresence, motion, type MotionValue } from 'motion/react';
 import {
   Activity,
   Crosshair,
@@ -12,14 +21,26 @@ import {
 } from 'lucide-react';
 import type { CoordinateInput, MapConfig, MapLayerMode, PlaceSummary } from '../../api/types';
 import { wgs84ToGcj02Display } from '../../utils/format';
+import { fpvHaptics, glassHaptics } from '../../utils/glassHaptics';
 import { getPreciseLocation } from '../../utils/location';
 import { Magnetic } from '../glass/Magnetic';
 import { LiquidGlassLayer } from '../glass/LiquidGlassLayer';
 import { TextMorph } from '../glass/TextMorph';
 import { AirspaceOverlayCheckbox } from './AirspaceOverlayCheckbox';
 import { AmapView } from './AmapView';
+import { DroneHudOverlay } from './DroneHudOverlay';
+import type { EarthDiveTelemetry } from './EarthDiveIntro';
+
+const LazyEarthDiveIntro = lazy(() =>
+  import('./EarthDiveIntro').then((m) => ({ default: m.EarthDiveIntro })),
+);
+
+export function preloadEarthDiveBundle(): void {
+  void import('./EarthDiveIntro').then((m) => m.preloadEarthDiveAssets());
+}
 import type {
   MapCameraHandle,
+  MapCameraState,
   MapDistanceOverlay,
   MapRouteOverlay,
   MapUserLocation,
@@ -47,6 +68,9 @@ interface MapStageProps {
     opacity: MotionValue<number>;
   };
   hideMobileControls?: boolean;
+  droneHudActive?: boolean;
+  userWgsCoord?: { lng: number; lat: number } | null;
+  onExitDroneHud?: () => void;
   onSelectPlace: (placeId: string) => void;
   onClearSelection: () => void;
   onMapPick: (coord: CoordinateInput) => void;
@@ -80,6 +104,9 @@ export const MapStage = forwardRef<MapCameraHandle, MapStageProps>(function MapS
     mobileControlsBottomPx,
     mobileHomeControls,
     hideMobileControls = false,
+    droneHudActive = false,
+    userWgsCoord = null,
+    onExitDroneHud,
     onSelectPlace,
     onClearSelection,
     onMapPick,
@@ -98,6 +125,177 @@ export const MapStage = forwardRef<MapCameraHandle, MapStageProps>(function MapS
   const [layerMenuOpen, setLayerMenuOpen] = useState(false);
   const [layerMode, setLayerMode] = useState<MapLayerMode>('vector');
   const [airspaceOverlayEnabled, setAirspaceOverlayEnabled] = useState(false);
+  const latestCameraRef = useRef<MapCameraState>({
+    wgsLng: 106.565,
+    wgsLat: 29.555,
+    gcjLng: 106.5715,
+    gcjLat: 29.5473,
+    zoom: 12.5,
+  });
+  const [hudCamera, setHudCamera] = useState<MapCameraState>(latestCameraRef.current);
+  const [hudMoving, setHudMoving] = useState(false);
+  const [diveActive, setDiveActive] = useState(false);
+  const [diveTelemetry, setDiveTelemetry] = useState<EarthDiveTelemetry | null>(null);
+  const [diveTargetWgs, setDiveTargetWgs] = useState<{ lng: number; lat: number }>({
+    lng: 106.565,
+    lat: 29.555,
+  });
+  const [fpv3dBuildings, setFpv3dBuildings] = useState(false);
+  const [handoffSettling, setHandoffSettling] = useState(false);
+  const hudMoveTimerRef = useRef<number | null>(null);
+  const handoffTimerRef = useRef<number | null>(null);
+  const prevLayerBeforeHudRef = useRef<MapLayerMode | null>(null);
+  const layerModeRef = useRef(layerMode);
+  layerModeRef.current = layerMode;
+  const droneHudActiveRef = useRef(droneHudActive);
+  droneHudActiveRef.current = droneHudActive;
+  const diveTargetRef = useRef(diveTargetWgs);
+  diveTargetRef.current = diveTargetWgs;
+  const userWgsCoordRef = useRef(userWgsCoord);
+  userWgsCoordRef.current = userWgsCoord;
+
+  useEffect(() => {
+    if (droneHudActive) {
+      setLayerMenuOpen(false);
+      const target = userWgsCoordRef.current ?? {
+        lng: latestCameraRef.current.wgsLng,
+        lat: latestCameraRef.current.wgsLat,
+      };
+      setDiveTargetWgs(target);
+      diveTargetRef.current = target;
+      const [gcjLng, gcjLat] = wgs84ToGcj02Display(target.lng, target.lat);
+      setFpv3dBuildings(false);
+      setHudCamera({
+        wgsLng: target.lng,
+        wgsLat: target.lat,
+        gcjLng,
+        gcjLat,
+        zoom: 18.0,
+        pitch: 0,
+        rotation: 0,
+        supports3d: Boolean(mapConfig?.sdk && !sdkError),
+      });
+      prevLayerBeforeHudRef.current = layerModeRef.current;
+      if (layerModeRef.current !== 'satellite') {
+        setLayerMode('satellite');
+      }
+      // Pre-position the underlying nadir satellite map at overview scale (Z13.0) so it can plunge straight down to Z18.0!
+      if (cameraRef.current?.setCamera3d) {
+        cameraRef.current.setCamera3d({
+          lng: gcjLng,
+          lat: gcjLat,
+          zoom: 13.0,
+          pitch: 0,
+          rotation: 0,
+          immediate: true,
+        });
+      } else {
+        cameraRef.current?.jumpTo?.(gcjLng, gcjLat, 13.0);
+      }
+      setHandoffSettling(false);
+      setDiveTelemetry(null);
+      setDiveActive(true);
+    } else {
+      setDiveActive(false);
+      setDiveTelemetry(null);
+      setFpv3dBuildings(false);
+      setHandoffSettling(false);
+      fpvHaptics.cancel();
+      if (handoffTimerRef.current !== null) {
+        window.clearTimeout(handoffTimerRef.current);
+        handoffTimerRef.current = null;
+      }
+      if (prevLayerBeforeHudRef.current !== null) {
+        setLayerMode(prevLayerBeforeHudRef.current);
+        prevLayerBeforeHudRef.current = null;
+        setHudMoving(false);
+      }
+    }
+  }, [droneHudActive]);
+
+  // If the user's real geolocation finishes resolving during the early orbital slew, smoothly lock onto it.
+  useEffect(() => {
+    if (!diveActive || !userWgsCoord) return;
+    setDiveTargetWgs(userWgsCoord);
+    diveTargetRef.current = userWgsCoord;
+    const [gcjLng, gcjLat] = wgs84ToGcj02Display(userWgsCoord.lng, userWgsCoord.lat);
+    if (cameraRef.current?.setCamera3d) {
+      cameraRef.current.setCamera3d({
+        lng: gcjLng,
+        lat: gcjLat,
+        zoom: 13.0,
+        pitch: 0,
+        rotation: 0,
+        immediate: true,
+      });
+    } else {
+      cameraRef.current?.jumpTo?.(gcjLng, gcjLat, 13.0);
+    }
+  }, [diveActive, userWgsCoord]);
+
+  const handleDiveHandoffStart = useCallback(() => {
+    const target = diveTargetRef.current;
+    const [gcjLng, gcjLat] = wgs84ToGcj02Display(target.lng, target.lat);
+    // Drive straight down all the way to max crisp rooftop satellite zoom (Z13.0 -> Z18.0, 32x scale plunge!)
+    if (cameraRef.current?.setCamera3d) {
+      cameraRef.current.setCamera3d({
+        lng: gcjLng,
+        lat: gcjLat,
+        zoom: 18.0,
+        pitch: 0,
+        rotation: 0,
+        immediate: false,
+        durationMs: 1300,
+      });
+    } else {
+      cameraRef.current?.easeZoomTo?.(gcjLng, gcjLat, 18.0, 1300);
+    }
+    setHandoffSettling(true);
+    if (handoffTimerRef.current !== null) {
+      window.clearTimeout(handoffTimerRef.current);
+    }
+    handoffTimerRef.current = window.setTimeout(() => {
+      handoffTimerRef.current = null;
+      setHandoffSettling(false);
+    }, 1150);
+  }, []);
+
+  const handleToggleFpv3dView = useCallback(() => {
+    setFpv3dBuildings((prev) => !prev);
+  }, []);
+
+  const handleDiveComplete = useCallback(() => {
+    setDiveActive(false);
+    setDiveTelemetry(null);
+    setHudCamera(latestCameraRef.current);
+  }, []);
+
+  useEffect(
+    () => () => {
+      if (hudMoveTimerRef.current !== null) {
+        window.clearTimeout(hudMoveTimerRef.current);
+      }
+      if (handoffTimerRef.current !== null) {
+        window.clearTimeout(handoffTimerRef.current);
+      }
+    },
+    [],
+  );
+
+  const handleCameraChange = useCallback((next: MapCameraState) => {
+    latestCameraRef.current = next;
+    if (droneHudActiveRef.current) {
+      setHudCamera(next);
+      setHudMoving(true);
+      if (hudMoveTimerRef.current !== null) {
+        window.clearTimeout(hudMoveTimerRef.current);
+      }
+      hudMoveTimerRef.current = window.setTimeout(() => {
+        hudMoveTimerRef.current = null;
+        setHudMoving(false);
+      }, 170);
+    }
+  }, []);
 
   const useLiveAmap = Boolean(mapConfig?.sdk && !sdkError);
   const isLayerControlActive = layerMenuOpen || layerMode !== 'vector' || airspaceOverlayEnabled;
@@ -121,6 +319,10 @@ export const MapStage = forwardRef<MapCameraHandle, MapStageProps>(function MapS
 
   useImperativeHandle(ref, () => ({
     flyTo: (lng, lat, zoom) => cameraRef.current?.flyTo(lng, lat, zoom),
+    jumpTo: (lng, lat, zoom) => cameraRef.current?.jumpTo?.(lng, lat, zoom),
+    easeZoomTo: (lng, lat, zoom, durationMs) =>
+      cameraRef.current?.easeZoomTo?.(lng, lat, zoom, durationMs),
+    setCamera3d: (options) => cameraRef.current?.setCamera3d?.(options),
     zoomIn: () => cameraRef.current?.zoomIn(),
     zoomOut: () => cameraRef.current?.zoomOut(),
     fitPlaces: (list) => cameraRef.current?.fitPlaces(list),
@@ -138,10 +340,14 @@ export const MapStage = forwardRef<MapCameraHandle, MapStageProps>(function MapS
       setUserLocation({ lng, lat, accuracy });
       onUserLocationChange?.({ wgsLng: coordinate.lng, wgsLat: coordinate.lat, accuracy });
       if (pickSession.current.mode && pickSession.current.version === session) {
+        glassHaptics.drop();
         pickSession.current.onMapPick(coordinate);
+      } else {
+        glassHaptics.snap();
       }
       onLocateFeedback(`已定位，精度约 ${Math.ceil(accuracy)} 米`, 'info');
     } catch (error) {
+      glassHaptics.reject();
       onLocateFeedback(
         error instanceof Error ? error.message : '定位失败，请在地图上选点',
         'error',
@@ -169,13 +375,20 @@ export const MapStage = forwardRef<MapCameraHandle, MapStageProps>(function MapS
         : 92;
 
   return (
-    <div className="map-stage" data-map-layer={layerMode}>
-      {useLiveAmap && mapConfig?.sdk ? (
+    <div
+      className="map-stage"
+      data-map-layer={layerMode}
+      data-dive-handoff={handoffSettling ? 'true' : undefined}
+    >
+      {mapConfig === null ? (
+        <div className="map-surface" aria-label="地图初始化中" />
+      ) : useLiveAmap && mapConfig.sdk ? (
         <AmapView
           ref={cameraRef}
           sdk={mapConfig.sdk}
           mapLayerMode={layerMode}
           airspaceOverlayEnabled={airspaceOverlayEnabled}
+          fpv3dBuildings={fpv3dBuildings}
           places={places}
           selectedPlaceId={selectedPlaceId}
           basketIds={basketIds}
@@ -192,6 +405,7 @@ export const MapStage = forwardRef<MapCameraHandle, MapStageProps>(function MapS
           onClearSelection={onClearSelection}
           onMapPick={onMapPick}
           onScaleChange={setScaleLabel}
+          onCameraChange={handleCameraChange}
           onSdkError={handleSdkError}
         />
       ) : (
@@ -215,9 +429,47 @@ export const MapStage = forwardRef<MapCameraHandle, MapStageProps>(function MapS
           onClearSelection={onClearSelection}
           onMapPick={onMapPick}
           onScaleChange={setScaleLabel}
+          onCameraChange={handleCameraChange}
           onOpenKeyGuide={onOpenKeyGuide}
         />
       )}
+
+      {diveActive && (
+        <Suspense fallback={<div className="earth-dive-stage earth-dive-fallback" aria-hidden="true" />}>
+          <LazyEarthDiveIntro
+            targetWgs={diveTargetWgs}
+            onTelemetry={setDiveTelemetry}
+            onHandoffStart={handleDiveHandoffStart}
+            onComplete={handleDiveComplete}
+          />
+        </Suspense>
+      )}
+
+      <AnimatePresence>
+        {droneHudActive && onExitDroneHud && (
+          <DroneHudOverlay
+            camera={hudCamera}
+            isMoving={hudMoving}
+            scaleLabel={scaleLabel}
+            mapLayerMode={layerMode}
+            airspaceOverlayEnabled={airspaceOverlayEnabled}
+            theme={theme}
+            userWgsCoord={userWgsCoord}
+            diveActive={diveActive}
+            diveTelemetry={diveTelemetry}
+            is3dBuildings={fpv3dBuildings}
+            onToggle3dView={useLiveAmap ? handleToggleFpv3dView : undefined}
+            onToggleSatellite={() => {
+              setFpv3dBuildings(false);
+              setLayerMode((prev) => (prev === 'satellite' ? 'vector' : 'satellite'));
+            }}
+            onToggleAirspace={toggleAirspaceOverlay}
+            onDropPin={onMapPick}
+            onNotify={onLocateFeedback}
+            onExit={onExitDroneHud}
+          />
+        )}
+      </AnimatePresence>
 
       {/* Pick-location top hint pill */}
       {pickMode && (
@@ -236,7 +488,7 @@ export const MapStage = forwardRef<MapCameraHandle, MapStageProps>(function MapS
 
       {/* Mobile: Apple Maps iOS 26 unified vertical glass capsule (图1) */}
       {isMobile ? (
-        !hideMobileControls && (
+        !hideMobileControls && !droneHudActive && (
           <motion.div
             className="am-map-fab-stack"
             data-glass-host=""
@@ -273,7 +525,7 @@ export const MapStage = forwardRef<MapCameraHandle, MapStageProps>(function MapS
             </button>
           </motion.div>
         )
-      ) : (
+      ) : !droneHudActive ? (
         /* Desktop: bottom-left floating controls */
         <div className="map-controls desktop">
           <Magnetic>
@@ -371,7 +623,7 @@ export const MapStage = forwardRef<MapCameraHandle, MapStageProps>(function MapS
             </button>
           </div>
         </div>
-      )}
+      ) : null}
 
       {/* Mobile Map Mode Bottom Sheet (图2) */}
       {isMobile && (
@@ -388,7 +640,7 @@ export const MapStage = forwardRef<MapCameraHandle, MapStageProps>(function MapS
       )}
 
       {/* Bottom-left scale & subtle engine indicator (desktop) */}
-      {!isMobile && (
+      {!isMobile && !droneHudActive && (
         <div className="map-bottom-meta">
           <div className="map-scale-bar">
             <span className="map-scale-text ya-mono">{scaleLabel}</span>

@@ -14,6 +14,7 @@ import {
 } from '../api/types';
 import { getFriendlyErrorMessage } from '../api/client';
 import { formatCoordPair } from '../utils/format';
+import { glassHaptics } from '../utils/glassHaptics';
 import { getPreciseLocation } from '../utils/location';
 
 export interface ActiveFilters {
@@ -100,6 +101,11 @@ export function FilterPopover({
     ...new Set((filters.areas ?? []).flatMap((area) => (area.district ? [area.district] : []))),
   ];
 
+  const selectFilterChange = (next: ActiveFilters) => {
+    glassHaptics.selection();
+    onChange(next);
+  };
+
   async function useDeviceCenter() {
     const id = ++attempt.current;
     setLocating(true);
@@ -107,13 +113,17 @@ export function FilterPopover({
     try {
       const { coordinate } = await getPreciseLocation();
       if (id !== attempt.current) return;
+      glassHaptics.snap();
       onChange({
         ...latest.current,
         radiusMeters: latest.current.radiusMeters ?? 5000,
         distanceCenter: coordinate,
       });
     } catch (error) {
-      if (id === attempt.current) setLocationError(getFriendlyErrorMessage(error, '设备定位失败'));
+      if (id === attempt.current) {
+        glassHaptics.reject();
+        setLocationError(getFriendlyErrorMessage(error, '设备定位失败'));
+      }
     } finally {
       if (id === attempt.current) setLocating(false);
     }
@@ -123,6 +133,7 @@ export function FilterPopover({
     attempt.current += 1;
     setLocating(false);
     setLocationError('');
+    glassHaptics.snap();
     onReset();
   };
 
@@ -181,7 +192,7 @@ export function FilterPopover({
                         type="button"
                         aria-pressed={value.status.includes(st)}
                         className={`am-chip ${value.status.includes(st) ? 'selected' : ''}`}
-                        onClick={() => onChange({ ...value, status: toggleItem(value.status, st) })}
+                        onClick={() => selectFilterChange({ ...value, status: toggleItem(value.status, st) })}
                       >
                         {PLACE_STATUS_LABELS[st]}
                       </button>
@@ -199,7 +210,7 @@ export function FilterPopover({
                         aria-pressed={value.accessStatus.includes(acc)}
                         className={`am-chip ${value.accessStatus.includes(acc) ? 'selected' : ''}`}
                         onClick={() =>
-                          onChange({ ...value, accessStatus: toggleItem(value.accessStatus, acc) })
+                          selectFilterChange({ ...value, accessStatus: toggleItem(value.accessStatus, acc) })
                         }
                       >
                         {ACCESS_STATUS_LABELS[acc]}
@@ -222,7 +233,7 @@ export function FilterPopover({
                         type="button"
                         aria-pressed={value.category.includes(cat)}
                         className={`am-chip ${value.category.includes(cat) ? 'selected' : ''}`}
-                        onClick={() => onChange({ ...value, category: toggleItem(value.category, cat) })}
+                        onClick={() => selectFilterChange({ ...value, category: toggleItem(value.category, cat) })}
                       >
                         {cat}
                       </button>
@@ -248,7 +259,7 @@ export function FilterPopover({
                             className={`am-chip ${value.collectionId === collection.id ? 'selected' : ''}`}
                             aria-pressed={value.collectionId === collection.id}
                             onClick={() =>
-                              onChange({
+                              selectFilterChange({
                                 ...value,
                                 collectionId:
                                   value.collectionId === collection.id ? null : collection.id,
@@ -272,7 +283,7 @@ export function FilterPopover({
                             key={name}
                             aria-pressed={value.city.includes(name)}
                             className={`am-chip ${value.city.includes(name) ? 'selected' : ''}`}
-                            onClick={() => onChange({ ...value, city: toggleItem(value.city, name) })}
+                            onClick={() => selectFilterChange({ ...value, city: toggleItem(value.city, name) })}
                           >
                             {name}
                           </button>
@@ -292,7 +303,7 @@ export function FilterPopover({
                             aria-pressed={value.district.includes(name)}
                             className={`am-chip ${value.district.includes(name) ? 'selected' : ''}`}
                             onClick={() =>
-                              onChange({ ...value, district: toggleItem(value.district, name) })
+                              selectFilterChange({ ...value, district: toggleItem(value.district, name) })
                             }
                           >
                             {name}
@@ -318,7 +329,7 @@ export function FilterPopover({
                         type="button"
                         aria-pressed={value.updatedWithinDays === opt.days}
                         className={`am-chip ${value.updatedWithinDays === opt.days ? 'selected' : ''}`}
-                        onClick={() => onChange({ ...value, updatedWithinDays: opt.days })}
+                        onClick={() => selectFilterChange({ ...value, updatedWithinDays: opt.days })}
                       >
                         {opt.label}
                       </button>
@@ -350,7 +361,7 @@ export function FilterPopover({
                         aria-pressed={value.radiusMeters === opt.meters}
                         className={`am-chip ${value.radiusMeters === opt.meters ? 'selected' : ''}`}
                         onClick={() =>
-                          onChange({
+                          selectFilterChange({
                             ...value,
                             radiusMeters: opt.meters,
                             distanceCenter: opt.meters ? value.distanceCenter : null,

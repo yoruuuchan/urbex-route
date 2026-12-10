@@ -42,6 +42,7 @@ import {
   type SavedRoute,
 } from '../../api/types';
 import { applyRubberBand, GLASS_SPRING } from '../../utils/glassOptics';
+import { fpvHaptics, glassHaptics } from '../../utils/glassHaptics';
 import { getRecentTimeBucket, type RecentPlaceEntry, type RecentTimeBucket } from '../../utils/recentSearches';
 import { useUserProfile } from '../../utils/userProfile';
 import { CategoryBadge } from '../CategoryBadge';
@@ -51,6 +52,8 @@ import { LiquidGlassLayer } from '../glass/LiquidGlassLayer';
 import { EditablePlacesList } from './EditablePlacesList';
 import { PinPlacesSheet } from './PinPlacesSheet';
 import { RouteCardContextMenu, type RouteCardMenuTarget } from './RouteCardContextMenu';
+import { requestFpvGyroPermission } from '../MapCanvas/DroneHudOverlay';
+import { preloadEarthDiveBundle } from '../MapCanvas/MapStage';
 
 export type MobileHomeSnap = 'collapsed' | 'half' | 'expanded';
 export interface MobileHomeVisualState {
@@ -92,6 +95,7 @@ interface MobileHomeSheetProps {
   onCopyMyLocationName: () => Promise<boolean>;
   onOpenFeedback: () => void;
   onToast: (message: string, tone?: 'ok' | 'info' | 'error') => void;
+  onActivateDroneHud?: () => void;
   onVisualStateChange?: (state: MobileHomeVisualState) => void;
 }
 
@@ -156,6 +160,7 @@ export function MobileHomeSheet({
   onCopyMyLocationName,
   onOpenFeedback,
   onToast,
+  onActivateDroneHud,
   onVisualStateChange,
 }: MobileHomeSheetProps) {
   const [subview, setSubview] = useState<HomeSubview>('home');
@@ -199,6 +204,7 @@ export function MobileHomeSheet({
     lastTime: number;
     velocityY: number;
     moved: boolean;
+    halfZone: 'below' | 'above' | 'at';
   } | null>(null);
   const settleAnimation = useRef<AnimationPlaybackControls | null>(null);
   const releaseVelocity = useRef<number | null>(null);
@@ -408,6 +414,7 @@ export function MobileHomeSheet({
   }, []);
 
   const handleToggleSelectAll = useCallback(() => {
+    glassHaptics.selection();
     const allIds = activeEditablePlaces.map((place) => place.id);
     setSelectedEditIds((prev) => {
       const allSelected = allIds.length > 0 && allIds.every((id) => prev.has(id));
@@ -438,6 +445,7 @@ export function MobileHomeSheet({
 
     if (scope === 'places-pinned') {
       removePinnedMany(ids);
+      glassHaptics.confirm();
       setPendingDelete(null);
       setSelectedEditIds((prev) => {
         if (prev.size === 0) return prev;
@@ -505,6 +513,7 @@ export function MobileHomeSheet({
     if (allSelectedArePinned) {
       const ids = selectedEditablePlaces.map((place) => place.id);
       removePinnedMany(ids);
+      glassHaptics.selection();
       setSelectedEditIds(new Set());
       setMultiSelectMode(false);
       onToast(
@@ -517,6 +526,7 @@ export function MobileHomeSheet({
     }
     const idsToPin = unpinnedSelectedPlaces.map((place) => place.id);
     const added = addPinnedMany(idsToPin);
+    if (added > 0) glassHaptics.snap();
     setSelectedEditIds(new Set());
     setMultiSelectMode(false);
     if (added === 1 && selectedEditablePlaces.length === 1) {
@@ -685,14 +695,23 @@ export function MobileHomeSheet({
     if (e.target instanceof Element && e.target.closest('button, input, a')) return;
     setRouteMenu(null);
     settleAnimation.current?.stop();
+    const startLift = visualLift.get();
+    const startHeight = getPanelHeight(startLift, collapsedLift);
+    const halfZone: 'below' | 'above' | 'at' =
+      startHeight <= heights.half - 12
+        ? 'below'
+        : startHeight >= heights.half + 12
+          ? 'above'
+          : 'at';
     dragRef.current = {
       pointerId: e.pointerId,
       startY: e.clientY,
-      startLift: visualLift.get(),
+      startLift,
       lastY: e.clientY,
       lastTime: performance.now(),
       velocityY: 0,
       moved: false,
+      halfZone,
     };
     setDragging(true);
     try {
@@ -720,12 +739,25 @@ export function MobileHomeSheet({
 
     const lift = drag.startLift - dy;
     const expandedLift = heights.expanded + OPEN_SHEET_INSET;
-    if (lift > expandedLift) {
-      visualLift.set(expandedLift + applyRubberBand(lift - expandedLift, 34));
-    } else if (lift < collapsedLift) {
-      visualLift.set(collapsedLift + applyRubberBand(lift - collapsedLift, 24));
-    } else {
-      visualLift.set(lift);
+    const nextLift =
+      lift > expandedLift
+        ? expandedLift + applyRubberBand(lift - expandedLift, 34)
+        : lift < collapsedLift
+          ? collapsedLift + applyRubberBand(lift - collapsedLift, 24)
+          : lift;
+    visualLift.set(nextLift);
+
+    // Subtle mid-detent crossing tick when dragging past the half snap threshold
+    const curHeight = getPanelHeight(nextLift, collapsedLift);
+    if (drag.halfZone === 'below' && curHeight >= heights.half + 12) {
+      drag.halfZone = 'above';
+      glassHaptics.selection();
+    } else if (drag.halfZone === 'above' && curHeight <= heights.half - 12) {
+      drag.halfZone = 'below';
+      glassHaptics.selection();
+    } else if (drag.halfZone === 'at') {
+      if (curHeight <= heights.half - 16) drag.halfZone = 'below';
+      else if (curHeight >= heights.half + 16) drag.halfZone = 'above';
     }
   };
 
@@ -749,24 +781,31 @@ export function MobileHomeSheet({
     setDragging(false);
 
     if (cancelled) return;
+    const commitUserSnap = (nextSnap: MobileHomeSnap) => {
+      if (nextSnap !== snap) {
+        glassHaptics.snap();
+      }
+      onSnapChange(nextSnap);
+    };
+
     if (!moved) {
-      onSnapChange(snap === 'collapsed' ? 'half' : snap === 'half' ? 'expanded' : 'collapsed');
+      commitUserSnap(snap === 'collapsed' ? 'half' : snap === 'half' ? 'expanded' : 'collapsed');
       return;
     }
 
     // Velocity-aware 3-stop snap
     if (vy < -0.4) {
-      onSnapChange(finalHeight > heights.half * 0.85 ? 'expanded' : 'half');
+      commitUserSnap(finalHeight > heights.half * 0.85 ? 'expanded' : 'half');
       return;
     }
     if (vy > 0.36) {
-      onSnapChange(finalHeight < heights.half * 1.15 ? 'collapsed' : 'half');
+      commitUserSnap(finalHeight < heights.half * 1.15 ? 'collapsed' : 'half');
       return;
     }
 
     // Also allow gentle downward drag from half (> 55px) to collapse cleanly
     if (snap === 'half' && getPanelHeight(drag.startLift, collapsedLift) - finalHeight > 55) {
-      onSnapChange('collapsed');
+      commitUserSnap('collapsed');
       return;
     }
 
@@ -774,11 +813,11 @@ export function MobileHomeSheet({
     const dHalf = Math.abs(finalHeight - heights.half);
     const dExpanded = Math.abs(finalHeight - heights.expanded);
     if (dCollapsed <= dHalf && dCollapsed <= dExpanded) {
-      onSnapChange('collapsed');
+      commitUserSnap('collapsed');
     } else if (dExpanded <= dHalf) {
-      onSnapChange('expanded');
+      commitUserSnap('expanded');
     } else {
-      onSnapChange('half');
+      commitUserSnap('half');
     }
   };
 
@@ -818,11 +857,19 @@ export function MobileHomeSheet({
     }
     tracker.lastTap = now;
 
+    if (tracker.count === 3) {
+      // Silently warm up Three.js chunk and Earth textures well ahead of the 10th tap.
+      preloadEarthDiveBundle();
+    }
     if (tracker.count === 10) {
       tracker.count = 0;
-      onToast('✦ 彩蛋位已触发（连点 10 次）— 惊喜内容待你钦定！', 'ok');
-    } else if (tracker.count >= 7) {
-      onToast(`再点 ${10 - tracker.count} 次触发隐藏惊喜…`, 'info');
+      // Keep taps 1-9 completely silent; fire a single sudden ignition cue on the 10th tap.
+      fpvHaptics.play('ignition');
+      // Trigger iOS DeviceOrientation permission inside the user tap gesture before entering FPV mode.
+      void requestFpvGyroPermission();
+      setSubview('home');
+      onSnapChange('collapsed');
+      onActivateDroneHud?.();
     }
   };
 
@@ -885,6 +932,8 @@ export function MobileHomeSheet({
               onClick={() => {
                 setOpenMenuId(null);
                 const pinned = togglePin(item.placeId);
+                if (pinned) glassHaptics.snap();
+                else glassHaptics.selection();
                 onToast(pinned ? `已置顶「${item.name}」` : `已取消置顶「${item.name}」`, 'ok');
               }}
             >

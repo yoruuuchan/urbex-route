@@ -64,7 +64,8 @@ import { useKeyboardViewportSync } from './hooks/useKeyboardInset';
 import { useMediaQuery } from './hooks/useMediaQuery';
 import { useAppPreferences } from './utils/appPreferences';
 import { formatNowHHMM, wgs84ToGcj02Display } from './utils/format';
-import { getPreciseLocation } from './utils/location';
+import { glassHaptics } from './utils/glassHaptics';
+import { getPreciseLocation, getQuickLocationSilent } from './utils/location';
 import type { LocationCardData } from './utils/locationCardCanvas';
 import {
   clearRecentByScope,
@@ -210,6 +211,7 @@ export function App() {
     { kind: 'live' } | { kind: 'saved'; data: RouteExportData | null } | null
   >(null);
   const routeExportRequest = useRef<AbortController | null>(null);
+  const [droneHudActive, setDroneHudActive] = useState(false);
 
   // Selected place detail & nearby
   const [placeDetail, setPlaceDetail] = useState<PlaceDetail | null>(null);
@@ -735,8 +737,11 @@ export function App() {
         ? await api.removeFromBasket(placeId)
         : await api.addToBasket(placeId);
       setBasket(next);
+      if (exists) glassHaptics.selection();
+      else glassHaptics.snap();
       pushToast(exists ? '已移出路线清单' : '已加入路线清单', { tone: 'ok' });
     } catch (err) {
+      glassHaptics.reject();
       pushToast(getFriendlyErrorMessage(err, '更新路线清单失败'), { tone: 'error' });
     }
   };
@@ -759,8 +764,10 @@ export function App() {
         api.getPlaceFilters().then(setFilterOptions),
         api.getBasket().then(setBasket),
       ]);
+      glassHaptics.confirm();
       pushToast(`已保存 · ${formatNowHHMM()}`, { tone: 'ok' });
     } catch (err) {
+      glassHaptics.reject();
       pushToast(getFriendlyErrorMessage(err, '更新失败'), { tone: 'error' });
     }
   };
@@ -835,6 +842,7 @@ export function App() {
         api.getPlaceFilters().then(setFilterOptions),
         api.getBasket().then(setBasket),
       ]);
+      glassHaptics.confirm();
       pushToast(`已删除「${place.name}」`, {
         tone: 'info',
         durationMs: 9000,
@@ -851,14 +859,17 @@ export function App() {
               setPlaceDetail(restored);
               setSurface({ kind: 'detail', placeId: restored.id });
               mapRef.current?.flyTo(restored.amapCoordinate.lng, restored.amapCoordinate.lat);
+              glassHaptics.confirm();
               pushToast(`已撤销删除「${restored.name}」`, { tone: 'ok' });
             } catch (restoreErr) {
+              glassHaptics.reject();
               pushToast(getFriendlyErrorMessage(restoreErr, '撤销删除失败'), { tone: 'error' });
             }
           })();
         },
       });
     } catch (err) {
+      glassHaptics.reject();
       pushToast(getFriendlyErrorMessage(err, '删除地点失败'), { tone: 'error' });
     }
   };
@@ -881,6 +892,7 @@ export function App() {
       }
 
       if (deleted.length === 0) {
+        glassHaptics.reject();
         pushToast(getFriendlyErrorMessage(firstError, '删除地点失败'), { tone: 'error' });
         return;
       }
@@ -903,6 +915,7 @@ export function App() {
         api.getPlaceFilters().then(setFilterOptions),
         api.getBasket().then(setBasket),
       ]);
+      glassHaptics.confirm();
 
       const label =
         deleted.length === 1
@@ -1211,7 +1224,7 @@ export function App() {
   }
 
   return (
-    <div className="app-shell">
+    <div className="app-shell" data-drone-hud={droneHudActive ? 'true' : undefined}>
       {/* Full-viewport interactive map — always the first thing you see */}
       <MapStage
         ref={mapRef}
@@ -1242,6 +1255,9 @@ export function App() {
                 : undefined
         }
         hideMobileControls={hideMobileMapControls}
+        droneHudActive={droneHudActive}
+        userWgsCoord={userWgsCoord}
+        onExitDroneHud={() => setDroneHudActive(false)}
         onSelectPlace={(id) => {
           if (pickingOnMap) {
             const point = places.find((place) => place.id === id);
@@ -1283,7 +1299,7 @@ export function App() {
       />
 
       {/* Floating top controls — Desktop only; Mobile uses Apple Maps bottom sheet */}
-      {!isMobile && !pickingOnMap && (
+      {!isMobile && !pickingOnMap && !droneHudActive && (
         <FloatingControls
           isMobile={false}
           searchText={searchText}
@@ -1319,7 +1335,7 @@ export function App() {
       )}
 
       {/* Apple Maps iOS 26 Mobile Home Sheet (图1 / 图3 / 图4 / 图6 / 图7 / 图8 / 图9) */}
-      {isMobile && !pickingOnMap && surface.kind === 'none' && (
+      {isMobile && !pickingOnMap && !droneHudActive && surface.kind === 'none' && (
         <MobileHomeSheet
           snap={mobileHomeSnap}
           onSnapChange={setMobileHomeSnap}
@@ -1377,6 +1393,16 @@ export function App() {
             setFeedbackOpen(true);
           }}
           onToast={(msg, tone) => pushToast(msg, { tone: tone ?? 'info' })}
+          onActivateDroneHud={() => {
+            setFilterOpen(false);
+            setSurface({ kind: 'none' });
+            setDroneHudActive(true);
+            if (!userWgsCoord) {
+              void getQuickLocationSilent(1100).then((coord) => {
+                if (coord) setUserWgsCoord({ lng: coord.lng, lat: coord.lat });
+              });
+            }
+          }}
           onVisualStateChange={updateMobileHomeVisual}
         />
       )}

@@ -19,6 +19,7 @@ import {
   shareImageFile,
   shareTextNative,
 } from '../../utils/sharing';
+import { glassHaptics } from '../../utils/glassHaptics';
 import { LiquidGlassSegmented } from '../glass/LiquidGlassSegmented';
 import { ShareCardImageOptions, ShareCardSheet } from '../ShareCardSheet';
 
@@ -121,10 +122,12 @@ function RouteExportContent({
     try {
       const ok = await copyTextToClipboard(formattedText);
       if (!ok) {
+        glassHaptics.reject();
         onNotify?.('无法写入剪贴板，可选中文字手动复制', 'error');
         return;
       }
       setCopied(true);
+      glassHaptics.confirm();
       onNotify?.('已复制行程文字', 'ok');
       if (copiedTimer.current !== null) window.clearTimeout(copiedTimer.current);
       copiedTimer.current = window.setTimeout(() => setCopied(false), 2000);
@@ -141,7 +144,10 @@ function RouteExportContent({
         formattedText,
         buildRouteExportFileName(data, 'txt'),
       );
-      if (message) onNotify?.(message, 'ok');
+      if (message) {
+        glassHaptics.confirm();
+        onNotify?.(message, 'ok');
+      }
     } finally {
       setBusyAction(false);
     }
@@ -151,8 +157,10 @@ function RouteExportContent({
     if (!currentImage) return;
     try {
       downloadBlob(currentImage.blob, buildRouteExportFileName(data, format));
+      glassHaptics.confirm();
       onNotify?.('已保存行程卡片', 'ok');
     } catch {
+      glassHaptics.reject();
       onNotify?.('图片保存失败，请重试', 'error');
     }
   };
@@ -163,8 +171,12 @@ function RouteExportContent({
     try {
       const fileName = buildRouteExportFileName(data, format);
       const message = await shareImageFile(currentImage.blob, fileName, data.title);
-      if (message) onNotify?.(message, 'ok');
+      if (message) {
+        glassHaptics.confirm();
+        onNotify?.(message, 'ok');
+      }
     } catch {
+      glassHaptics.reject();
       onNotify?.('图片分享失败，请改用保存图片', 'error');
     } finally {
       setBusyAction(false);

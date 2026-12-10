@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -30,9 +30,10 @@ import {
   type ThemePreference,
 } from '../utils/appPreferences';
 import { formatTimestamp } from '../utils/format';
+import { glassHaptics, useGlassHapticsEnabled } from '../utils/glassHaptics';
 import { shareOrDownloadBlob } from '../utils/sharing';
 import { LiquidGlassSegmented } from './glass/LiquidGlassSegmented';
-import { LiquidGlassSwitch } from './glass/LiquidGlassSwitch';
+import { LiquidGlassSwitch, type LiquidGlassSwitchHandle } from './glass/LiquidGlassSwitch';
 import type { LibrarySection } from './LibraryPanel';
 
 interface SettingsModalProps {
@@ -64,6 +65,10 @@ export function SettingsModal({
   const localFirst = isLocalFirstMode();
   const { prefs, updatePreferences } = useAppPreferences();
   const [page, setPage] = useState<SettingsPage>('root');
+  const hapticsEnabled = useGlassHapticsEnabled();
+  const hapticsTitleId = useId();
+  const hapticsDescId = `${hapticsTitleId}-desc`;
+  const hapticsSwitchRef = useRef<LiquidGlassSwitchHandle | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const geoJsonInputRef = useRef<HTMLInputElement | null>(null);
   const [importing, setImporting] = useState(false);
@@ -236,6 +241,37 @@ export function SettingsModal({
                       onChange={(next) => updatePreferences({ glassEnabled: next })}
                       size="mobile"
                       ariaLabelledBy="settings-glass-label"
+                    />
+                  </div>
+
+                  <div className="backup-divider" />
+
+                  <div
+                    className="settings-pref-row"
+                    onPointerDown={(e) => {
+                      if (e.button === 0) hapticsSwitchRef.current?.previewPress();
+                    }}
+                    onPointerCancel={() => hapticsSwitchRef.current?.previewRelease()}
+                    onPointerLeave={() => hapticsSwitchRef.current?.previewRelease()}
+                    onClick={() => hapticsSwitchRef.current?.triggerToggle()}
+                    style={{ cursor: 'pointer' }}
+                  >
+                    <div>
+                      <div id={hapticsTitleId} className="backup-row-title">
+                        物理触感反馈
+                      </div>
+                      <div id={hapticsDescId} className="backup-row-sub">
+                        Android App 跟随系统触感设置，开关、滑块、抽屉与地图落点提供轻触反馈
+                      </div>
+                    </div>
+                    <LiquidGlassSwitch
+                      ref={hapticsSwitchRef}
+                      checked={hapticsEnabled}
+                      disableHaptics
+                      size="mobile"
+                      ariaLabelledBy={hapticsTitleId}
+                      ariaDescribedBy={hapticsDescId}
+                      onChange={(next) => glassHaptics.setEnabled(next)}
                     />
                   </div>
 
