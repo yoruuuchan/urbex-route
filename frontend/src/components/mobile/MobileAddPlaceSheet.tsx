@@ -4,6 +4,7 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
+  Crosshair,
   Link2,
   MapPin,
   PenLine,
@@ -27,6 +28,7 @@ interface MobileAddPlaceSheetProps {
   onClose: () => void;
   onProceedToForm: (prefill?: MobileAddDraftPrefill) => void;
   onPickOnMap: () => void;
+  onMarkMyLocation: () => Promise<void>;
 }
 
 const LINK_OR_SHARE_RE = /https?:\/\/|xhslink|xiaohongshu|douyin|dianping|【|】/i;
@@ -41,12 +43,14 @@ export function MobileAddPlaceSheet({
   onClose,
   onProceedToForm,
   onPickOnMap,
+  onMarkMyLocation,
 }: MobileAddPlaceSheetProps) {
   const [inputText, setInputText] = useState('');
   const [parsing, setParsing] = useState(false);
   const [parsed, setParsed] = useState<LinkParseResult | null>(null);
   const [parseError, setParseError] = useState('');
   const [inlineHint, setInlineHint] = useState('');
+  const [markingLocation, setMarkingLocation] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const lastParsedTextRef = useRef('');
   const parseSeqRef = useRef(0);
@@ -327,6 +331,33 @@ export function MobileAddPlaceSheet({
                     <span className="am-list-main">
                       <span className="am-list-title">在地图上点选落针</span>
                       <span className="am-list-sub">回到地图点击任意位置精准定坐标</span>
+                    </span>
+                    <ChevronRight size={16} strokeWidth={2} className="am-muted-chevron" />
+                  </button>
+                </div>
+
+                <div className="am-list-row-wrap">
+                  <button
+                    type="button"
+                    className="am-list-row"
+                    disabled={markingLocation}
+                    onClick={() => {
+                      setMarkingLocation(true);
+                      void onMarkMyLocation().finally(() => setMarkingLocation(false));
+                    }}
+                  >
+                    <span className="am-action-icon-circle">
+                      {markingLocation ? (
+                        <span className="ya-breathe" />
+                      ) : (
+                        <Crosshair size={18} strokeWidth={1.9} />
+                      )}
+                    </span>
+                    <span className="am-list-main">
+                      <span className="am-list-title">
+                        {markingLocation ? '正在获取当前位置…' : '标记我当前的位置'}
+                      </span>
+                      <span className="am-list-sub">读取当前 GPS 坐标并立刻创建地点</span>
                     </span>
                     <ChevronRight size={16} strokeWidth={2} className="am-muted-chevron" />
                   </button>

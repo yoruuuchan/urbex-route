@@ -30,6 +30,7 @@ import { FilterPopover, countActiveFilters, type ActiveFilters } from './compone
 import { FloatingControls } from './components/FloatingControls';
 import { ImageLightbox } from './components/ImageLightbox';
 import { LibraryPanel, type LibrarySection } from './components/LibraryPanel';
+import { LocationShareSheet } from './components/LocationShareSheet';
 import type {
   MapCameraHandle,
   MapDistanceOverlay,
@@ -50,12 +51,20 @@ import {
   type MobileSheetSnap,
 } from './components/PlaceDetailPanel';
 import { PlaceFormSheet, type PlaceFormInitialCoord } from './components/PlaceFormSheet';
-import { RoutePanel } from './components/routes/RoutePanel';
+import {
+  initialMobileRouteVisualState,
+  RoutePanel,
+  type MobileRouteSnap,
+  type MobileRouteVisualState,
+} from './components/routes/RoutePanel';
 import { SettingsModal } from './components/SettingsModal';
 import { ToastStack, type ToastMessage } from './components/ToastStack';
+import { useKeyboardViewportSync } from './hooks/useKeyboardInset';
 import { useMediaQuery } from './hooks/useMediaQuery';
+import { useAppPreferences } from './utils/appPreferences';
 import { formatNowHHMM, wgs84ToGcj02Display } from './utils/format';
 import { getPreciseLocation } from './utils/location';
+import type { LocationCardData } from './utils/locationCardCanvas';
 import {
   clearRecentByScope,
   loadRecentPlaces,
@@ -65,8 +74,16 @@ import {
   seedDemoRecentPlacesIfNeeded,
   type RecentPlaceEntry,
 } from './utils/recentSearches';
-import { amapMarkerUrl } from './utils/routeExport';
-import { sharePlace, shareTextNative } from './utils/sharing';
+import {
+  amapMarkerUrl,
+  buildRouteExportData,
+  buildRouteExportFileName,
+  canExportRoute,
+  formatRouteExportText,
+  routeExportSourceFromDetail,
+} from './utils/routeExport';
+import { placeRouteLocation } from './utils/routes';
+import { copyTextToClipboard, sharePlace, shareTextNative, shareTrip } from './utils/sharing';
 import {
   loadPinnedPlaceIds,
   removePinnedPlaceIds,
@@ -93,14 +110,13 @@ type RightSurface =
   | { kind: 'edit'; place: PlaceDetail }
   | { kind: 'basket' }
   | { kind: 'library'; section: LibrarySection }
-  | { kind: 'routes'; initialView: 'edit' | 'saved' };
+  | { kind: 'routes'; initialView: 'edit' | 'saved'; initialRouteId?: string };
 
 export function App() {
   const isMobile = useMediaQuery('(max-width: 859px)');
-  const [theme, setTheme] = useState<'akari' | 'yoru'>(() => {
-    const saved = localStorage.getItem('urbex-theme');
-    return saved === 'yoru' ? 'yoru' : 'akari';
-  });
+  useKeyboardViewportSync(isMobile);
+  const { prefs, resolvedTheme: theme } = useAppPreferences();
+  const autoLocatedOnStartRef = useRef(false);
 
   // Auth state — local-first & Android APK boot straight to the map with zero password wall
   const [authState, setAuthState] = useState<'checking' | 'unauthenticated' | 'authenticated'>(() =>
@@ -148,6 +164,28 @@ export function App() {
     },
     [mobileDetailVisual],
   );
+  const [mobileRouteSnap, setMobileRouteSnap] = useState<MobileRouteSnap>('half');
+  const [mobileRouteHeightPx, setMobileRouteHeightPx] = useState(
+    initialMobileRouteVisualState.heightPx,
+  );
+  const [mobileRouteControlsHidden, setMobileRouteControlsHidden] = useState(false);
+  const mobileRouteVisual = useMotionValue(initialMobileRouteVisualState);
+  const mobileRouteControlsBottom = useTransform(
+    mobileRouteVisual,
+    ({ liftPx }) => `calc(${liftPx + 14}px + env(safe-area-inset-bottom))`,
+  );
+  const mobileRouteControlsOpacity = useTransform(
+    mobileRouteVisual,
+    ({ mapControlsOpacity }) => mapControlsOpacity,
+  );
+  const updateMobileRouteVisual = useCallback(
+    (visual: MobileRouteVisualState) => {
+      mobileRouteVisual.set(visual);
+      setMobileRouteHeightPx(visual.heightPx);
+      setMobileRouteControlsHidden(visual.mapControlsOpacity === 0);
+    },
+    [mobileRouteVisual],
+  );
   const [mobileHomeSnap, setMobileHomeSnap] = useState<MobileHomeSnap>('collapsed');
   const [mobileHomeHeightPx, setMobileHomeHeightPx] = useState(initialMobileHomeVisualState.heightPx);
   const [mobileHomeControlsHidden, setMobileHomeControlsHidden] = useState(false);
@@ -168,6 +206,7 @@ export function App() {
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [feedbackContext, setFeedbackContext] = useState<string | undefined>(undefined);
   const [keyGuideOpen, setKeyGuideOpen] = useState(false);
+  const [locationShareCard, setLocationShareCard] = useState<LocationCardData | null>(null);
 
   // Selected place detail & nearby
   const [placeDetail, setPlaceDetail] = useState<PlaceDetail | null>(null);
@@ -196,17 +235,42 @@ export function App() {
   const listAbortRef = useRef<AbortController | null>(null);
   const detailAbortRef = useRef<AbortController | null>(null);
 
-  // Sync theme attribute & Android native StatusBar icon tone
+  // Sync resolved theme, liquid-glass toggle & Android native StatusBar icon tone
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
-    localStorage.setItem('urbex-theme', theme);
+    document.documentElement.setAttribute(
+      'data-glass-enabled',
+      prefs.glassEnabled ? 'true' : 'false',
+    );
     if (isNativeApp()) {
       void StatusBar.setStyle({
         style: theme === 'yoru' ? StatusBarStyle.Dark : StatusBarStyle.Light,
       }).catch(() => {});
       void StatusBar.setOverlaysWebView({ overlay: true }).catch(() => {});
     }
-  }, [theme]);
+  }, [theme, prefs.glassEnabled]);
+
+  // Optional silent geolocation on startup when enabled in Settings
+  useEffect(() => {
+    if (authState !== 'authenticated' || !prefs.autoLocateOnStart || autoLocatedOnStartRef.current) {
+      return;
+    }
+    autoLocatedOnStartRef.current = true;
+    let cancelled = false;
+    getPreciseLocation()
+      .then(({ coordinate }) => {
+        if (cancelled) return;
+        setUserWgsCoord({ lng: coordinate.lng, lat: coordinate.lat });
+        const [gcjLng, gcjLat] = wgs84ToGcj02Display(coordinate.lng, coordinate.lat);
+        mapRef.current?.flyTo(gcjLng, gcjLat, 15);
+      })
+      .catch(() => {
+        // Silent fallback on startup so denied GPS never interrupts browsing
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [authState, prefs.autoLocateOnStart]);
 
   // Toast helper
   const pushToast = useCallback(
@@ -252,6 +316,7 @@ export function App() {
       setMobileAddOpen(false);
       setFeedbackOpen(false);
       setKeyGuideOpen(false);
+      setLocationShareCard(null);
       mapPicker.current = null;
       setMapPickLabel(null);
     });
@@ -420,29 +485,112 @@ export function App() {
     [loadPlaceDetail, places, basket.items, nearbyPlaces],
   );
 
-  const handleShareMyLocation = useCallback(async () => {
+  const resolveMyLocationSnapshot = useCallback(async (): Promise<LocationCardData> => {
+    let wgsLng: number;
+    let wgsLat: number;
+    let accuracyMeters: number | null = null;
+
     try {
-      const { coordinate } = await getPreciseLocation();
-      setUserWgsCoord({ lng: coordinate.lng, lat: coordinate.lat });
-      const [gcjLng, gcjLat] = wgs84ToGcj02Display(coordinate.lng, coordinate.lat);
-      mapRef.current?.flyTo(gcjLng, gcjLat, 16);
-      const url = amapMarkerUrl('我的当前位置', {
-        lng: gcjLng,
-        lat: gcjLat,
-        coordinateSystem: 'GCJ02',
-      });
-      const text = [
-        '我的当前位置',
-        `高德地图：${url}`,
-        `GCJ-02：${gcjLng.toFixed(6)}, ${gcjLat.toFixed(6)}`,
-        `WGS84：${coordinate.lng.toFixed(6)}, ${coordinate.lat.toFixed(6)}`,
-      ].join('\n');
-      const result = await shareTextNative('我的当前位置', text, 'my-location.txt');
-      if (result) pushToast(result, { tone: 'ok' });
+      const loc = await getPreciseLocation();
+      wgsLng = loc.coordinate.lng;
+      wgsLat = loc.coordinate.lat;
+      accuracyMeters = Number.isFinite(loc.accuracy) ? loc.accuracy : null;
+      setUserWgsCoord({ lng: wgsLng, lat: wgsLat });
+    } catch (err) {
+      if (userWgsCoord) {
+        wgsLng = userWgsCoord.lng;
+        wgsLat = userWgsCoord.lat;
+      } else {
+        throw err;
+      }
+    }
+
+    const [gcjLng, gcjLat] = wgs84ToGcj02Display(wgsLng, wgsLat);
+    mapRef.current?.flyTo(gcjLng, gcjLat, 16);
+
+    let address: string | null = null;
+    let region: string | null = null;
+    const revController = new AbortController();
+    const revTimer = window.setTimeout(() => revController.abort(), 3500);
+    try {
+      const geo = await api.reverseGeocode(
+        { lng: wgsLng, lat: wgsLat, coordinateSystem: 'WGS84' },
+        revController.signal,
+      );
+      address = geo.address?.trim() || null;
+      const parts: string[] = [];
+      for (const item of [geo.province, geo.city, geo.district]) {
+        const clean = item?.trim();
+        if (clean && !parts.includes(clean)) parts.push(clean);
+      }
+      region = parts.length > 0 ? parts.join(' · ') : null;
+    } catch {
+      // Reverse geocode is optional (offline / no web service key)
+    } finally {
+      window.clearTimeout(revTimer);
+    }
+
+    let title = '我的当前位置';
+    if (address) {
+      let shortTitle = address;
+      if (region) {
+        for (const prefix of region.split(' · ')) {
+          if (shortTitle.startsWith(prefix) && shortTitle.length - prefix.length >= 3) {
+            shortTitle = shortTitle.slice(prefix.length);
+          }
+        }
+      }
+      title = shortTitle.trim() || address;
+    } else if (region) {
+      title = region;
+    }
+
+    const amapUrl = amapMarkerUrl(title, {
+      lng: gcjLng,
+      lat: gcjLat,
+      coordinateSystem: 'GCJ02',
+    });
+
+    return {
+      title,
+      address,
+      region,
+      gcj02: { lng: gcjLng, lat: gcjLat },
+      wgs84: { lng: wgsLng, lat: wgsLat },
+      accuracyMeters,
+      capturedAt: new Date(),
+      amapUrl,
+    };
+  }, [userWgsCoord]);
+
+  const handleShareMyLocationImage = useCallback(async () => {
+    try {
+      const snapshot = await resolveMyLocationSnapshot();
+      setLocationShareCard(snapshot);
     } catch (err) {
       pushToast(getFriendlyErrorMessage(err, '获取当前位置失败'), { tone: 'error' });
     }
-  }, [pushToast]);
+  }, [resolveMyLocationSnapshot, pushToast]);
+
+  const handleCopyMyLocationName = useCallback(async (): Promise<boolean> => {
+    try {
+      const snapshot = await resolveMyLocationSnapshot();
+      const copyLabel =
+        snapshot.address ||
+        snapshot.region ||
+        `当前位置 (${snapshot.gcj02.lat.toFixed(6)}, ${snapshot.gcj02.lng.toFixed(6)})`;
+      const copied = await copyTextToClipboard(copyLabel);
+      if (copied) {
+        pushToast(`已复制地点名称「${copyLabel}」`, { tone: 'ok' });
+        return true;
+      }
+      pushToast('复制失败，当前浏览器限制写入剪贴板', { tone: 'error' });
+      return false;
+    } catch (err) {
+      pushToast(getFriendlyErrorMessage(err, '获取当前位置失败'), { tone: 'error' });
+      return false;
+    }
+  }, [resolveMyLocationSnapshot, pushToast]);
 
   const handleMarkMyLocation = useCallback(async () => {
     try {
@@ -483,6 +631,95 @@ export function App() {
     },
     [places, basket.items, pushToast],
   );
+
+  const handleDeleteSavedRoute = useCallback(
+    async (routeId: string, title: string) => {
+      try {
+        await api.deleteSavedRoute(routeId);
+        setSavedRoutes((current) => current.filter((route) => route.id !== routeId));
+        pushToast(`已删除路线「${title}」`, { tone: 'info' });
+      } catch (err) {
+        pushToast(getFriendlyErrorMessage(err, `删除路线「${title}」失败`), { tone: 'error' });
+      }
+    },
+    [pushToast],
+  );
+
+  const handleClearBasket = useCallback(async () => {
+    const items = basket.items;
+    if (items.length === 0) return;
+    let latestBasket: Basket | null = null;
+    let firstError: unknown = null;
+
+    // Remove sequentially to avoid IndexedDB singleton state races in local-first mode
+    for (const item of items) {
+      try {
+        latestBasket = await api.removeFromBasket(item.id);
+      } catch (err) {
+        if (!firstError) firstError = err;
+      }
+    }
+
+    if (latestBasket) {
+      setBasket(latestBasket);
+    } else {
+      try {
+        setBasket(await api.getBasket());
+      } catch {
+        // ignore refresh failure
+      }
+    }
+
+    if (firstError) {
+      pushToast(getFriendlyErrorMessage(firstError, '清空待规划路线清单失败'), { tone: 'error' });
+    } else {
+      pushToast('已清空待规划路线清单', { tone: 'info' });
+    }
+  }, [basket.items, pushToast]);
+
+  const handleShareSavedRoute = useCallback(
+    async (routeId: string, title: string) => {
+      try {
+        const detail = await api.getSavedRoute(routeId);
+        const data = buildRouteExportData(routeExportSourceFromDetail(detail, null));
+        if (!canExportRoute(data)) {
+          pushToast('这条路线里还没有可分享的有效地点', { tone: 'info' });
+          return;
+        }
+        const res = await shareTrip(detail);
+        if (res) pushToast(res, { tone: 'ok' });
+      } catch (err) {
+        pushToast(getFriendlyErrorMessage(err, `分享路线「${title}」失败`), { tone: 'error' });
+      }
+    },
+    [pushToast],
+  );
+
+  const handleShareBasket = useCallback(async () => {
+    if (basket.items.length === 0) {
+      pushToast('待规划路线清单还是空的', { tone: 'info' });
+      return;
+    }
+    try {
+      const data = buildRouteExportData({
+        name: '待规划路线清单',
+        mode: 'transit',
+        origin: null,
+        stops: basket.items.map(placeRouteLocation),
+        endKind: 'last_stop',
+        destination: null,
+        plan: null,
+      });
+      const res = await shareTextNative(
+        data.title,
+        formatRouteExportText(data),
+        buildRouteExportFileName(data, 'txt'),
+      );
+      if (res) pushToast(res, { tone: 'ok' });
+    } catch (err) {
+      pushToast(getFriendlyErrorMessage(err, '分享待规划路线清单失败'), { tone: 'error' });
+    }
+  }, [basket.items, pushToast]);
 
   const selectedPlaceId =
     surface.kind === 'detail'
@@ -813,6 +1050,7 @@ export function App() {
   const backStateRef = useRef({
     lightboxIndex,
     keyGuideOpen,
+    locationShareOpen: locationShareCard !== null,
     feedbackOpen,
     settingsOpen,
     mobileAddOpen,
@@ -823,6 +1061,7 @@ export function App() {
   backStateRef.current = {
     lightboxIndex,
     keyGuideOpen,
+    locationShareOpen: locationShareCard !== null,
     feedbackOpen,
     settingsOpen,
     mobileAddOpen,
@@ -839,6 +1078,8 @@ export function App() {
         setLightboxIndex(null);
       } else if (s.keyGuideOpen) {
         setKeyGuideOpen(false);
+      } else if (s.locationShareOpen) {
+        setLocationShareCard(null);
       } else if (s.feedbackOpen) {
         setFeedbackOpen(false);
       } else if (s.settingsOpen) {
@@ -946,19 +1187,23 @@ export function App() {
   const mobileBottomInset =
     isMobile && surface.kind === 'detail'
       ? mobileDetailHeightPx
-      : isMobile && isHomeSurface
-        ? mobileHomeHeightPx
-        : 0;
+      : isMobile && surface.kind === 'routes'
+        ? mobileRouteHeightPx
+        : isMobile && isHomeSurface
+          ? mobileHomeHeightPx
+          : 0;
   const hideMobileMapControls =
     pickingOnMap ||
-    (!isHomeSurface && surface.kind !== 'detail') ||
+    (!isHomeSurface && surface.kind !== 'detail' && surface.kind !== 'routes') ||
     (isHomeSurface && mobileHomeControlsHidden) ||
     (surface.kind === 'detail' && mobileDetailControlsHidden) ||
+    (surface.kind === 'routes' && mobileRouteControlsHidden) ||
     filterOpen ||
     mobileAddOpen ||
     settingsOpen ||
     feedbackOpen ||
-    keyGuideOpen;
+    keyGuideOpen ||
+    locationShareCard !== null;
 
   // Render auth gate or loading state
   if (authState === 'checking') {
@@ -1009,7 +1254,9 @@ export function App() {
             ? { bottom: mobileHomeControlsBottom, opacity: mobileHomeControlsOpacity }
             : surface.kind === 'detail'
               ? { bottom: mobileDetailControlsBottom, opacity: mobileDetailControlsOpacity }
-              : undefined
+              : surface.kind === 'routes'
+                ? { bottom: mobileRouteControlsBottom, opacity: mobileRouteControlsOpacity }
+                : undefined
         }
         hideMobileControls={hideMobileMapControls}
         onSelectPlace={(id) => {
@@ -1029,6 +1276,8 @@ export function App() {
               setSurface({ kind: 'none' });
               setPlaceDetail(null);
             }
+          } else if (surface.kind === 'routes' && isMobile) {
+            if (mobileRouteSnap !== 'collapsed') setMobileRouteSnap('collapsed');
           } else if (isMobile && mobileHomeSnap !== 'collapsed') {
             setMobileHomeSnap('collapsed');
           }
@@ -1108,11 +1357,13 @@ export function App() {
           }}
           onOpenRoutePlanner={() => {
             setFilterOpen(false);
+            setMobileRouteSnap('half');
             setSurface({ kind: 'routes', initialView: 'edit' });
           }}
-          onOpenSavedRoutes={() => {
+          onOpenSavedRoutes={(routeId) => {
             setFilterOpen(false);
-            setSurface({ kind: 'routes', initialView: 'saved' });
+            setMobileRouteSnap('half');
+            setSurface({ kind: 'routes', initialView: 'saved', initialRouteId: routeId });
           }}
           onSelectPlace={(id) => openPlaceDetail(id)}
           basket={basket}
@@ -1134,8 +1385,12 @@ export function App() {
           }}
           onSharePlaceSummary={(id, name) => void handleSharePlaceSummary(id, name)}
           onDeletePlaces={handleDeletePlaces}
-          onShareMyLocation={handleShareMyLocation}
-          onMarkMyLocation={handleMarkMyLocation}
+          onDeleteSavedRoute={handleDeleteSavedRoute}
+          onClearBasket={handleClearBasket}
+          onShareSavedRoute={handleShareSavedRoute}
+          onShareBasket={handleShareBasket}
+          onShareMyLocationImage={handleShareMyLocationImage}
+          onCopyMyLocationName={handleCopyMyLocationName}
           onOpenFeedback={() => {
             setFeedbackContext('移动端主页');
             setFeedbackOpen(true);
@@ -1201,7 +1456,10 @@ export function App() {
           onCopySuccess={(msg) => pushToast(msg, { tone: 'ok' })}
           userWgsCoord={userWgsCoord}
           collections={collections}
-          onOpenRoutes={() => setSurface({ kind: 'routes', initialView: 'edit' })}
+          onOpenRoutes={() => {
+            setMobileRouteSnap('half');
+            setSurface({ kind: 'routes', initialView: 'edit' });
+          }}
         />
       )}
 
@@ -1257,14 +1515,25 @@ export function App() {
       {surface.kind === 'routes' && (
         <RoutePanel
           isMobile={isMobile}
+          mobileSnap={mobileRouteSnap}
+          onMobileSnapChange={setMobileRouteSnap}
+          onMobileVisualStateChange={updateMobileRouteVisual}
+          places={places}
           basket={basket}
           allowPoiSearch={Boolean(mapConfig?.placeSearchAvailable)}
           initialView={surface.initialView}
+          initialRouteId={surface.initialRouteId}
           pickingOnMap={pickingOnMap}
           onPickOnMap={(onPicked) => startMapPick('点击地图选择路线位置', onPicked)}
           onRoutePreviewChange={setRouteOverlay}
-          onFocusCoordinate={focusCoordinate}
-          onFitCoordinates={fitCoordinates}
+          onFocusCoordinate={(lng, lat) => {
+            if (isMobile && mobileRouteSnap === 'expanded') setMobileRouteSnap('half');
+            focusCoordinate(lng, lat);
+          }}
+          onFitCoordinates={(coords) => {
+            if (isMobile && mobileRouteSnap === 'expanded') setMobileRouteSnap('half');
+            fitCoordinates(coords);
+          }}
           onNotify={(msg, tone) => pushToast(msg, { tone: tone ?? 'ok' })}
           onClose={() => {
             stopMapPick();
@@ -1317,8 +1586,6 @@ export function App() {
       {/* Settings Modal */}
       {settingsOpen && (
         <SettingsModal
-          theme={theme}
-          onThemeChange={setTheme}
           mapConfig={mapConfig}
           onRestored={handleRestored}
           onOpenLibrary={
@@ -1375,6 +1642,15 @@ export function App() {
           setPickMode(true);
           pushToast('点击地图任意位置落针，自动带入新增地点表单', { tone: 'info' });
         }}
+        onMarkMyLocation={handleMarkMyLocation}
+      />
+
+      {/* Location Share Card Modal */}
+      <LocationShareSheet
+        isMobile={isMobile}
+        data={locationShareCard}
+        onNotify={(msg, tone) => pushToast(msg, { tone: tone ?? 'ok' })}
+        onClose={() => setLocationShareCard(null)}
       />
 
       {/* Anti-abuse Email Feedback Sheet */}

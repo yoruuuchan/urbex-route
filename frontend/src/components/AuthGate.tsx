@@ -72,7 +72,7 @@ export function AuthGate({ onAuthenticated }: AuthGateProps) {
           >
             {submitting ? (
               <>
-                <span className="ya-breathe" style={{ background: 'currentColor' }} />
+                <span className="ya-breathe" />
                 <span>验证中</span>
               </>
             ) : (

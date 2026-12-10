@@ -40,12 +40,12 @@ export function FeedbackSheet({ open, isMobile, contextHint, onClose }: Feedback
     const cleanEmail = email.trim();
     const cleanMsg = message.trim();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
-      setErrorText('请填写有效的联系邮箱');
+      setErrorText('请填写有效的邮箱');
       setState('error');
       return;
     }
     if (cleanMsg.length < 5) {
-      setErrorText('问题描述至少填写 5 个字，方便排查');
+      setErrorText('问题描述请至少填写 5 个字');
       setState('error');
       return;
     }
@@ -84,7 +84,7 @@ export function FeedbackSheet({ open, isMobile, contextHint, onClose }: Feedback
     <AnimatePresence>
       {open && (
         <motion.div
-          className={`modal-scrim ${isMobile ? 'bottom' : 'center'}`}
+          className={`modal-scrim am-feedback-scrim ${isMobile ? 'bottom' : 'center'}`}
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
@@ -120,26 +120,22 @@ export function FeedbackSheet({ open, isMobile, contextHint, onClose }: Feedback
               <div className="am-feedback-success">
                 <CheckCircle2 size={36} strokeWidth={1.75} className="am-feedback-ok-ico" />
                 <h4>已收到你的反馈</h4>
-                <p>感谢反馈！你的问题已经通过防垃圾网关安全送达，我们会尽快查看并回复到你的邮箱。</p>
+                <p>感谢反馈，我们会尽快查看并回复到你的邮箱。</p>
                 <button type="button" className="ya-btn ya-btn-primary" onClick={resetAndClose}>
                   完成
                 </button>
               </div>
             ) : (
               <form className="am-feedback-form" onSubmit={handleSubmit}>
-                {contextHint && (
-                  <div className="am-feedback-context">关联对象：{contextHint}</div>
-                )}
-
                 <label className="am-feedback-field">
-                  <span>联系邮箱</span>
+                  <span>你的邮箱</span>
                   <input
                     type="email"
                     name="email"
                     className="ya-input"
                     required
                     autoComplete="email"
-                    placeholder="your@email.com（不支持一次性临时邮箱）"
+                    placeholder="your@email.com"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                   />
@@ -154,7 +150,7 @@ export function FeedbackSheet({ open, isMobile, contextHint, onClose }: Feedback
                     minLength={5}
                     maxLength={2000}
                     rows={4}
-                    placeholder="请描述遇到的问题、报错场景或希望改进的体验…"
+                    placeholder="请简要描述遇到的问题…"
                     value={message}
                     onChange={(e) => setMessage(e.target.value)}
                   />
@@ -183,19 +179,22 @@ export function FeedbackSheet({ open, isMobile, contextHint, onClose }: Feedback
                   className="ya-btn ya-btn-primary am-feedback-submit"
                   disabled={state === 'submitting'}
                 >
-                  <Send size={15} strokeWidth={2} />
-                  <span>{state === 'submitting' ? '安全提交中…' : '发送反馈'}</span>
+                  {state === 'submitting' ? (
+                    <span className="ya-breathe" />
+                  ) : (
+                    <Send size={15} strokeWidth={2} />
+                  )}
+                  <span>{state === 'submitting' ? '发送中…' : '发送反馈'}</span>
                 </button>
 
                 <div className="am-feedback-foot">
-                  <span>收件邮箱由服务端托管并启用限流与蜜罐防爆破，不在前端明文暴露。</span>
                   <a
                     href={`${GITHUB_REPO_URL}/issues/new`}
                     target="_blank"
                     rel="noreferrer noopener"
                     className="am-feedback-gh-link"
                   >
-                    <span>或去 GitHub 提 Issue</span>
+                    <span>去 GitHub 提 Issue</span>
                     <ExternalLink size={12} strokeWidth={2} />
                   </a>
                 </div>

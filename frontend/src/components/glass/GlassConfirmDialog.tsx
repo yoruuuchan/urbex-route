@@ -99,7 +99,14 @@ export function GlassConfirmDialog({
                 disabled={busy}
                 onClick={() => void onConfirm()}
               >
-                {busy ? '处理中…' : confirmLabel}
+                {busy ? (
+                  <>
+                    <span className="ya-breathe" />
+                    <span>处理中…</span>
+                  </>
+                ) : (
+                  confirmLabel
+                )}
               </button>
             </div>
           </motion.div>

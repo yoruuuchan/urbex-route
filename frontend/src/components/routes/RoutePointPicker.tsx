@@ -11,6 +11,7 @@ interface Props {
   allowLocation?: boolean;
   allowSavedDepartures?: boolean;
   allowPoiSearch?: boolean;
+  hideHeader?: boolean;
   onMap: () => void;
   onChoose: (point: RouteLocation) => void;
   onCancel: () => void;
@@ -23,6 +24,7 @@ export function RoutePointPicker({
   allowLocation = true,
   allowSavedDepartures = true,
   allowPoiSearch = true,
+  hideHeader = false,
   onMap,
   onChoose,
   onCancel,
@@ -109,12 +111,14 @@ export function RoutePointPicker({
 
   return (
     <section className="am-card am-flat-picker" aria-label={label}>
-      <div className="am-filter-block-head">
-        <span className="am-filter-block-title">{label}</span>
-        <button type="button" className="am-link-blue-btn" onClick={onCancel}>
-          取消
-        </button>
-      </div>
+      {!hideHeader && (
+        <div className="am-filter-block-head">
+          <span className="am-filter-block-title">{label}</span>
+          <button type="button" className="am-link-blue-btn" onClick={onCancel}>
+            取消
+          </button>
+        </div>
+      )}
 
       {!stopOnly && (
         <>
@@ -260,7 +264,7 @@ export function RoutePointPicker({
           {source === 'poi' && !term
             ? '输入关键词查找高德地图地点'
             : source === 'departures'
-              ? '还没有常用出发点，可在「设置 → 地点管理」添加'
+              ? '还没有常用出发点，可在「地点 → 合集与出发点」添加'
               : '暂无可选地点'}
         </p>
       )}

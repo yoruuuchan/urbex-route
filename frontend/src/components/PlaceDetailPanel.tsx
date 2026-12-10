@@ -55,7 +55,9 @@ import {
   getAccessBadgeTone,
   getStatusBadgeTone,
 } from '../utils/format';
+import { useAppPreferences } from '../utils/appPreferences';
 import { applyRubberBand, GLASS_SPRING } from '../utils/glassOptics';
+import { buildExternalNavUrl, NAV_APP_LABELS } from '../utils/routes';
 import { sharePlace } from '../utils/sharing';
 import { useUserProfile } from '../utils/userProfile';
 import { CategoryBadge } from './CategoryBadge';
@@ -75,17 +77,6 @@ function haversineMeters(
   const h =
     sinLat * sinLat + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * sinLng * sinLng;
   return 6371000 * 2 * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
-}
-
-function buildDirectAmapNavUrl(place: PlaceDetail): string {
-  const uri = new URL('https://uri.amap.com/navigation');
-  uri.search = new URLSearchParams({
-    to: `${place.amapCoordinate.lng.toFixed(6)},${place.amapCoordinate.lat.toFixed(6)},${place.name.replaceAll(',', '，')}`,
-    mode: 'bus',
-    src: 'urbex-route',
-    callnative: '1',
-  }).toString();
-  return uri.href;
 }
 
 export type MobileSheetSnap = 'collapsed' | 'half' | 'expanded';
@@ -208,7 +199,17 @@ export function PlaceDetailPanel({
   const [sheetSettling, setSheetSettling] = useState(false);
   const [isPillGlass, setIsPillGlass] = useState(() => mobileSnap === 'collapsed');
   const [mobileScrolled, setMobileScrolled] = useState(false);
-  const { avatarUrl, pinnedIds, togglePin } = useUserProfile();
+  const { pinnedIds, togglePin } = useUserProfile();
+  const { prefs } = useAppPreferences();
+  const coordDatumLabel = prefs.coordFormat === 'wgs84' ? 'WGS-84' : 'GCJ-02';
+  const getPreferredCoord = (target: PlaceDetail) =>
+    prefs.coordFormat === 'wgs84' ? target.coordinate : target.amapCoordinate;
+  const copyPreferredCoord = (target: PlaceDetail) => {
+    const coord = getPreferredCoord(target);
+    const coordStr = `${coord.lat.toFixed(6)}, ${coord.lng.toFixed(6)}`;
+    navigator.clipboard?.writeText(coordStr);
+    onCopySuccess(`已复制 ${coordDatumLabel} 坐标`);
+  };
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -581,7 +582,11 @@ export function PlaceDetailPanel({
               onClick={() => fileInputRef.current?.click()}
               disabled={uploadingImages}
             >
-              <ImagePlus size={14} strokeWidth={1.75} />
+              {uploadingImages ? (
+                <span className="ya-breathe" />
+              ) : (
+                <ImagePlus size={14} strokeWidth={1.75} />
+              )}
               <span>{uploadingImages ? '上传中…' : '上传图片'}</span>
             </button>
           )}
@@ -612,17 +617,13 @@ export function PlaceDetailPanel({
             </div>
             <div className="detail-coord-row">
               <span className="ya-mono detail-coord-text">
-                {formatCoordPair(place.coordinate.lng, place.coordinate.lat)}
+                {formatCoordPair(getPreferredCoord(place).lng, getPreferredCoord(place).lat)} ({coordDatumLabel})
               </span>
               <button
                 type="button"
                 className="detail-inline-act"
-                onClick={() => {
-                  const coordStr = `${place.coordinate.lat.toFixed(6)}, ${place.coordinate.lng.toFixed(6)}`;
-                  navigator.clipboard?.writeText(coordStr);
-                  onCopySuccess('坐标已复制');
-                }}
-                title="复制坐标"
+                onClick={() => copyPreferredCoord(place)}
+                title={`复制 ${coordDatumLabel} 坐标`}
               >
                 <Copy size={12} strokeWidth={1.85} />
               </button>
@@ -885,7 +886,11 @@ export function PlaceDetailPanel({
             onClick={handleConfirmDelete}
             disabled={deleting}
           >
-            <Trash2 size={15} strokeWidth={1.75} />
+            {deleting ? (
+              <span className="ya-breathe" />
+            ) : (
+              <Trash2 size={15} strokeWidth={1.75} />
+            )}
             <span>{deleting ? '删除中…' : '确认删除'}</span>
           </button>
         </div>
@@ -991,13 +996,13 @@ export function PlaceDetailPanel({
               <div className="am-detail-body">
                 {/* Big Apple Maps blue primary CTA pill */}
                 <a
-                  href={buildDirectAmapNavUrl(place)}
+                  href={buildExternalNavUrl(prefs.navApp, place, prefs.defaultRouteMode) ?? '#'}
                   target="_blank"
                   rel="noreferrer noopener"
                   className="am-detail-primary-cta"
                 >
                   <Navigation size={16} strokeWidth={2.2} />
-                  <span>高德导航 · 去这里</span>
+                  <span>{NAV_APP_LABELS[prefs.navApp]}导航 · 去这里</span>
                   {distanceFromUser !== null && (
                     <span className="am-detail-cta-dist ya-mono">
                       · {formatDistance(distanceFromUser)}
@@ -1047,11 +1052,7 @@ export function PlaceDetailPanel({
                     <button
                       type="button"
                       className="am-metric-btn"
-                      onClick={() => {
-                        const coordStr = `${place.coordinate.lat.toFixed(6)}, ${place.coordinate.lng.toFixed(6)}`;
-                        navigator.clipboard?.writeText(coordStr);
-                        onCopySuccess('坐标已复制');
-                      }}
+                      onClick={() => copyPreferredCoord(place)}
                     >
                       <span className="am-metric-k">
                         {distanceFromUser !== null ? '直线距离' : '所在区域'}
@@ -1146,17 +1147,15 @@ export function PlaceDetailPanel({
                   </div>
                 )}
 
-                {/* Personal Note Card (图11 / 图12 white rounded card — synced with user custom avatar) */}
+                {/* Personal Note Card */}
                 <button
                   type="button"
                   className="am-card am-note-card"
                   onClick={() => onEdit(place)}
                 >
-                  {avatarUrl ? (
-                    <img src={avatarUrl} alt="我的头像" className="am-note-avatar-img" />
-                  ) : (
-                    <span className="brand-mark am-note-avatar" aria-hidden="true" />
-                  )}
+                  <span className="am-note-icon-circle" aria-hidden="true">
+                    <FileText size={19} strokeWidth={1.9} />
+                  </span>
                   <span className="am-note-card-main">
                     <span className="am-note-card-title">
                       {place.note || place.transportNote ? '个人备注' : '添加备注'}
@@ -1210,7 +1209,11 @@ export function PlaceDetailPanel({
                       disabled={uploadingImages}
                       onClick={() => fileInputRef.current?.click()}
                     >
-                      <ImagePlus size={22} strokeWidth={1.8} />
+                      {uploadingImages ? (
+                        <span className="ya-breathe" />
+                      ) : (
+                        <ImagePlus size={22} strokeWidth={1.8} />
+                      )}
                       <span>{uploadingImages ? '上传中…' : `上传参考图 (${images.length}/5)`}</span>
                     </button>
                   )}
@@ -1274,7 +1277,10 @@ export function PlaceDetailPanel({
                   </div>
 
                   {loadingNearby ? (
-                    <div className="am-card am-empty-card">正在查找附近收藏…</div>
+                    <div className="am-card am-empty-card is-loading" role="status">
+                      <span className="ya-breathe" />
+                      <span>正在查找附近收藏…</span>
+                    </div>
                   ) : nearby.length === 0 ? (
                     <div className="am-card am-empty-card">5 km 内还没有其他收藏地点</div>
                   ) : (
@@ -1324,19 +1330,18 @@ export function PlaceDetailPanel({
                     </div>
 
                     <div className="am-info-item">
-                      <span className="am-info-label">坐标</span>
+                      <span className="am-info-label">坐标 ({coordDatumLabel})</span>
                       <div className="am-info-val-row">
                         <span className="ya-mono">
-                          {formatCoordPair(place.coordinate.lng, place.coordinate.lat)}
+                          {formatCoordPair(
+                            getPreferredCoord(place).lng,
+                            getPreferredCoord(place).lat,
+                          )}
                         </span>
                         <button
                           type="button"
                           className="am-link-blue-btn"
-                          onClick={() => {
-                            const coordStr = `${place.coordinate.lat.toFixed(6)}, ${place.coordinate.lng.toFixed(6)}`;
-                            navigator.clipboard?.writeText(coordStr);
-                            onCopySuccess('坐标已复制');
-                          }}
+                          onClick={() => copyPreferredCoord(place)}
                         >
                           复制
                         </button>

@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
 
-const AVATAR_KEY = 'urbex-user-avatar-v1';
 const PINNED_KEY = 'urbex-pinned-places-v1';
 const SAVED_ORDER_KEY = 'urbex-saved-places-order-v1';
 const PROFILE_EVENT = 'urbex-user-profile-changed';
@@ -9,60 +8,6 @@ function emitChange(): void {
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent(PROFILE_EVENT));
   }
-}
-
-export function loadCustomAvatar(): string | null {
-  try {
-    const raw = localStorage.getItem(AVATAR_KEY);
-    return raw && raw.startsWith('data:image/') ? raw : null;
-  } catch {
-    return null;
-  }
-}
-
-export async function saveCustomAvatarFromFile(file: File): Promise<string> {
-  const objectUrl = URL.createObjectURL(file);
-  try {
-    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
-      const el = new Image();
-      el.onload = () => resolve(el);
-      el.onerror = () => reject(new Error('无法读取所选头像图片'));
-      el.src = objectUrl;
-    });
-
-    const size = 256;
-    const canvas = document.createElement('canvas');
-    canvas.width = size;
-    canvas.height = size;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) throw new Error('浏览器不支持裁剪头像');
-
-    const srcW = img.naturalWidth || img.width;
-    const srcH = img.naturalHeight || img.height;
-    const crop = Math.min(srcW, srcH);
-    const sx = (srcW - crop) / 2;
-    const sy = (srcH - crop) / 2;
-    ctx.drawImage(img, sx, sy, crop, crop, 0, 0, size, size);
-
-    let dataUrl = canvas.toDataURL('image/webp', 0.86);
-    if (!dataUrl.startsWith('data:image/webp')) {
-      dataUrl = canvas.toDataURL('image/jpeg', 0.86);
-    }
-    localStorage.setItem(AVATAR_KEY, dataUrl);
-    emitChange();
-    return dataUrl;
-  } finally {
-    URL.revokeObjectURL(objectUrl);
-  }
-}
-
-export function clearCustomAvatar(): void {
-  try {
-    localStorage.removeItem(AVATAR_KEY);
-  } catch {
-    // ignore
-  }
-  emitChange();
 }
 
 function loadStringArray(key: string): string[] {
@@ -151,13 +96,11 @@ export function saveSavedPlaceOrder(ids: string[]): string[] {
 }
 
 export function useUserProfile() {
-  const [avatarUrl, setAvatarUrl] = useState<string | null>(() => loadCustomAvatar());
   const [pinnedIds, setPinnedIds] = useState<string[]>(() => loadPinnedPlaceIds());
   const [savedOrderIds, setSavedOrderIds] = useState<string[]>(() => loadSavedPlaceOrder());
 
   useEffect(() => {
     const sync = () => {
-      setAvatarUrl(loadCustomAvatar());
       setPinnedIds(loadPinnedPlaceIds());
       setSavedOrderIds(loadSavedPlaceOrder());
     };
@@ -167,17 +110,6 @@ export function useUserProfile() {
       window.removeEventListener(PROFILE_EVENT, sync);
       window.removeEventListener('storage', sync);
     };
-  }, []);
-
-  const uploadAvatar = useCallback(async (file: File) => {
-    const next = await saveCustomAvatarFromFile(file);
-    setAvatarUrl(next);
-    return next;
-  }, []);
-
-  const resetAvatar = useCallback(() => {
-    clearCustomAvatar();
-    setAvatarUrl(null);
   }, []);
 
   const togglePin = useCallback((placeId: string) => {
@@ -211,11 +143,8 @@ export function useUserProfile() {
   }, []);
 
   return {
-    avatarUrl,
     pinnedIds,
     savedOrderIds,
-    uploadAvatar,
-    resetAvatar,
     togglePin,
     setPinnedOrder,
     addPinnedMany,

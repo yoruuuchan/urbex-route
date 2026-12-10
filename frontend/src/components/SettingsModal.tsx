@@ -1,7 +1,6 @@
 import { useRef, useState } from 'react';
 import {
   AlertTriangle,
-  Camera,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
@@ -12,9 +11,7 @@ import {
   LogOut,
   Map as MapIcon,
   MessageSquareWarning,
-  Moon,
   RotateCcw,
-  Sun,
   Upload,
   X,
 } from 'lucide-react';
@@ -25,16 +22,20 @@ import {
   getStorageRuntimeMode,
   isLocalFirstMode,
 } from '../api/client';
-import type { BackupSummary, MapConfig } from '../api/types';
+import type { BackupSummary, MapConfig, RouteMode } from '../api/types';
+import {
+  useAppPreferences,
+  type CoordFormatPreference,
+  type NavAppPreference,
+  type ThemePreference,
+} from '../utils/appPreferences';
 import { formatTimestamp } from '../utils/format';
 import { shareOrDownloadBlob } from '../utils/sharing';
-import { useUserProfile } from '../utils/userProfile';
-import { LiquidSegmented } from './LiquidSegmented';
+import { LiquidGlassSegmented } from './glass/LiquidGlassSegmented';
+import { LiquidGlassSwitch } from './glass/LiquidGlassSwitch';
 import type { LibrarySection } from './LibraryPanel';
 
 interface SettingsModalProps {
-  theme: 'akari' | 'yoru';
-  onThemeChange: (next: 'akari' | 'yoru') => void;
   mapConfig: MapConfig | null;
   onRestored: () => Promise<void>;
   onOpenLibrary?: (section: LibrarySection) => void;
@@ -49,8 +50,6 @@ interface SettingsModalProps {
 type SettingsPage = 'root' | 'data' | 'map';
 
 export function SettingsModal({
-  theme,
-  onThemeChange,
   mapConfig,
   onRestored,
   onOpenLibrary,
@@ -63,12 +62,10 @@ export function SettingsModal({
 }: SettingsModalProps) {
   const runtimeMode = getStorageRuntimeMode();
   const localFirst = isLocalFirstMode();
-  const { avatarUrl, uploadAvatar, resetAvatar } = useUserProfile();
+  const { prefs, updatePreferences } = useAppPreferences();
   const [page, setPage] = useState<SettingsPage>('root');
-  const avatarInputRef = useRef<HTMLInputElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const geoJsonInputRef = useRef<HTMLInputElement | null>(null);
-  const [avatarFeedback, setAvatarFeedback] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [exportingZip, setExportingZip] = useState(false);
@@ -81,18 +78,6 @@ export function SettingsModal({
   const [confirmOverwrite, setConfirmOverwrite] = useState(false);
   const [restoring, setRestoring] = useState(false);
   const [restoreSuccess, setRestoreSuccess] = useState<string | null>(null);
-
-  const handleAvatarChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
-    try {
-      await uploadAvatar(file);
-      setAvatarFeedback('头像已更新，主页与备注同步生效');
-    } catch (err) {
-      setAvatarFeedback(getFriendlyErrorMessage(err, '头像处理失败'));
-    }
-  };
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -208,22 +193,10 @@ export function SettingsModal({
     }
   };
 
-  const mapSummaryText = mapConfig?.sdk
-    ? mapConfig.placeSearchAvailable
-      ? '当前：高德地图 · 搜地点与算路已启用'
-      : '当前：高德地图底图'
-    : '当前：默认地图 · 可免费接入高德';
+  const mapEngineShort = mapConfig?.sdk ? '高德地图' : '默认地图';
 
   const headerTitle =
     page === 'data' ? '数据与备份' : page === 'map' ? '地图与服务' : '设置';
-  const headerSub =
-    page === 'data'
-      ? '导入导出、完整 ZIP 备份与数据重置'
-      : page === 'map'
-        ? '底图引擎、定位算路与运行状态'
-        : onOpenLibrary
-          ? '外观偏好、地点管理、地图与数据'
-          : '个人外观、地图服务与数据备份';
 
   return (
     <div className="modal-scrim center" onClick={onClose}>
@@ -240,10 +213,7 @@ export function SettingsModal({
                 <ChevronLeft size={18} strokeWidth={2.1} />
               </button>
             )}
-            <div>
-              <h2 className="settings-title">{headerTitle}</h2>
-              <p className="settings-sub">{headerSub}</p>
-            </div>
+            <h2 className="settings-title">{headerTitle}</h2>
           </div>
           <button type="button" className="ya-icon-btn" onClick={onClose} aria-label="关闭设置">
             <X size={18} strokeWidth={1.75} />
@@ -253,97 +223,112 @@ export function SettingsModal({
         <div className="settings-scroll">
           {page === 'root' && (
             <>
-              {/* Appearance & Profile */}
+              {/* 1. Appearance & Material */}
               <section className="settings-block">
-                <div className="settings-block-title">外观与资料</div>
-                <div className="backup-well ya-sunken am-avatar-settings-card">
-                  <div className="am-avatar-settings-row">
-                    <div className="am-avatar-preview">
-                      {avatarUrl ? (
-                        <img src={avatarUrl} alt="当前头像" className="am-avatar-img" />
-                      ) : (
-                        <span className="brand-mark am-avatar-preview-orb" aria-hidden="true" />
-                      )}
+                <div className="settings-block-title">外观与材质</div>
+                <div className="backup-well ya-sunken">
+                  <div className="settings-pref-row">
+                    <div className="backup-row-title" id="settings-glass-label">
+                      液态玻璃材质
                     </div>
-                    <div className="route-grow">
-                      <div className="backup-row-title">个人头像</div>
-                      <div className="backup-row-sub">
-                        同步显示在主页右下角与地点详情「个人备注」旁
-                      </div>
-                    </div>
-                  </div>
-                  <div className="route-toolbar">
-                    <button
-                      type="button"
-                      className="ya-btn ya-btn-secondary ya-btn-sm"
-                      onClick={() => avatarInputRef.current?.click()}
-                    >
-                      <Camera size={14} strokeWidth={1.85} />
-                      <span>{avatarUrl ? '更换头像' : '上传头像'}</span>
-                    </button>
-                    {avatarUrl && (
-                      <button
-                        type="button"
-                        className="ya-btn ya-btn-ghost ya-btn-sm"
-                        onClick={() => {
-                          resetAvatar();
-                          setAvatarFeedback('已恢复默认头像');
-                        }}
-                      >
-                        恢复默认
-                      </button>
-                    )}
-                    <input
-                      ref={avatarInputRef}
-                      type="file"
-                      accept="image/*"
-                      hidden
-                      onChange={handleAvatarChange}
+                    <LiquidGlassSwitch
+                      checked={prefs.glassEnabled}
+                      onChange={(next) => updatePreferences({ glassEnabled: next })}
+                      size="mobile"
+                      ariaLabelledBy="settings-glass-label"
                     />
                   </div>
-                  {avatarFeedback && (
-                    <div role="status" className="backup-feedback ok">
-                      {avatarFeedback}
-                    </div>
-                  )}
 
                   <div className="backup-divider" />
 
-                  <div className="settings-inline-row">
+                  <div className="settings-pref-row">
                     <div className="backup-row-title">外观主题</div>
-                    <LiquidSegmented
-                      className="ya-sunken settings-theme-seg"
+                    <LiquidGlassSegmented<ThemePreference>
+                      className="compact"
                       ariaLabel="外观主题"
-                      value={theme}
-                      onChange={onThemeChange}
+                      value={prefs.themeMode}
+                      onChange={(next) => updatePreferences({ themeMode: next })}
                       options={[
-                        {
-                          value: 'akari',
-                          label: (
-                            <>
-                              <Sun size={14} strokeWidth={1.9} />
-                              <span>浅色</span>
-                            </>
-                          ),
-                        },
-                        {
-                          value: 'yoru',
-                          label: (
-                            <>
-                              <Moon size={14} strokeWidth={1.9} />
-                              <span>深色</span>
-                            </>
-                          ),
-                        },
+                        { value: 'auto', label: '自动' },
+                        { value: 'akari', label: '浅色' },
+                        { value: 'yoru', label: '深色' },
                       ]}
                     />
                   </div>
                 </div>
               </section>
 
-              {/* Categorized Drill-down Navigation */}
+              {/* 2. Map & Travel Preferences */}
               <section className="settings-block">
-                <div className="settings-block-title">{onOpenLibrary ? '功能与数据' : '地图与数据'}</div>
+                <div className="settings-block-title">地图与出行偏好</div>
+                <div className="backup-well ya-sunken">
+                  <div className="settings-pref-row">
+                    <div className="backup-row-title">默认出行方式</div>
+                    <LiquidGlassSegmented<RouteMode>
+                      className="compact"
+                      ariaLabel="默认出行方式"
+                      value={prefs.defaultRouteMode}
+                      onChange={(next) => updatePreferences({ defaultRouteMode: next })}
+                      options={[
+                        { value: 'transit', label: '公交' },
+                        { value: 'walking', label: '步行' },
+                        { value: 'driving', label: '驾车' },
+                      ]}
+                    />
+                  </div>
+
+                  <div className="backup-divider" />
+
+                  <div className="settings-pref-row">
+                    <div className="backup-row-title">默认坐标格式</div>
+                    <LiquidGlassSegmented<CoordFormatPreference>
+                      className="compact"
+                      ariaLabel="默认坐标格式"
+                      value={prefs.coordFormat}
+                      onChange={(next) => updatePreferences({ coordFormat: next })}
+                      options={[
+                        { value: 'gcj02', label: 'GCJ-02' },
+                        { value: 'wgs84', label: 'WGS-84' },
+                      ]}
+                    />
+                  </div>
+
+                  <div className="backup-divider" />
+
+                  <div className="settings-pref-row">
+                    <div className="backup-row-title">默认外部导航</div>
+                    <LiquidGlassSegmented<NavAppPreference>
+                      className="compact"
+                      ariaLabel="默认外部导航"
+                      value={prefs.navApp}
+                      onChange={(next) => updatePreferences({ navApp: next })}
+                      options={[
+                        { value: 'amap', label: '高德' },
+                        { value: 'baidu', label: '百度' },
+                        { value: 'apple', label: '苹果' },
+                      ]}
+                    />
+                  </div>
+
+                  <div className="backup-divider" />
+
+                  <div className="settings-pref-row">
+                    <div className="backup-row-title" id="settings-autolocate-label">
+                      启动时自动定位
+                    </div>
+                    <LiquidGlassSwitch
+                      checked={prefs.autoLocateOnStart}
+                      onChange={(next) => updatePreferences({ autoLocateOnStart: next })}
+                      size="mobile"
+                      ariaLabelledBy="settings-autolocate-label"
+                    />
+                  </div>
+                </div>
+              </section>
+
+              {/* 3. Categorized Drill-down Navigation */}
+              <section className="settings-block">
+                <div className="settings-block-title">服务与数据</div>
                 <div className="backup-well ya-sunken settings-nav-list">
                   {onOpenLibrary && (
                     <>
@@ -357,7 +342,6 @@ export function SettingsModal({
                         </span>
                         <div className="route-grow">
                           <div className="backup-row-title">合集与常用出发点</div>
-                          <div className="backup-row-sub">管理地点合集与路线常用起点</div>
                         </div>
                         <ChevronRight size={15} strokeWidth={1.75} className="route-row-chev" />
                       </button>
@@ -376,8 +360,8 @@ export function SettingsModal({
                     </span>
                     <div className="route-grow">
                       <div className="backup-row-title">地图与服务</div>
-                      <div className="backup-row-sub">{mapSummaryText}</div>
                     </div>
+                    <span className="settings-nav-val">{mapEngineShort}</span>
                     <ChevronRight size={15} strokeWidth={1.75} className="route-row-chev" />
                   </button>
 
@@ -393,7 +377,6 @@ export function SettingsModal({
                     </span>
                     <div className="route-grow">
                       <div className="backup-row-title">数据与备份</div>
-                      <div className="backup-row-sub">GeoJSON 导入导出、完整 ZIP 备份与恢复</div>
                     </div>
                     <ChevronRight size={15} strokeWidth={1.75} className="route-row-chev" />
                   </button>
@@ -419,7 +402,6 @@ export function SettingsModal({
                         </span>
                         <div className="route-grow">
                           <div className="backup-row-title">报告问题</div>
-                          <div className="backup-row-sub">反馈地图定位、空域或界面体验问题</div>
                         </div>
                         <ChevronRight size={15} strokeWidth={1.75} className="route-row-chev" />
                       </button>
@@ -464,7 +446,12 @@ export function SettingsModal({
                       disabled={exporting || importing || restoring}
                       onClick={() => void handleGeoJsonExport()}
                     >
-                      <Download size={14} strokeWidth={1.85} /> {exporting ? '导出中…' : '导出 GeoJSON'}
+                      {exporting ? (
+                        <span className="ya-breathe" />
+                      ) : (
+                        <Download size={14} strokeWidth={1.85} />
+                      )}
+                      <span>{exporting ? '导出中…' : '导出 GeoJSON'}</span>
                     </button>
                     <button
                       type="button"
@@ -472,7 +459,12 @@ export function SettingsModal({
                       disabled={importing || exporting || restoring}
                       onClick={() => geoJsonInputRef.current?.click()}
                     >
-                      <Upload size={14} strokeWidth={1.85} /> {importing ? '导入中…' : '导入 GeoJSON'}
+                      {importing ? (
+                        <span className="ya-breathe" />
+                      ) : (
+                        <Upload size={14} strokeWidth={1.85} />
+                      )}
+                      <span>{importing ? '导入中…' : '导入 GeoJSON'}</span>
                     </button>
                     <input
                       ref={geoJsonInputRef}
@@ -507,7 +499,11 @@ export function SettingsModal({
                       onClick={() => void handleZipExport()}
                       disabled={exportingZip || restoring}
                     >
-                      <Download size={14} strokeWidth={1.85} />
+                      {exportingZip ? (
+                        <span className="ya-breathe" />
+                      ) : (
+                        <Download size={14} strokeWidth={1.85} />
+                      )}
                       <span>{exportingZip ? '打包中…' : '导出 ZIP'}</span>
                     </button>
                   </div>
@@ -527,7 +523,11 @@ export function SettingsModal({
                       onClick={() => fileInputRef.current?.click()}
                       disabled={validating || restoring}
                     >
-                      <Upload size={14} strokeWidth={1.85} />
+                      {validating ? (
+                        <span className="ya-breathe" />
+                      ) : (
+                        <Upload size={14} strokeWidth={1.85} />
+                      )}
                       <span>{validating ? '校验中…' : '选择 ZIP'}</span>
                     </button>
                     <input
@@ -597,7 +597,14 @@ export function SettingsModal({
                           disabled={!confirmOverwrite || restoring || importing}
                           onClick={handleRestore}
                         >
-                          {restoring ? '恢复中…' : '确认覆盖恢复'}
+                          {restoring ? (
+                            <>
+                              <span className="ya-breathe" />
+                              <span>恢复中…</span>
+                            </>
+                          ) : (
+                            '确认覆盖恢复'
+                          )}
                         </button>
                       </div>
                     </div>
@@ -628,7 +635,11 @@ export function SettingsModal({
                         disabled={resettingDemo || restoring}
                         onClick={() => void handleResetDemo()}
                       >
-                        <RotateCcw size={14} strokeWidth={1.85} />
+                        {resettingDemo ? (
+                          <span className="ya-breathe" />
+                        ) : (
+                          <RotateCcw size={14} strokeWidth={1.85} />
+                        )}
                         <span>
                           {resettingDemo
                             ? '处理中…'
@@ -719,24 +730,6 @@ export function SettingsModal({
               )}
             </>
           )}
-        </div>
-
-        <div className="settings-footer">
-          {page !== 'root' ? (
-            <button
-              type="button"
-              className="ya-btn ya-btn-ghost"
-              onClick={() => setPage('root')}
-            >
-              <ChevronLeft size={15} strokeWidth={1.9} />
-              <span>返回设置</span>
-            </button>
-          ) : (
-            <span />
-          )}
-          <button type="button" className="ya-btn ya-btn-primary" onClick={onClose}>
-            完成
-          </button>
         </div>
       </div>
     </div>

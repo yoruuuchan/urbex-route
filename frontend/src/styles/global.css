@@ -564,25 +564,31 @@ a {
   background: var(--ink-3);
 }
 
-/* Calm breathing dot (no spin loaders per design system) */
+/* Crisp circular loading spinner */
 .ya-breathe {
   display: inline-block;
-  width: 7px;
-  height: 7px;
-  border-radius: var(--radius-pill);
-  background: var(--primary-500);
-  animation: ya-inhale 1.5s ease-in-out infinite;
+  width: clamp(13px, 1em, 18px);
+  height: clamp(13px, 1em, 18px);
+  flex-shrink: 0;
+  vertical-align: middle;
+  border-radius: 50%;
+  border: 2px solid color-mix(in srgb, currentColor 22%, transparent);
+  border-top-color: currentColor;
+  border-right-color: color-mix(in srgb, currentColor 62%, transparent);
+  background: transparent;
+  box-sizing: border-box;
+  animation: ya-spin 0.72s linear infinite;
 }
 
-@keyframes ya-inhale {
-  0%,
-  100% {
-    opacity: 0.35;
-    transform: scale(0.82);
+@keyframes ya-spin {
+  to {
+    transform: rotate(360deg);
   }
-  50% {
-    opacity: 1;
-    transform: scale(1.18);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ya-breathe {
+    animation-duration: 1.6s;
   }
 }
 

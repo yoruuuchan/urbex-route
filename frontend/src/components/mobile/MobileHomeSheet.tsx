@@ -12,7 +12,9 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
+  Copy,
   FolderOpen,
+  Image as ImageIcon,
   MapPin,
   MessageSquareWarning,
   MoreHorizontal,
@@ -48,6 +50,7 @@ import { GlassMenu } from '../glass/GlassMenu';
 import { LiquidGlassLayer } from '../glass/LiquidGlassLayer';
 import { EditablePlacesList } from './EditablePlacesList';
 import { PinPlacesSheet } from './PinPlacesSheet';
+import { RouteCardContextMenu, type RouteCardMenuTarget } from './RouteCardContextMenu';
 
 export type MobileHomeSnap = 'collapsed' | 'half' | 'expanded';
 export interface MobileHomeVisualState {
@@ -71,7 +74,7 @@ interface MobileHomeSheetProps {
   onOpenAddSheet: () => void;
   onOpenLibrary: (section: 'collections' | 'departures') => void;
   onOpenRoutePlanner: () => void;
-  onOpenSavedRoutes: () => void;
+  onOpenSavedRoutes: (routeId?: string) => void;
   onSelectPlace: (placeId: string) => void;
   basket: Basket;
   basketIds: Set<string>;
@@ -83,8 +86,12 @@ interface MobileHomeSheetProps {
   onClearRecentScope: (scope: RecentTimeBucket) => void;
   onSharePlaceSummary: (placeId: string, fallbackName: string) => void;
   onDeletePlaces: (targets: Array<{ id: string; name: string }>) => Promise<void>;
-  onShareMyLocation: () => Promise<void>;
-  onMarkMyLocation: () => Promise<void>;
+  onDeleteSavedRoute: (routeId: string, title: string) => Promise<void>;
+  onClearBasket: () => Promise<void>;
+  onShareSavedRoute: (routeId: string, title: string) => Promise<void>;
+  onShareBasket: () => Promise<void>;
+  onShareMyLocationImage: () => Promise<void>;
+  onCopyMyLocationName: () => Promise<boolean>;
   onOpenFeedback: () => void;
   onToast: (message: string, tone?: 'ok' | 'info' | 'error') => void;
   onVisualStateChange?: (state: MobileHomeVisualState) => void;
@@ -145,15 +152,18 @@ export function MobileHomeSheet({
   onClearRecentScope,
   onSharePlaceSummary,
   onDeletePlaces,
-  onShareMyLocation,
-  onMarkMyLocation,
+  onDeleteSavedRoute,
+  onClearBasket,
+  onShareSavedRoute,
+  onShareBasket,
+  onShareMyLocationImage,
+  onCopyMyLocationName,
   onOpenFeedback,
   onToast,
   onVisualStateChange,
 }: MobileHomeSheetProps) {
   const [subview, setSubview] = useState<HomeSubview>('home');
   const {
-    avatarUrl,
     pinnedIds,
     savedOrderIds,
     togglePin,
@@ -168,17 +178,23 @@ export function MobileHomeSheet({
   const [dragging, setDragging] = useState(false);
   const [settling, setSettling] = useState(false);
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+  const [routeMenu, setRouteMenu] = useState<RouteCardMenuTarget | null>(null);
   const [editingSubview, setEditingSubview] = useState<'places-pinned' | 'places-saved' | null>(null);
   const [multiSelectMode, setMultiSelectMode] = useState(false);
   const [selectedEditIds, setSelectedEditIds] = useState<Set<string>>(() => new Set());
   const [pinSheetOpen, setPinSheetOpen] = useState(false);
-  const [pendingDelete, setPendingDelete] = useState<{
-    scope: 'places-pinned' | 'places-saved';
-    items: PlaceSummary[];
-  } | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<
+    | { scope: 'places-pinned' | 'places-saved'; items: PlaceSummary[] }
+    | { scope: 'route-saved'; routeId: string; title: string }
+    | { scope: 'route-basket'; count: number }
+    | null
+  >(null);
   const [deletingPending, setDeletingPending] = useState(false);
-  const [locActionBusy, setLocActionBusy] = useState<'share' | 'mark' | null>(null);
+  const [shareLocMenuOpen, setShareLocMenuOpen] = useState(false);
+  const [shareLocBusy, setShareLocBusy] = useState<'image' | 'copy' | null>(null);
+  const [shareLocCopied, setShareLocCopied] = useState(false);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const shareLocCopiedTimerRef = useRef<number | null>(null);
   const versionTapsRef = useRef<{ count: number; lastTap: number }>({ count: 0, lastTap: 0 });
   const dragRef = useRef<{
     pointerId: number;
@@ -203,6 +219,8 @@ export function MobileHomeSheet({
     if (snap === 'collapsed') {
       setSubview('home');
       setOpenMenuId(null);
+      setRouteMenu(null);
+      setShareLocMenuOpen(false);
       setEditingSubview(null);
       setMultiSelectMode(false);
       setSelectedEditIds(new Set());
@@ -212,6 +230,8 @@ export function MobileHomeSheet({
   }, [snap]);
 
   useEffect(() => {
+    setRouteMenu(null);
+    setShareLocMenuOpen(false);
     if (editingSubview && editingSubview !== subview) {
       setEditingSubview(null);
       setMultiSelectMode(false);
@@ -224,15 +244,24 @@ export function MobileHomeSheet({
   }, [subview, editingSubview]);
 
   useEffect(() => {
-    if (!openMenuId) return;
+    if (!openMenuId && !shareLocMenuOpen) return;
     const onDocPointer = (e: PointerEvent) => {
       if (e.target instanceof Element && !e.target.closest('.am-more-wrap')) {
         setOpenMenuId(null);
+        setShareLocMenuOpen(false);
       }
     };
     document.addEventListener('pointerdown', onDocPointer);
     return () => document.removeEventListener('pointerdown', onDocPointer);
-  }, [openMenuId]);
+  }, [openMenuId, shareLocMenuOpen]);
+
+  useEffect(() => {
+    return () => {
+      if (shareLocCopiedTimerRef.current !== null) {
+        window.clearTimeout(shareLocCopiedTimerRef.current);
+      }
+    };
+  }, []);
 
   const heights = useMemo(() => getSnapHeights(viewportH), [viewportH]);
   const opaqueHeight = clamp(viewportH * OPAQUE_VIEWPORT_RATIO, heights.collapsed + 1, heights.expanded);
@@ -393,6 +422,29 @@ export function MobileHomeSheet({
 
   const handleConfirmPendingDelete = useCallback(async () => {
     if (!pendingDelete || deletingPending) return;
+
+    if (pendingDelete.scope === 'route-saved') {
+      setDeletingPending(true);
+      try {
+        await onDeleteSavedRoute(pendingDelete.routeId, pendingDelete.title);
+        setPendingDelete(null);
+      } finally {
+        setDeletingPending(false);
+      }
+      return;
+    }
+
+    if (pendingDelete.scope === 'route-basket') {
+      setDeletingPending(true);
+      try {
+        await onClearBasket();
+        setPendingDelete(null);
+      } finally {
+        setDeletingPending(false);
+      }
+      return;
+    }
+
     const { scope, items } = pendingDelete;
     const ids = items.map((item) => item.id);
     if (ids.length === 0) {
@@ -437,7 +489,16 @@ export function MobileHomeSheet({
     } finally {
       setDeletingPending(false);
     }
-  }, [pendingDelete, deletingPending, removePinnedMany, multiSelectMode, onToast, onDeletePlaces]);
+  }, [
+    pendingDelete,
+    deletingPending,
+    onDeleteSavedRoute,
+    onClearBasket,
+    removePinnedMany,
+    multiSelectMode,
+    onToast,
+    onDeletePlaces,
+  ]);
 
   const allEditableSelected =
     activeEditablePlaces.length > 0 &&
@@ -493,6 +554,20 @@ export function MobileHomeSheet({
 
   const confirmDialogCopy = useMemo(() => {
     if (!pendingDelete) return null;
+    if (pendingDelete.scope === 'route-saved') {
+      return {
+        title: `删除路线「${pendingDelete.title}」？`,
+        description: '删除后无法恢复，路线内的地点仍会保留在你的收藏中。',
+        confirmLabel: '删除',
+      };
+    }
+    if (pendingDelete.scope === 'route-basket') {
+      return {
+        title: '清空待规划路线清单？',
+        description: `将移除清单中的 ${pendingDelete.count} 个待规划地点，不会删除地点本身。`,
+        confirmLabel: '清空',
+      };
+    }
     const { scope, items } = pendingDelete;
     const count = items.length;
     if (scope === 'places-pinned') {
@@ -626,9 +701,40 @@ export function MobileHomeSheet({
     return cards;
   }, [basket, savedRoutes, places, placeCoverById]);
 
+  const openRouteCardMenu = useCallback(
+    (
+      event: React.MouseEvent<HTMLButtonElement>,
+      card: { id: string; kind: 'basket' | 'saved'; title: string; count: number },
+    ) => {
+      event.stopPropagation();
+      setOpenMenuId(null);
+      if (routeMenu?.cardId === card.id) {
+        setRouteMenu(null);
+        return;
+      }
+      const rect = event.currentTarget.getBoundingClientRect();
+      setRouteMenu({
+        cardId: card.id,
+        kind: card.kind,
+        title: card.title,
+        count: card.count,
+        anchorRect: {
+          left: rect.left,
+          top: rect.top,
+          right: rect.right,
+          bottom: rect.bottom,
+          width: rect.width,
+          height: rect.height,
+        },
+      });
+    },
+    [routeMenu?.cardId],
+  );
+
   const handleGrabPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!e.isPrimary || e.button !== 0) return;
     if (e.target instanceof Element && e.target.closest('button, input, a')) return;
+    setRouteMenu(null);
     settleAnimation.current?.stop();
     dragRef.current = {
       pointerId: e.pointerId,
@@ -952,16 +1058,23 @@ export function MobileHomeSheet({
 
             <button
               type="button"
-              className={`am-avatar-btn ${avatarUrl ? 'has-photo' : ''}`}
+              className="am-settings-gear-btn"
               onClick={onOpenSettings}
-              aria-label="设置与个人头像"
-              title="设置与个人头像"
+              aria-label="打开设置"
+              title="设置"
             >
-              {avatarUrl ? (
-                <img src={avatarUrl} alt="我的头像" className="am-avatar-img" />
-              ) : (
-                <span className="brand-mark am-avatar-mark" aria-hidden="true" />
-              )}
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.95"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <circle cx="12" cy="12" r="3.2" />
+                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+              </svg>
             </button>
           </div>
         ) : isEditingPlaces ? (
@@ -1326,7 +1439,7 @@ export function MobileHomeSheet({
                       type="button"
                       className="am-route-row-main"
                       onClick={() =>
-                        card.kind === 'basket' ? onOpenRoutePlanner() : onOpenSavedRoutes()
+                        card.kind === 'basket' ? onOpenRoutePlanner() : onOpenSavedRoutes(card.id)
                       }
                     >
                       <span
@@ -1346,11 +1459,11 @@ export function MobileHomeSheet({
                     </button>
                     <button
                       type="button"
-                      className="am-row-more-btn"
-                      aria-label={`打开${card.title}`}
-                      onClick={() =>
-                        card.kind === 'basket' ? onOpenRoutePlanner() : onOpenSavedRoutes()
-                      }
+                      className={`am-row-more-btn${routeMenu?.cardId === card.id ? ' is-menu-open' : ''}`}
+                      aria-label={`更多操作：${card.title}`}
+                      aria-haspopup="menu"
+                      aria-expanded={routeMenu?.cardId === card.id}
+                      onClick={(e) => openRouteCardMenu(e, card)}
                     >
                       <MoreHorizontal size={18} strokeWidth={2.2} />
                     </button>
@@ -1481,15 +1594,16 @@ export function MobileHomeSheet({
                       key={card.id}
                       className="am-guide-card"
                       onClick={() =>
-                        card.kind === 'basket' ? onOpenRoutePlanner() : onOpenSavedRoutes()
+                        card.kind === 'basket' ? onOpenRoutePlanner() : onOpenSavedRoutes(card.id)
                       }
                       role="button"
                       tabIndex={0}
                       onKeyDown={(e) => {
+                        if (e.target !== e.currentTarget) return;
                         if (e.key === 'Enter' || e.key === ' ') {
                           e.preventDefault();
                           if (card.kind === 'basket') onOpenRoutePlanner();
-                          else onOpenSavedRoutes();
+                          else onOpenSavedRoutes(card.id);
                         }
                       }}
                     >
@@ -1503,9 +1617,16 @@ export function MobileHomeSheet({
                           <Route size={32} strokeWidth={1.6} className="am-guide-cover-ico" />
                         )}
                         <div className="am-guide-cover-fade" aria-hidden="true" />
-                        <span className="am-guide-card-more" aria-hidden="true">
+                        <button
+                          type="button"
+                          className={`am-guide-card-more${routeMenu?.cardId === card.id ? ' is-menu-open' : ''}`}
+                          aria-label={`更多操作：${card.title}`}
+                          aria-haspopup="menu"
+                          aria-expanded={routeMenu?.cardId === card.id}
+                          onClick={(e) => openRouteCardMenu(e, card)}
+                        >
                           <MoreHorizontal size={15} strokeWidth={2.2} />
-                        </span>
+                        </button>
                       </div>
                       <div className="am-guide-meta">
                         <div className="am-guide-title">{card.title}</div>
@@ -1516,33 +1637,81 @@ export function MobileHomeSheet({
                 </div>
               </section>
 
-              {/* 4. 底部操作胶囊与版本入口（1:1 对齐苹果地图图2：3 个全宽胶囊 + 居中灰字底栏） */}
+              {/* 4. 底部操作胶囊与版本入口（「标记我的位置」已移入「添加地点」） */}
               <section className="am-bottom-actions">
-                <button
-                  type="button"
-                  className="am-home-pill-btn"
-                  disabled={locActionBusy !== null}
-                  onClick={() => {
-                    setLocActionBusy('share');
-                    void onShareMyLocation().finally(() => setLocActionBusy(null));
-                  }}
-                >
-                  <Share size={20} strokeWidth={2.1} />
-                  <span>{locActionBusy === 'share' ? '正在获取位置…' : '共享我的位置'}</span>
-                </button>
+                <div className="am-more-wrap am-share-loc-wrap">
+                  <button
+                    type="button"
+                    className={`am-home-pill-btn ${shareLocCopied ? 'is-copied' : ''}`}
+                    disabled={shareLocBusy !== null}
+                    aria-haspopup="menu"
+                    aria-expanded={shareLocMenuOpen}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setOpenMenuId(null);
+                      setRouteMenu(null);
+                      setShareLocMenuOpen((prev) => !prev);
+                    }}
+                  >
+                    {shareLocBusy !== null ? (
+                      <span className="ya-breathe" />
+                    ) : shareLocCopied ? (
+                      <Check size={20} strokeWidth={2.4} />
+                    ) : (
+                      <Share size={20} strokeWidth={2.1} />
+                    )}
+                    <span>
+                      {shareLocBusy === 'image'
+                        ? '正在生成位置卡片…'
+                        : shareLocBusy === 'copy'
+                          ? '正在获取当前位置…'
+                          : shareLocCopied
+                            ? '已复制地点名称'
+                            : '共享我的位置'}
+                    </span>
+                  </button>
 
-                <button
-                  type="button"
-                  className="am-home-pill-btn"
-                  disabled={locActionBusy !== null}
-                  onClick={() => {
-                    setLocActionBusy('mark');
-                    void onMarkMyLocation().finally(() => setLocActionBusy(null));
-                  }}
-                >
-                  <MapPin size={20} strokeWidth={2.1} />
-                  <span>{locActionBusy === 'mark' ? '正在定位落针…' : '标记我的位置'}</span>
-                </button>
+                  <GlassMenu open={shareLocMenuOpen} className="am-popover-menu am-share-loc-menu">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="am-popover-item"
+                      onClick={() => {
+                        setShareLocMenuOpen(false);
+                        setShareLocBusy('image');
+                        void onShareMyLocationImage().finally(() => setShareLocBusy(null));
+                      }}
+                    >
+                      <ImageIcon size={15} strokeWidth={2} />
+                      <span>分享地点图片</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="am-popover-item"
+                      onClick={() => {
+                        setShareLocMenuOpen(false);
+                        setShareLocBusy('copy');
+                        void onCopyMyLocationName()
+                          .then((copied) => {
+                            if (!copied) return;
+                            setShareLocCopied(true);
+                            if (shareLocCopiedTimerRef.current !== null) {
+                              window.clearTimeout(shareLocCopiedTimerRef.current);
+                            }
+                            shareLocCopiedTimerRef.current = window.setTimeout(
+                              () => setShareLocCopied(false),
+                              2200,
+                            );
+                          })
+                          .finally(() => setShareLocBusy(null));
+                      }}
+                    >
+                      <Copy size={15} strokeWidth={2} />
+                      <span>复制地点名称</span>
+                    </button>
+                  </GlassMenu>
+                </div>
 
                 <div className="am-split-pill-row">
                   <button
@@ -1559,7 +1728,11 @@ export function MobileHomeSheet({
                     disabled={checkingUpdate}
                     onClick={() => void handleCheckUpdate()}
                   >
-                    <RefreshCw size={18} strokeWidth={2.1} className={checkingUpdate ? 'am-spin' : ''} />
+                    {checkingUpdate ? (
+                      <span className="ya-breathe" />
+                    ) : (
+                      <RefreshCw size={18} strokeWidth={2.1} />
+                    )}
                     <span>{checkingUpdate ? '检查中…' : '检查更新'}</span>
                   </button>
                 </div>
@@ -1744,6 +1917,33 @@ export function MobileHomeSheet({
         }}
         onOpenAddNewPlace={onOpenAddSheet}
         onClose={() => setPinSheetOpen(false)}
+      />
+
+      {/* 路线清单卡片「•••」液态玻璃浮层菜单 */}
+      <RouteCardContextMenu
+        target={routeMenu}
+        onClose={() => setRouteMenu(null)}
+        onDelete={(target) => {
+          if (target.kind === 'saved') {
+            setPendingDelete({
+              scope: 'route-saved',
+              routeId: target.cardId,
+              title: target.title,
+            });
+          } else if (target.count > 0) {
+            setPendingDelete({
+              scope: 'route-basket',
+              count: target.count,
+            });
+          }
+        }}
+        onShare={(target) => {
+          if (target.kind === 'saved') {
+            void onShareSavedRoute(target.cardId, target.title);
+          } else {
+            void onShareBasket();
+          }
+        }}
       />
 
       {/* 删除 / 取消置顶 玻璃样式交互确认框 */}

@@ -19,7 +19,7 @@ export function RouteResults({ plan, retrying, onRetry, onFocusCoordinate }: Pro
   const allOk = plan.legs.length > 0 && failed === 0;
 
   return (
-    <section className="route-results" aria-label="算路结果" aria-live="polite">
+    <section className="am-route-results" aria-label="算路结果" aria-live="polite">
       {plan.omittedStopIds.length > 0 && (
         <div className="route-omitted-banner">
           <AlertTriangle size={14} strokeWidth={2} />
@@ -28,41 +28,41 @@ export function RouteResults({ plan, retrying, onRetry, onFocusCoordinate }: Pro
       )}
 
       {plan.legs.length === 0 ? (
-        <div className="route-empty-well ya-sunken">
+        <div className="am-route-card am-route-empty-card">
           <span>没有可计算的路段，请添加或替换途经地点</span>
         </div>
       ) : (
-        <>
-          {/* Decision summary card */}
-          <div className="route-result-summary ya-sunken">
-            <div className="route-summary-top">
-              <span className="route-summary-label">
-                <Clock size={14} strokeWidth={1.85} />
+        <div className="am-route-card am-route-results-card">
+          {/* Decision summary header */}
+          <div className="am-route-summary-block">
+            <div className="am-route-summary-top">
+              <span className="am-route-summary-label">
+                <Clock size={14} strokeWidth={2} />
                 <span>{failed ? '已知路段合计' : '预计总交通时间'}</span>
               </span>
-              <span className={`ya-badge ${allOk ? 'success' : 'warning'}`}>
-                已计算 {estimates.length} / {plan.legs.length} 段
+              <span className={`am-route-pill-tag ${allOk ? 'ok' : 'warn'}`}>
+                {estimates.length} / {plan.legs.length} 段
               </span>
             </div>
 
             {estimates.length > 0 ? (
-              <div className="route-summary-metrics">
-                <strong className="route-summary-duration">{formatRouteDuration(seconds)}</strong>
-                <span className="route-summary-distance ya-mono">总程 {formatDistance(meters)}</span>
+              <div className="am-route-summary-metrics">
+                <strong className="am-route-summary-duration">{formatRouteDuration(seconds)}</strong>
+                <span className="am-route-summary-distance ya-mono">总程 {formatDistance(meters)}</span>
               </div>
             ) : (
-              <div className="route-summary-empty">暂未算出任何路段，可单独重试下方路段</div>
+              <div className="am-route-summary-warn">暂未算出任何路段，可单独重试下方路段</div>
             )}
 
-            {failed > 0 && (
-              <p className="route-summary-warn">
+            {failed > 0 && estimates.length > 0 && (
+              <p className="am-route-summary-warn">
                 另有 {failed} 段未算出，不影响其余路段参考
               </p>
             )}
           </div>
 
-          {/* Real vertical timeline rail (yoru-and-akari convention) */}
-          <ol className="route-leg-rail">
+          {/* Leg breakdown timeline */}
+          <ol className="am-route-legs-list">
             {plan.legs.map((leg, index) => {
               const hasEstimate = Boolean(leg.estimate);
               const isRetrying = retrying === index;
@@ -70,53 +70,53 @@ export function RouteResults({ plan, retrying, onRetry, onFocusCoordinate }: Pro
               return (
                 <li
                   key={`${leg.origin.name}-${leg.destination.name}-${index}`}
-                  className={`route-leg-node ${hasEstimate ? 'ok' : 'failed'}`}
+                  className={`am-route-leg-row ${hasEstimate ? 'ok' : 'failed'}`}
                 >
                   <span
-                    className={`route-leg-dot ${hasEstimate ? 'primary' : 'warning'}`}
+                    className={`am-route-leg-dot ${hasEstimate ? 'ok' : 'warn'}`}
                     aria-hidden="true"
                   />
-                  <div className="route-leg-card">
-                    <div className="route-leg-head">
+                  <div className="am-route-leg-body">
+                    <div className="am-route-leg-head">
                       {destCoord && onFocusCoordinate ? (
                         <button
                           type="button"
-                          className="route-leg-title-btn"
+                          className="am-route-leg-title-btn"
                           onClick={() => onFocusCoordinate(destCoord.lng, destCoord.lat)}
                           title={`在地图定位「${leg.destination.name}」`}
                         >
                           <span>{leg.origin.name}</span>
-                          <span className="route-leg-arrow">→</span>
+                          <span className="am-route-leg-arrow">→</span>
                           <span>{leg.destination.name}</span>
                         </button>
                       ) : (
-                        <div className="route-leg-title">
+                        <div className="am-route-leg-title">
                           <span>{leg.origin.name}</span>
-                          <span className="route-leg-arrow">→</span>
+                          <span className="am-route-leg-arrow">→</span>
                           <span>{leg.destination.name}</span>
                         </div>
                       )}
 
                       {leg.estimate && (
-                        <span className="route-leg-time ya-mono">
+                        <span className="am-route-leg-time ya-mono">
                           {formatRouteDuration(leg.estimate.durationSeconds)}
                         </span>
                       )}
                     </div>
 
                     {leg.waypoints.length > 0 && (
-                      <div className="route-leg-waypoints">
+                      <div className="am-route-leg-sub">
                         经 {leg.waypoints.map((point) => point.name).join(' → ')}
                       </div>
                     )}
 
                     {leg.estimate ? (
-                      <div className="route-leg-meta">
+                      <div className="am-route-leg-meta">
                         <span className="ya-mono">{formatDistance(leg.estimate.distanceMeters)}</span>
                         {leg.estimate.transitLines.length > 0 && (
-                          <div className="route-transit-chips">
+                          <div className="am-route-transit-chips">
                             {leg.estimate.transitLines.map((line, i) => (
-                              <span key={`${line}-${i}`} className="route-transit-chip">
+                              <span key={`${line}-${i}`} className="am-route-transit-chip">
                                 {line}
                               </span>
                             ))}
@@ -124,8 +124,8 @@ export function RouteResults({ plan, retrying, onRetry, onFocusCoordinate }: Pro
                         )}
                       </div>
                     ) : (
-                      <div className="route-leg-error-row">
-                        <span className="route-leg-issue">
+                      <div className="am-route-leg-error">
+                        <span className="am-route-leg-issue">
                           <AlertTriangle size={13} strokeWidth={2} />
                           <span>
                             {leg.issue ? getRouteIssueMessage(leg.issue.code) : '暂时没有算出路线'}
@@ -133,7 +133,7 @@ export function RouteResults({ plan, retrying, onRetry, onFocusCoordinate }: Pro
                         </span>
                         <button
                           type="button"
-                          className="ya-btn ya-btn-secondary ya-btn-sm"
+                          className="am-route-retry-btn"
                           aria-label={`重试第 ${index + 1} 段`}
                           disabled={retrying !== null}
                           onClick={() => onRetry(index)}
@@ -141,7 +141,7 @@ export function RouteResults({ plan, retrying, onRetry, onFocusCoordinate }: Pro
                           {isRetrying ? (
                             <span className="ya-breathe" />
                           ) : (
-                            <RotateCcw size={13} strokeWidth={1.85} />
+                            <RotateCcw size={13} strokeWidth={2} />
                           )}
                           <span>{isRetrying ? '重试中…' : '重试'}</span>
                         </button>
@@ -152,7 +152,7 @@ export function RouteResults({ plan, retrying, onRetry, onFocusCoordinate }: Pro
               );
             })}
           </ol>
-        </>
+        </div>
       )}
     </section>
   );

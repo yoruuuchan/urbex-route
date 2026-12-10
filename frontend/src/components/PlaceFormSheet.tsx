@@ -543,7 +543,7 @@ export function PlaceFormSheet({
                 title={mode === 'create' ? '保存地点' : '保存修改'}
               >
                 {saving ? (
-                  <span className="ya-breathe" style={{ background: '#ffffff' }} />
+                  <span className="ya-breathe" />
                 ) : (
                   <Check size={19} strokeWidth={2.5} />
                 )}
@@ -669,7 +669,14 @@ export function PlaceFormSheet({
                         onClick={() => void handlePoiSearch(poiPage + 1)}
                         disabled={poiLoading}
                       >
-                        {poiLoading ? '加载中…' : '加载更多结果'}
+                        {poiLoading ? (
+                          <>
+                            <span className="ya-breathe" />
+                            <span>加载中…</span>
+                          </>
+                        ) : (
+                          '加载更多结果'
+                        )}
                       </button>
                     )}
                   </div>
@@ -945,7 +952,11 @@ export function PlaceFormSheet({
                   onClick={() => void handleExtractShareText()}
                   disabled={extracting || !shareText.trim()}
                 >
-                  <Sparkles size={13} strokeWidth={1.85} />
+                  {extracting ? (
+                    <span className="ya-breathe" />
+                  ) : (
+                    <Sparkles size={13} strokeWidth={1.85} />
+                  )}
                   <span>{extracting ? '识别中…' : '识别链接'}</span>
                 </button>
                 {extractFallback && (
@@ -1089,7 +1100,7 @@ export function PlaceFormSheet({
               >
                 {saving ? (
                   <>
-                    <span className="ya-breathe" style={{ background: 'currentColor' }} />
+                    <span className="ya-breathe" />
                     <span>保存中…</span>
                   </>
                 ) : savedPlaceId ? (
@@ -1121,7 +1132,7 @@ export function PlaceFormSheet({
               >
                 {saving ? (
                   <>
-                    <span className="ya-breathe" style={{ background: 'currentColor' }} />
+                    <span className="ya-breathe" />
                     <span>保存中…</span>
                   </>
                 ) : savedPlaceId ? (

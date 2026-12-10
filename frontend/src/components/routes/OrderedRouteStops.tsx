@@ -1,11 +1,14 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { motion } from 'motion/react';
-import { AlertTriangle, GripVertical, Pencil, X } from 'lucide-react';
-import type { RouteLocation } from '../../api/types';
+import { AlertTriangle, GripVertical, Minus, MoreHorizontal, Pencil, Trash2 } from 'lucide-react';
+import type { PlaceSummary, RouteLocation } from '../../api/types';
 import { GLASS_SPRING } from '../../utils/glassOptics';
+import { GlassMenu } from '../glass/GlassMenu';
 
 interface Props {
   places: RouteLocation[];
+  placeMetaById?: Map<string, PlaceSummary>;
+  reordering?: boolean;
   onMove: (from: number, to: number) => void;
   onReplace: (index: number) => void;
   onRemove: (index: number) => void;
@@ -14,6 +17,8 @@ interface Props {
 
 export function OrderedRouteStops({
   places,
+  placeMetaById,
+  reordering = false,
   onMove,
   onReplace,
   onRemove,
@@ -22,6 +27,22 @@ export function OrderedRouteStops({
   const list = useRef<HTMLOListElement>(null);
   const drag = useRef<{ index: number; pointer: number } | null>(null);
   const [draggingIndex, setDraggingIndex] = useState<number | null>(null);
+  const [openMenuKey, setOpenMenuKey] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (reordering) setOpenMenuKey(null);
+  }, [reordering]);
+
+  useEffect(() => {
+    if (!openMenuKey) return;
+    const onDocPointer = (e: PointerEvent) => {
+      if (e.target instanceof Element && !e.target.closest('.am-more-wrap')) {
+        setOpenMenuKey(null);
+      }
+    };
+    document.addEventListener('pointerdown', onDocPointer);
+    return () => document.removeEventListener('pointerdown', onDocPointer);
+  }, [openMenuKey]);
 
   const stopDragging = () => {
     drag.current = null;
@@ -30,7 +51,7 @@ export function OrderedRouteStops({
 
   return (
     <ol
-      className="basket-list ya-sunken route-stops"
+      className={`am-route-stops-list ${reordering ? 'is-reordering' : ''}`}
       ref={list}
       onPointerMove={(event) => {
         const held = drag.current;
@@ -52,87 +73,132 @@ export function OrderedRouteStops({
       {places.map((place, index) => {
         const deleted = !place.amapCoordinate;
         const isDragging = draggingIndex === index;
+        const placeId = place.endpoint.kind === 'place' ? place.endpoint.placeId : null;
+        const meta = placeId ? placeMetaById?.get(placeId) : undefined;
+        const subtitle = deleted
+          ? '已删除 · 算路时自动跳过'
+          : [meta?.category, meta?.address].filter(Boolean).join(' · ') || '途经地点';
+        const rowKey = placeId ?? `${place.name}-${index}`;
+        const menuOpen = openMenuKey === rowKey;
+
         return (
           <motion.li
             layout="position"
             animate={
               isDragging
-                ? { scale: 1.03, y: -2, zIndex: 12 }
+                ? { scale: 1.02, y: -2, zIndex: 12 }
                 : { scale: 1, y: 0, zIndex: 1 }
             }
             transition={{ layout: GLASS_SPRING, scale: GLASS_SPRING, y: GLASS_SPRING }}
-            className={`basket-item route-stop ${isDragging ? 'dragging' : ''} ${deleted ? 'deleted' : ''}`}
+            className={`am-route-stop-row ${isDragging ? 'dragging' : ''} ${deleted ? 'deleted' : ''}`}
             data-route-index={index}
-            key={place.endpoint.kind === 'place' ? place.endpoint.placeId : `${place.name}-${index}`}
+            key={rowKey}
           >
-            <button
-              type="button"
-              className="ya-icon-btn route-grip"
-              aria-label={`调整「${place.name}」的顺序`}
-              title="拖动或使用上下方向键调整顺序"
-              onPointerDown={(event) => {
-                if (!event.isPrimary || event.button !== 0) return;
-                drag.current = { index, pointer: event.pointerId };
-                setDraggingIndex(index);
-                list.current?.setPointerCapture(event.pointerId);
-              }}
-              onKeyDown={(event) => {
-                if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
-                const next = index + (event.key === 'ArrowUp' ? -1 : 1);
-                if (next >= 0 && next < places.length) {
-                  event.preventDefault();
-                  onMove(index, next);
-                }
-              }}
-            >
-              <GripVertical size={16} strokeWidth={1.75} />
-            </button>
+            {reordering && (
+              <button
+                type="button"
+                className="am-route-minus-btn"
+                aria-label={`移除「${place.name}」`}
+                onClick={() => onRemove(index)}
+              >
+                <Minus size={13} strokeWidth={2.8} />
+              </button>
+            )}
 
-            <span className={`basket-index ya-mono ${deleted ? 'deleted' : ''}`}>
+            <span className={`am-route-node-dot step ya-mono ${deleted ? 'deleted' : ''}`}>
               {index + 1}
             </span>
 
-            {place.amapCoordinate && onFocusCoordinate ? (
+            {place.amapCoordinate && onFocusCoordinate && !reordering ? (
               <button
                 type="button"
-                className="route-stop-main"
-                onClick={() => onFocusCoordinate(place.amapCoordinate!.lng, place.amapCoordinate!.lat)}
+                className="am-route-stop-main"
+                onClick={() => {
+                  setOpenMenuKey(null);
+                  onFocusCoordinate(place.amapCoordinate!.lng, place.amapCoordinate!.lat);
+                }}
                 title="在地图查看该站位置"
               >
-                <span className="basket-item-name">{place.name}</span>
+                <span className="am-route-row-title">{place.name}</span>
+                <span className="am-route-row-sub">{subtitle}</span>
               </button>
             ) : (
-              <div className="route-grow">
-                <div className="basket-item-name">{place.name}</div>
-                {deleted && (
-                  <span className="route-deleted-note">
-                    <AlertTriangle size={12} strokeWidth={2} />
-                    <span>已删除 · 算路时跳过</span>
-                  </span>
-                )}
+              <div className="am-route-stop-main static">
+                <span className="am-route-row-title">{place.name}</span>
+                <span className={`am-route-row-sub ${deleted ? 'warn' : ''}`}>
+                  {deleted && <AlertTriangle size={12} strokeWidth={2} />}
+                  <span>{subtitle}</span>
+                </span>
               </div>
             )}
 
-            <div className="route-stop-actions">
+            {reordering ? (
               <button
                 type="button"
-                className="ya-icon-btn compact"
-                aria-label={`替换「${place.name}」`}
-                title="替换为其他地点"
-                onClick={() => onReplace(index)}
+                className="am-route-grip-btn"
+                aria-label={`拖动调整「${place.name}」的顺序`}
+                title="拖动或使用上下方向键调整顺序"
+                onPointerDown={(event) => {
+                  if (!event.isPrimary || event.button !== 0) return;
+                  drag.current = { index, pointer: event.pointerId };
+                  setDraggingIndex(index);
+                  try {
+                    list.current?.setPointerCapture(event.pointerId);
+                  } catch {
+                    // ignore if pointer capture unavailable
+                  }
+                }}
+                onKeyDown={(event) => {
+                  if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+                  const next = index + (event.key === 'ArrowUp' ? -1 : 1);
+                  if (next >= 0 && next < places.length) {
+                    event.preventDefault();
+                    onMove(index, next);
+                  }
+                }}
               >
-                <Pencil size={14} strokeWidth={1.75} />
+                <GripVertical size={18} strokeWidth={2} />
               </button>
-              <button
-                type="button"
-                className="ya-icon-btn compact"
-                aria-label={`移除「${place.name}」`}
-                title="从路线移除"
-                onClick={() => onRemove(index)}
-              >
-                <X size={14} strokeWidth={1.75} />
-              </button>
-            </div>
+            ) : (
+              <div className="am-more-wrap">
+                <button
+                  type="button"
+                  className="am-row-more-btn"
+                  aria-label={`更多操作：${place.name}`}
+                  aria-expanded={menuOpen}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setOpenMenuKey(menuOpen ? null : rowKey);
+                  }}
+                >
+                  <MoreHorizontal size={19} strokeWidth={2.2} />
+                </button>
+                <GlassMenu open={menuOpen} className="am-popover-menu">
+                  <button
+                    type="button"
+                    className="am-popover-item"
+                    onClick={() => {
+                      setOpenMenuKey(null);
+                      onReplace(index);
+                    }}
+                  >
+                    <Pencil size={15} strokeWidth={2} />
+                    <span>替换地点</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="am-popover-item danger"
+                    onClick={() => {
+                      setOpenMenuKey(null);
+                      onRemove(index);
+                    }}
+                  >
+                    <Trash2 size={15} strokeWidth={2} />
+                    <span>移出路线</span>
+                  </button>
+                </GlassMenu>
+              </div>
+            )}
           </motion.li>
         );
       })}

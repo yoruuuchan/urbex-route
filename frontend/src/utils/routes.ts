@@ -1,4 +1,5 @@
 import type { CoordinateInput, PlaceSummary, RouteLocation, RouteMode } from '../api/types';
+import type { NavAppPreference } from './appPreferences';
 import { wgs84ToGcj02Display } from './format';
 import { getPreciseLocation } from './location';
 
@@ -75,21 +76,94 @@ export function suggestStopOrder(origin: RouteLocation, stops: RouteLocation[]):
   return stops.map((stop) => stop.amapCoordinate ? suggestion[index++] : stop);
 }
 
+export const NAV_APP_LABELS: Record<NavAppPreference, string> = {
+  amap: '高德',
+  baidu: '百度',
+  apple: 'Apple 地图',
+};
+
+const BAIDU_TRAVEL_MODES: Record<RouteMode, string> = {
+  transit: 'transit',
+  walking: 'walking',
+  driving: 'driving',
+};
+
+const APPLE_TRAVEL_MODES: Record<RouteMode, string> = {
+  transit: 'r',
+  walking: 'w',
+  driving: 'd',
+};
+
 export function amapNavigationUrl(
   origin: RouteLocation,
   destination: RouteLocation,
   mode: RouteMode,
 ): string | null {
-  if (!origin.amapCoordinate || !destination.amapCoordinate) return null;
-  const point = ({ lng, lat }: NonNullable<RouteLocation['amapCoordinate']>, label: string) =>
+  return buildExternalNavUrl('amap', destination, mode, origin);
+}
+
+/**
+ * Build a direct navigation link for the user's preferred external map app
+ * (Amap / Baidu / Apple Maps). All three accept GCJ-02 coordinates cleanly in China.
+ */
+export function buildExternalNavUrl(
+  app: NavAppPreference,
+  destination: { name: string; amapCoordinate?: { lng: number; lat: number } | null },
+  mode: RouteMode = 'transit',
+  origin?: { name: string; amapCoordinate?: { lng: number; lat: number } | null } | null,
+): string | null {
+  const destCoord = destination.amapCoordinate;
+  if (!destCoord) return null;
+  const destName = destination.name.replaceAll(',', '，');
+
+  if (app === 'baidu') {
+    const uri = new URL('https://api.map.baidu.com/direction');
+    const params = new URLSearchParams({
+      destination: `latlng:${destCoord.lat.toFixed(6)},${destCoord.lng.toFixed(6)}|name:${destName}`,
+      mode: BAIDU_TRAVEL_MODES[mode],
+      coord_type: 'gcj02',
+      output: 'html',
+      src: 'webapp.urbex.route',
+    });
+    if (origin?.amapCoordinate) {
+      params.set(
+        'origin',
+        `latlng:${origin.amapCoordinate.lat.toFixed(6)},${origin.amapCoordinate.lng.toFixed(6)}|name:${origin.name.replaceAll(',', '，')}`,
+      );
+    }
+    uri.search = params.toString();
+    return uri.href;
+  }
+
+  if (app === 'apple') {
+    const uri = new URL('https://maps.apple.com/');
+    const params = new URLSearchParams({
+      daddr: `${destCoord.lat.toFixed(6)},${destCoord.lng.toFixed(6)}`,
+      q: destName,
+      dirflg: APPLE_TRAVEL_MODES[mode],
+    });
+    if (origin?.amapCoordinate) {
+      params.set(
+        'saddr',
+        `${origin.amapCoordinate.lat.toFixed(6)},${origin.amapCoordinate.lng.toFixed(6)}`,
+      );
+    }
+    uri.search = params.toString();
+    return uri.href;
+  }
+
+  const point = ({ lng, lat }: { lng: number; lat: number }, label: string) =>
     `${lng.toFixed(6)},${lat.toFixed(6)},${label.replaceAll(',', '，')}`;
   const uri = new URL('https://uri.amap.com/navigation');
-  uri.search = new URLSearchParams({
-    from: point(origin.amapCoordinate, origin.name),
-    to: point(destination.amapCoordinate, destination.name),
+  const params = new URLSearchParams({
+    to: point(destCoord, destination.name),
     mode: AMAP_TRAVEL_MODES[mode],
     src: 'urbex-route',
     callnative: '1',
-  }).toString();
+  });
+  if (origin?.amapCoordinate) {
+    params.set('from', point(origin.amapCoordinate, origin.name));
+  }
+  uri.search = params.toString();
   return uri.href;
 }

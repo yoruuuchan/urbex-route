@@ -354,7 +354,14 @@ function CollectionsSection({
               disabled={!draft.name.trim()}
               onClick={() => void save()}
             >
-              {busy ? '保存中…' : '保存合集'}
+              {busy ? (
+                <>
+                  <span className="ya-breathe" />
+                  <span>保存中…</span>
+                </>
+              ) : (
+                '保存合集'
+              )}
             </button>
           </div>
         </fieldset>
@@ -424,7 +431,11 @@ function CollectionsSection({
                 disabled={busy}
                 onClick={() => void confirmRemove()}
               >
-                <Trash2 size={14} strokeWidth={1.85} />
+                {busy ? (
+                  <span className="ya-breathe" />
+                ) : (
+                  <Trash2 size={14} strokeWidth={1.85} />
+                )}
                 <span>{busy ? '删除中…' : '确认删除'}</span>
               </button>
             </div>
@@ -609,14 +620,22 @@ function DeparturePointsSection({
                 disabled={!draft.name.trim() || !draft.coordinate}
                 onClick={() => void save()}
               >
-                {busy ? '保存中…' : '保存出发点'}
+                {busy ? (
+                <>
+                  <span className="ya-breathe" />
+                  <span>保存中…</span>
+                </>
+              ) : (
+                '保存出发点'
+              )}
               </button>
             </div>
           </fieldset>
         )
       ) : loading ? (
-        <div className="am-card am-empty-card">
-          <p>正在读取常用出发点…</p>
+        <div className="am-card am-empty-card is-loading" role="status">
+          <span className="ya-breathe" />
+          <span>正在读取常用出发点…</span>
         </div>
       ) : points.length === 0 ? (
         <div className="am-card am-empty-card">
@@ -692,7 +711,11 @@ function DeparturePointsSection({
                 disabled={busy}
                 onClick={() => void confirmRemove()}
               >
-                <Trash2 size={14} strokeWidth={1.85} />
+                {busy ? (
+                  <span className="ya-breathe" />
+                ) : (
+                  <Trash2 size={14} strokeWidth={1.85} />
+                )}
                 <span>{busy ? '删除中…' : '确认删除'}</span>
               </button>
             </div>
