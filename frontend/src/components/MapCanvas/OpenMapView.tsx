@@ -4,6 +4,7 @@ import 'leaflet/dist/leaflet.css';
 import { api } from '../../api/client';
 import type { MapLayerMode, PlaceSummary } from '../../api/types';
 import { gcj02ToWgs84, wgs84ToGcj02 } from '../../local/coords';
+import { glassHaptics } from '../../utils/glassHaptics';
 import { AIRSPACE_MAX_NATIVE_ZOOM, AIRSPACE_MIN_ZOOM, AIRSPACE_TILE_BASE_URL } from './airspaceTiles';
 import { djiRequestBounds } from './djiZones';
 import type { MapCameraHandle, MapCanvasCommonProps } from './FallbackCanvasMap';
@@ -187,6 +188,7 @@ export const OpenMapView = forwardRef<MapCameraHandle, OpenMapViewProps>(functio
 
     map.on('click', (evt: L.LeafletMouseEvent) => {
       if (pickModeRef.current) {
+        glassHaptics.drop();
         callbacksRef.current.onMapPick({
           lng: evt.latlng.lng,
           lat: evt.latlng.lat,
@@ -199,6 +201,7 @@ export const OpenMapView = forwardRef<MapCameraHandle, OpenMapViewProps>(functio
 
     map.on('contextmenu', (evt: L.LeafletMouseEvent) => {
       evt.originalEvent.preventDefault();
+      glassHaptics.drop();
       callbacksRef.current.onMapPick({
         lng: evt.latlng.lng,
         lat: evt.latlng.lat,
@@ -228,6 +231,7 @@ export const OpenMapView = forwardRef<MapCameraHandle, OpenMapViewProps>(functio
         const rect = el.getBoundingClientRect();
         const pt = L.point(lpStart.x - rect.left, lpStart.y - rect.top);
         const latlng = map.containerPointToLatLng(pt);
+        glassHaptics.drop();
         callbacksRef.current.onMapPick({
           lng: latlng.lng,
           lat: latlng.lat,
@@ -558,6 +562,7 @@ export const OpenMapView = forwardRef<MapCameraHandle, OpenMapViewProps>(functio
         });
         marker.on('click', (evt) => {
           L.DomEvent.stopPropagation(evt);
+          glassHaptics.selection();
           callbacksRef.current.onSelectPlace(p.id);
         });
         marker.addTo(layer);
@@ -569,6 +574,7 @@ export const OpenMapView = forwardRef<MapCameraHandle, OpenMapViewProps>(functio
         });
         marker.on('click', (evt) => {
           L.DomEvent.stopPropagation(evt);
+          glassHaptics.selection();
           const bounds = L.latLngBounds(
             group.places.map((p) => [p.coordinate.lat, p.coordinate.lng] as [number, number]),
           );
@@ -588,6 +594,7 @@ export const OpenMapView = forwardRef<MapCameraHandle, OpenMapViewProps>(functio
         });
         marker.on('click', (evt) => {
           L.DomEvent.stopPropagation(evt);
+          glassHaptics.selection();
           callbacksRef.current.onSelectPlace(sel.id);
         });
         marker.addTo(layer);

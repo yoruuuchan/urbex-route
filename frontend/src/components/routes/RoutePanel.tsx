@@ -35,6 +35,7 @@ import type {
   SavedRoute,
 } from '../../api/types';
 import { formatTimestamp } from '../../utils/format';
+import { glassHaptics } from '../../utils/glassHaptics';
 import {
   amapNavigationUrl,
   getCurrentRouteLocation,
@@ -382,16 +383,20 @@ export function RoutePanel({
     setEditor(change);
   }
 
-  async function calculate(body: RouteDraft) {
+  async function calculate(body: RouteDraft, userTriggered = false) {
     clearPlan();
     const controller = new AbortController();
     planAbort.current = controller;
     setPlanning(true);
     try {
       const result = await api.planRoute(body, controller.signal);
-      if (!controller.signal.aborted) setPlan(result);
+      if (!controller.signal.aborted) {
+        setPlan(result);
+        if (userTriggered) glassHaptics.confirm();
+      }
     } catch (failure) {
       if (!controller.signal.aborted) {
+        if (userTriggered) glassHaptics.reject();
         setError(getFriendlyErrorMessage(failure, '路线计算失败'));
       }
     } finally {
@@ -418,6 +423,7 @@ export function RoutePanel({
         controller.signal,
       );
       if (!controller.signal.aborted) {
+        glassHaptics.confirm();
         setPlan(
           (current) =>
             current && {
@@ -427,7 +433,10 @@ export function RoutePanel({
         );
       }
     } catch (failure) {
-      if (!controller.signal.aborted) setError(getFriendlyErrorMessage(failure));
+      if (!controller.signal.aborted) {
+        glassHaptics.reject();
+        setError(getFriendlyErrorMessage(failure));
+      }
     } finally {
       if (!controller.signal.aborted) setRetrying(null);
     }
@@ -507,9 +516,11 @@ export function RoutePanel({
       if (!mounted.current) return;
       setTrip(result);
       setView('trip');
+      glassHaptics.confirm();
       onNotify?.(`已保存路线「${result.name}」`, 'ok');
-      if (!plan) void calculate(result.draft);
+      if (!plan) void calculate(result.draft, false);
     } catch (failure) {
+      glassHaptics.reject();
       setError(getFriendlyErrorMessage(failure, '无法保存路线'));
     } finally {
       setBusy(false);
@@ -523,8 +534,10 @@ export function RoutePanel({
       await api.deleteSavedRoute(id);
       setSavedRoutes((current) => current.filter((route) => route.id !== id));
       setDeleteId(null);
+      glassHaptics.confirm();
       onNotify?.('已删除路线', 'info');
     } catch (failure) {
+      glassHaptics.reject();
       setError(getFriendlyErrorMessage(failure, '无法删除路线'));
     } finally {
       setBusy(false);
@@ -555,7 +568,10 @@ export function RoutePanel({
     try {
       setTrip(await api.setRouteProgress(trip.id, id, checked));
       setNavigationFallback(null);
+      if (checked) glassHaptics.confirm();
+      else glassHaptics.selection();
     } catch (failure) {
+      glassHaptics.reject();
       setError(getFriendlyErrorMessage(failure, '无法更新出行进度'));
     } finally {
       setBusy(false);
@@ -938,7 +954,10 @@ export function RoutePanel({
                   <button
                     type="button"
                     className="ya-btn ya-btn-primary ya-btn-sm"
-                    onClick={() => changeEditor((current) => ({ ...current, stops: suggestedStops }))}
+                    onClick={() => {
+                      glassHaptics.snap();
+                      changeEditor((current) => ({ ...current, stops: suggestedStops }));
+                    }}
                   >
                     应用建议顺序
                   </button>
@@ -1239,7 +1258,7 @@ export function RoutePanel({
                   type="button"
                   className="ya-btn ya-btn-ghost ya-btn-sm"
                   disabled={planning || retrying !== null}
-                  onClick={() => void calculate(trip.draft)}
+                  onClick={() => void calculate(trip.draft, true)}
                 >
                   {planning ? <span className="ya-breathe" /> : <RotateCcw size={13} strokeWidth={1.85} />}
                   <span>{planning ? '算路中…' : '重新估算'}</span>
@@ -1267,7 +1286,7 @@ export function RoutePanel({
             className="ya-btn ya-btn-primary panel-footer-main"
             disabled={!draft || planning || busy}
             onClick={() => {
-              if (draft) void calculate(draft);
+              if (draft) void calculate(draft, true);
             }}
           >
             {planning ? <span className="ya-breathe" /> : <Route size={15} strokeWidth={1.85} />}

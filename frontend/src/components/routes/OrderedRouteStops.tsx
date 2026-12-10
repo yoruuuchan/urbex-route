@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import { AlertTriangle, GripVertical, Pencil, X } from 'lucide-react';
 import type { RouteLocation } from '../../api/types';
+import { glassHaptics } from '../../utils/glassHaptics';
 import { GLASS_SPRING } from '../../utils/glassOptics';
 
 interface Props {
@@ -23,9 +24,13 @@ export function OrderedRouteStops({
   const drag = useRef<{ index: number; pointer: number } | null>(null);
   const [draggingIndex, setDraggingIndex] = useState<number | null>(null);
 
-  const stopDragging = () => {
+  const stopDragging = (cancelled: boolean) => {
+    const wasDragging = drag.current !== null;
     drag.current = null;
     setDraggingIndex(null);
+    if (wasDragging && !cancelled) {
+      glassHaptics.drop();
+    }
   };
 
   return (
@@ -44,10 +49,11 @@ export function OrderedRouteStops({
         onMove(held.index, index);
         held.index = index;
         setDraggingIndex(index);
+        glassHaptics.selection({ frequent: true });
       }}
-      onPointerUp={stopDragging}
-      onPointerCancel={stopDragging}
-      onLostPointerCapture={stopDragging}
+      onPointerUp={() => stopDragging(false)}
+      onPointerCancel={() => stopDragging(true)}
+      onLostPointerCapture={() => stopDragging(true)}
     >
       {places.map((place, index) => {
         const deleted = !place.amapCoordinate;
@@ -74,6 +80,7 @@ export function OrderedRouteStops({
                 if (!event.isPrimary || event.button !== 0) return;
                 drag.current = { index, pointer: event.pointerId };
                 setDraggingIndex(index);
+                glassHaptics.pickup();
                 list.current?.setPointerCapture(event.pointerId);
               }}
               onKeyDown={(event) => {

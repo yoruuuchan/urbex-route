@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { api, getFriendlyErrorMessage } from '../../api/client';
 import type { LinkParseResult } from '../../api/types';
+import { glassHaptics } from '../../utils/glassHaptics';
 import { GLASS_SPRING } from '../../utils/glassOptics';
 
 export interface MobileAddDraftPrefill {
@@ -86,9 +87,11 @@ export function MobileAddPlaceSheet({
       const result = await api.parseLink(text);
       if (parseSeqRef.current !== seq) return;
       setParsed(result);
+      glassHaptics.confirm();
     } catch (error) {
       if (parseSeqRef.current !== seq) return;
       setParsed(null);
+      glassHaptics.reject();
       setParseError(getFriendlyErrorMessage(error, '链接识别失败，可直接点右上角 ✓ 进入表单填写'));
     } finally {
       if (parseSeqRef.current === seq) {

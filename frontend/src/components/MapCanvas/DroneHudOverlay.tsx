@@ -4,6 +4,7 @@ import { Box, Check, Copy, MapPin, Satellite, X } from 'lucide-react';
 import type { CoordinateInput, MapLayerMode } from '../../api/types';
 import { haversineMeters } from '../../local/coords';
 import { formatDistance } from '../../utils/format';
+import { glassHaptics } from '../../utils/glassHaptics';
 import type { MapCameraState } from './FallbackCanvasMap';
 import type { EarthDiveTelemetry } from './EarthDiveIntro';
 
@@ -201,6 +202,8 @@ export function DroneHudOverlay({
   const gyroBasePitchRef = useRef<number | null>(null);
   const gyroSmoothRef = useRef<{ roll: number; pitchPx: number } | null>(null);
   const gyroLastRawPitchRef = useRef<number | null>(null);
+  const horizonLevelLockRef = useRef<'init' | 'armed' | 'locked'>('init');
+  const northSnapLockRef = useRef<'init' | 'armed' | 'locked'>('init');
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -261,6 +264,7 @@ export function DroneHudOverlay({
           gyroSmoothRef.current = { roll: gyroSmoothRef.current.roll, pitchPx: 0 };
         }
         setGyroAttitude((prev) => ({ ...prev, pitchPx: 0 }));
+        glassHaptics.snap();
         onNotify('已按当前握持角度校准水平基准', 'info');
       }
       return;
@@ -268,8 +272,10 @@ export function DroneHudOverlay({
     const status = await requestFpvGyroPermission();
     if (status === 'granted') {
       setGyroPermissionNeeded(false);
+      glassHaptics.confirm();
       onNotify('陀螺仪已授权，倾斜手机可联动地平线', 'info');
     } else if (status === 'denied') {
+      glassHaptics.reject();
       onNotify('未获取陀螺仪权限，当前使用拖图模拟姿态', 'error');
     }
   }, [gyroAttitude.active, onNotify]);
@@ -345,6 +351,46 @@ export function DroneHudOverlay({
   const isDiving = Boolean(diveActive || diveTelemetry !== null);
   const diveP = diveTelemetry ? diveTelemetry.progress : diveActive ? 0 : 1;
 
+  // Hysteresis-guarded 0 deg gyro horizon level lock (muted during the orbital dive sequence)
+  useEffect(() => {
+    if (isDiving || !gyroAttitude.active) {
+      horizonLevelLockRef.current = 'init';
+      return;
+    }
+    const absRoll = Math.abs(gyroAttitude.rollDeg);
+    const state = horizonLevelLockRef.current;
+    if (state === 'init') {
+      horizonLevelLockRef.current = absRoll <= 5 ? 'locked' : 'armed';
+      return;
+    }
+    if (state === 'armed' && absRoll <= 1.5) {
+      horizonLevelLockRef.current = 'locked';
+      glassHaptics.selection();
+    } else if (state === 'locked' && absRoll >= 5) {
+      horizonLevelLockRef.current = 'armed';
+    }
+  }, [isDiving, gyroAttitude.active, gyroAttitude.rollDeg]);
+
+  // Hysteresis-guarded 000 deg True North snap when manually rotating the 3D buildings view
+  useEffect(() => {
+    if (isDiving || !is3dBuildings || !camera.supports3d) {
+      northSnapLockRef.current = 'init';
+      return;
+    }
+    const northDist = Math.abs(shortestAngleDelta(-(camera.rotation ?? 0), 0));
+    const state = northSnapLockRef.current;
+    if (state === 'init') {
+      northSnapLockRef.current = northDist <= 6 ? 'locked' : 'armed';
+      return;
+    }
+    if (state === 'armed' && northDist <= 2) {
+      northSnapLockRef.current = 'locked';
+      glassHaptics.snap();
+    } else if (state === 'locked' && northDist >= 6) {
+      northSnapLockRef.current = 'armed';
+    }
+  }, [isDiving, is3dBuildings, camera.supports3d, camera.rotation]);
+
   const activeLng = diveTelemetry
     ? diveTelemetry.targetLng
     : coordSystem === 'WGS84'
@@ -418,14 +464,17 @@ export function DroneHudOverlay({
     const ok = await copyText(coordCopyText);
     if (ok) {
       setCopied(true);
+      glassHaptics.confirm();
       onNotify(`已复制 ${coordSystem === 'WGS84' ? 'WGS84' : 'GCJ-02'} 坐标：${coordCopyText}`, 'info');
       window.setTimeout(() => setCopied(false), 1600);
     } else {
+      glassHaptics.reject();
       onNotify('复制失败，请手动复制坐标', 'error');
     }
   }, [coordCopyText, coordSystem, onNotify]);
 
   const handleDropPin = useCallback(() => {
+    glassHaptics.drop();
     onExit();
     onDropPin({
       lng: camera.wgsLng,
@@ -501,7 +550,10 @@ export function DroneHudOverlay({
             <button
               type="button"
               className={`fpv-osd-chip ${is3dBuildings ? 'active' : ''}`}
-              onClick={onToggle3dView}
+              onClick={() => {
+                glassHaptics.selection();
+                onToggle3dView();
+              }}
               aria-pressed={is3dBuildings}
             >
               <Box size={12} strokeWidth={2} />
@@ -512,7 +564,10 @@ export function DroneHudOverlay({
             <button
               type="button"
               className={`fpv-osd-chip ${isSatellite ? 'active' : ''}`}
-              onClick={onToggleSatellite}
+              onClick={() => {
+                glassHaptics.selection();
+                onToggleSatellite();
+              }}
               aria-pressed={isSatellite}
             >
               <Satellite size={12} strokeWidth={2} />
@@ -675,7 +730,10 @@ export function DroneHudOverlay({
           type="button"
           className="fpv-osd-col right fpv-osd-gps-btn"
           onClick={() => {
-            if (!isDiving) setCoordSystem((prev) => (prev === 'WGS84' ? 'GCJ02' : 'WGS84'));
+            if (!isDiving) {
+              glassHaptics.selection();
+              setCoordSystem((prev) => (prev === 'WGS84' ? 'GCJ02' : 'WGS84'));
+            }
           }}
           title="点击切换 WGS84 / GCJ-02"
         >
@@ -724,7 +782,10 @@ export function DroneHudOverlay({
           <button
             type="button"
             className={`fpv-osd-btn ${airspaceOverlayEnabled ? 'active' : ''}`}
-            onClick={onToggleAirspace}
+            onClick={() => {
+              glassHaptics.toggle(!airspaceOverlayEnabled);
+              onToggleAirspace();
+            }}
             aria-pressed={airspaceOverlayEnabled}
           >
             <svg

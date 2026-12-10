@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import type { CoordinateInput, MapConfig, MapLayerMode, PlaceSummary } from '../../api/types';
 import { wgs84ToGcj02Display } from '../../utils/format';
+import { fpvHaptics, glassHaptics } from '../../utils/glassHaptics';
 import { getPreciseLocation } from '../../utils/location';
 import { Magnetic } from '../glass/Magnetic';
 import { LiquidGlassLayer } from '../glass/LiquidGlassLayer';
@@ -199,6 +200,7 @@ export const MapStage = forwardRef<MapCameraHandle, MapStageProps>(function MapS
       setDiveTelemetry(null);
       setFpv3dBuildings(false);
       setHandoffSettling(false);
+      fpvHaptics.cancel();
       if (handoffTimerRef.current !== null) {
         window.clearTimeout(handoffTimerRef.current);
         handoffTimerRef.current = null;
@@ -338,10 +340,14 @@ export const MapStage = forwardRef<MapCameraHandle, MapStageProps>(function MapS
       setUserLocation({ lng, lat, accuracy });
       onUserLocationChange?.({ wgsLng: coordinate.lng, wgsLat: coordinate.lat, accuracy });
       if (pickSession.current.mode && pickSession.current.version === session) {
+        glassHaptics.drop();
         pickSession.current.onMapPick(coordinate);
+      } else {
+        glassHaptics.snap();
       }
       onLocateFeedback(`已定位，精度约 ${Math.ceil(accuracy)} 米`, 'info');
     } catch (error) {
+      glassHaptics.reject();
       onLocateFeedback(
         error instanceof Error ? error.message : '定位失败，请在地图上选点',
         'error',

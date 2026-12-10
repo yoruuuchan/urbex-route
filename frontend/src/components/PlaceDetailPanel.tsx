@@ -47,6 +47,7 @@ import {
   getAccessBadgeTone,
   getStatusBadgeTone,
 } from '../utils/format';
+import { glassHaptics } from '../utils/glassHaptics';
 import { applyRubberBand } from '../utils/glassOptics';
 import { sharePlace } from '../utils/sharing';
 import { useUserProfile } from '../utils/userProfile';
@@ -301,12 +302,14 @@ export function PlaceDetailPanel({
 
     if (cancelled) return;
     if (!moved) {
+      glassHaptics.snap();
       onMobileSnapChange(mobileSnap === 'expanded' ? 'half' : 'expanded');
       return;
     }
 
     if (mobileSnap === 'half') {
       if (vy < -0.42 || rawDy < -48) {
+        glassHaptics.snap();
         onMobileSnapChange('expanded');
       } else if (vy > 0.48 || rawDy > 86) {
         onClose();
@@ -315,6 +318,7 @@ export function PlaceDetailPanel({
       if ((vy > 0.85 && rawDy > 90) || rawDy > 240) {
         onClose();
       } else if (vy > 0.35 || rawDy > 64) {
+        glassHaptics.snap();
         onMobileSnapChange('half');
       }
     }
@@ -1173,6 +1177,7 @@ export function PlaceDetailPanel({
                           onClick={() => {
                             const coordStr = `${place.coordinate.lat.toFixed(6)}, ${place.coordinate.lng.toFixed(6)}`;
                             navigator.clipboard?.writeText(coordStr);
+                            glassHaptics.confirm();
                             onCopySuccess('坐标已复制');
                           }}
                         >
@@ -1223,6 +1228,8 @@ export function PlaceDetailPanel({
                     className="am-soft-pill-btn"
                     onClick={() => {
                       const pinned = togglePin(place.id);
+                      if (pinned) glassHaptics.snap();
+                      else glassHaptics.selection();
                       onCopySuccess(
                         pinned ? `已置顶「${place.name}」到主页` : `已取消置顶「${place.name}」`,
                       );

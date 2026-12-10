@@ -3,6 +3,7 @@ import { api } from '../../api/client';
 import type { AmapSdk, CoordinateInput, MapLayerMode, PlaceSummary } from '../../api/types';
 import { loadLocalAmapConfig } from '../../local/amapKeys';
 import { gcj02ToWgs84, wgs84ToGcj02 } from '../../local/coords';
+import { glassHaptics } from '../../utils/glassHaptics';
 import {
   AIRSPACE_MIN_ZOOM,
   AIRSPACE_TILE_BASE_URL,
@@ -374,6 +375,7 @@ export const AmapView = forwardRef<MapCameraHandle, AmapViewProps>(function Amap
         map.on('click', (ev: any) => {
           if (!ev?.lnglat) return;
           if (pickModeRef.current) {
+            glassHaptics.drop();
             callbacksRef.current.onMapPick({
               lng: ev.lnglat.getLng(),
               lat: ev.lnglat.getLat(),
@@ -390,6 +392,7 @@ export const AmapView = forwardRef<MapCameraHandle, AmapViewProps>(function Amap
           pressMoved = false;
           pressTimer = window.setTimeout(() => {
             if (!pressMoved) {
+              glassHaptics.drop();
               callbacksRef.current.onMapPick({
                 lng: ev.lnglat.getLng(),
                 lat: ev.lnglat.getLat(),
@@ -403,6 +406,7 @@ export const AmapView = forwardRef<MapCameraHandle, AmapViewProps>(function Amap
           pressMoved = false;
           pressTimer = window.setTimeout(() => {
             if (!pressMoved) {
+              glassHaptics.drop();
               callbacksRef.current.onMapPick({
                 lng: ev.lnglat.getLng(),
                 lat: ev.lnglat.getLat(),
@@ -977,6 +981,7 @@ export const AmapView = forwardRef<MapCameraHandle, AmapViewProps>(function Amap
           context.marker.setOffset(new AMap.Pixel(-18, -18));
           context.marker.setContent(div);
           context.marker.on('click', () => {
+            glassHaptics.selection();
             const pos = context.marker.getPosition();
             if (pos) {
               map.setZoomAndCenter(Math.min(18, map.getZoom() + 2), pos);
@@ -1001,6 +1006,7 @@ export const AmapView = forwardRef<MapCameraHandle, AmapViewProps>(function Amap
           context.marker.setOffset(new AMap.Pixel(-16, -38));
           context.marker.setContent(el);
           context.marker.on('click', () => {
+            glassHaptics.selection();
             callbacksRef.current.onSelectPlace(place.id);
           });
         },
@@ -1028,6 +1034,7 @@ export const AmapView = forwardRef<MapCameraHandle, AmapViewProps>(function Amap
         content: el,
       });
       selectedMarkerRef.current.on('click', () => {
+        glassHaptics.selection();
         callbacksRef.current.onSelectPlace(selected.id);
       });
       map.add(selectedMarkerRef.current);
@@ -1081,8 +1088,12 @@ export const AmapView = forwardRef<MapCameraHandle, AmapViewProps>(function Amap
         zIndex: 140,
         content: el,
       });
+      draftMarkerRef.current.on('dragstart', () => {
+        glassHaptics.pickup();
+      });
       draftMarkerRef.current.on('dragend', (ev: any) => {
         if (!ev?.lnglat) return;
+        glassHaptics.drop();
         callbacksRef.current.onMapPick({
           lng: ev.lnglat.getLng(),
           lat: ev.lnglat.getLat(),

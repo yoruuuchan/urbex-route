@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
+import { fpvHaptics } from '../../utils/glassHaptics';
 import {
   ATMO_FRAG,
   ATMO_VERT,
@@ -510,6 +511,12 @@ export function EarthDiveIntro({
     const mountTime = performance.now();
     let diveStartTime: number | null = dayReady ? mountTime : null;
     let handoffFired = false;
+    const firedCues = {
+      orbitLock: false,
+      diveSurge: false,
+      cloudGlitch: false,
+      handoffLevel: false,
+    };
     let frameIndex = 0;
     let lastTelemetryPush = 0;
     let prevAltUnits = computeOrbitalStartAltitude(width / height, startFovDeg);
@@ -534,6 +541,23 @@ export function EarthDiveIntro({
       const p = clamp(elapsedMs / DIVE_DURATION_MS, 0, 1);
       const tSec = elapsedMs / 1000;
       frameIndex += 1;
+
+      if (!firedCues.orbitLock && p >= 0.14) {
+        firedCues.orbitLock = true;
+        fpvHaptics.play('orbitLock');
+      }
+      if (!firedCues.diveSurge && p >= 0.34) {
+        firedCues.diveSurge = true;
+        fpvHaptics.play('diveSurge');
+      }
+      if (!firedCues.cloudGlitch && p >= 0.74) {
+        firedCues.cloudGlitch = true;
+        fpvHaptics.play('cloudGlitch');
+      }
+      if (!firedCues.handoffLevel && p >= 0.87) {
+        firedCues.handoffLevel = true;
+        fpvHaptics.play('handoffLevel');
+      }
 
       const desiredVec = latLngToUnitVector(targetRef.current.lat, targetRef.current.lng);
       currentTargetVec.lerp(desiredVec, p < 0.35 ? 0.14 : 0.04).normalize();
@@ -763,6 +787,7 @@ export function EarthDiveIntro({
 
     return () => {
       disposed = true;
+      fpvHaptics.cancel();
       window.cancelAnimationFrame(rafId);
       window.removeEventListener('resize', handleResize);
       rtWrite.dispose();

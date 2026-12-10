@@ -50,6 +50,7 @@ import { SettingsModal } from './components/SettingsModal';
 import { ToastStack, type ToastMessage } from './components/ToastStack';
 import { useMediaQuery } from './hooks/useMediaQuery';
 import { formatNowHHMM, wgs84ToGcj02Display } from './utils/format';
+import { glassHaptics } from './utils/glassHaptics';
 import { getPreciseLocation, getQuickLocationSilent } from './utils/location';
 import {
   clearRecentByScope,
@@ -490,8 +491,11 @@ export function App() {
         ? await api.removeFromBasket(placeId)
         : await api.addToBasket(placeId);
       setBasket(next);
+      if (exists) glassHaptics.selection();
+      else glassHaptics.snap();
       pushToast(exists ? '已移出路线清单' : '已加入路线清单', { tone: 'ok' });
     } catch (err) {
+      glassHaptics.reject();
       pushToast(getFriendlyErrorMessage(err, '更新路线清单失败'), { tone: 'error' });
     }
   };
@@ -514,8 +518,10 @@ export function App() {
         api.getPlaceFilters().then(setFilterOptions),
         api.getBasket().then(setBasket),
       ]);
+      glassHaptics.confirm();
       pushToast(`已保存 · ${formatNowHHMM()}`, { tone: 'ok' });
     } catch (err) {
+      glassHaptics.reject();
       pushToast(getFriendlyErrorMessage(err, '更新失败'), { tone: 'error' });
     }
   };
@@ -587,6 +593,7 @@ export function App() {
         api.getPlaceFilters().then(setFilterOptions),
         api.getBasket().then(setBasket),
       ]);
+      glassHaptics.confirm();
       pushToast(`已删除「${place.name}」`, {
         tone: 'info',
         durationMs: 9000,
@@ -603,14 +610,17 @@ export function App() {
               setPlaceDetail(restored);
               setSurface({ kind: 'detail', placeId: restored.id });
               mapRef.current?.flyTo(restored.amapCoordinate.lng, restored.amapCoordinate.lat);
+              glassHaptics.confirm();
               pushToast(`已撤销删除「${restored.name}」`, { tone: 'ok' });
             } catch (restoreErr) {
+              glassHaptics.reject();
               pushToast(getFriendlyErrorMessage(restoreErr, '撤销删除失败'), { tone: 'error' });
             }
           })();
         },
       });
     } catch (err) {
+      glassHaptics.reject();
       pushToast(getFriendlyErrorMessage(err, '删除地点失败'), { tone: 'error' });
     }
   };
@@ -633,6 +643,7 @@ export function App() {
       }
 
       if (deleted.length === 0) {
+        glassHaptics.reject();
         pushToast(getFriendlyErrorMessage(firstError, '删除地点失败'), { tone: 'error' });
         return;
       }
@@ -655,6 +666,7 @@ export function App() {
         api.getPlaceFilters().then(setFilterOptions),
         api.getBasket().then(setBasket),
       ]);
+      glassHaptics.confirm();
 
       const label =
         deleted.length === 1
